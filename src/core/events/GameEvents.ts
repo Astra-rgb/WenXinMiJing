@@ -1,0 +1,62 @@
+export type GameEventType =
+  | 'SAVE_CREATED'
+  | 'RECRUIT'
+  | 'DISMISS'
+  | 'EQUIP'
+  | 'UNEQUIP'
+  | 'BUILDING_UPGRADED'
+  | 'SKILL_UPGRADED'
+  | 'SPIRIT_ROOT_ROLLED'
+  | 'TRAIT_AWARDED'
+  | 'ROUND_START'
+  | 'TURN_START'
+  | 'TURN_END'
+  | 'AP_SPENT'
+  | 'AP_GAINED'
+  | 'COOLDOWN_SET'
+  | 'SKILL_CAST'
+  | 'POTION_USED'
+  | 'MISS'
+  | 'CRIT'
+  | 'DAMAGE'
+  | 'SHIELD_GAINED'
+  | 'SHIELD_ABSORB'
+  | 'SHIELD_BREAK'
+  | 'HEAL'
+  | 'STATUS_APPLIED'
+  | 'STATUS_TICK'
+  | 'POSITION_SWAP'
+  | 'FORCED_MOVE'
+  | 'DEATH_DOOR'
+  | 'DEATH_DOOR_SAVE'
+  | 'DEATH'
+  | 'TREASURE_DROPPED'
+  | 'TREASURE_RECOVERED'
+  | 'DAOHART_SHIFT'
+  | 'DAOHART_PHASE_SHIFT'
+  | 'ENLIGHTENMENT_LOCKED'
+  | 'CORRUPTION_CHAIN'
+  | 'BERSERK_CHAIN'
+  | 'BERSERK_CONVERTED'
+  | 'BERSERK_CLEARED'
+  | 'NODE_UNLOCKED'
+  | 'MIASMA_CHANGED'
+  | 'FOOD_CHECK'
+  | 'ENCOUNTER'
+  | 'CHEST_OPENED'
+  | 'CAMP_REST'
+  | 'ITEM_ADDED'
+  | 'SETTLEMENT'
+  | 'VICTORY'
+  | 'DEFEAT'
+  | 'FLEE'
+  | 'OBJECTIVE_COMPLETED';
+
+export interface GameEvent {
+  type: GameEventType;
+  unitId?: string;
+  targetId?: string;
+  value?: number;
+  label?: string;
+  data?: Record<string, unknown>;
+}

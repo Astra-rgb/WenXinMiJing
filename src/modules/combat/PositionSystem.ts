@@ -1,0 +1,69 @@
+import type { CombatUnit, GameEvent, PositionSlot } from '../../core/types/common.types';
+import { POSITION_SLOTS } from '../../core/constants/combat.constants';
+
+export interface PositionResult {
+  units: CombatUnit[];
+  events: GameEvent[];
+  ok: boolean;
+}
+
+export function findUnit(units: CombatUnit[], unitId: string): CombatUnit | undefined {
+  return units.find((unit) => unit.unitId === unitId);
+}
+
+export function swapPositions(units: CombatUnit[], unitId: string, targetUnitId: string): PositionResult {
+  const unit = findUnit(units, unitId);
+  const target = findUnit(units, targetUnitId);
+  if (!unit || !target || unit.faction !== target.faction || Math.abs(unit.position - target.position) !== 1) {
+    return { units, events: [], ok: false };
+  }
+  const positionA = unit.position;
+  const positionB = target.position;
+  const next = units.map((candidate) => {
+    if (candidate.unitId === unitId) return { ...candidate, position: positionB };
+    if (candidate.unitId === targetUnitId) return { ...candidate, position: positionA };
+    return candidate;
+  });
+  return {
+    units: next,
+    events: [{ type: 'POSITION_SWAP', unitId, targetId: targetUnitId, data: { from: positionA, to: positionB } }],
+    ok: true,
+  };
+}
+
+export function forceMove(units: CombatUnit[], unitId: string, delta: -1 | 1 | -2 | 2): PositionResult {
+  const unit = findUnit(units, unitId);
+  if (!unit) return { units, events: [], ok: false };
+  if (unit.statuses.some((status) => status.kind === 'root' || status.kind === 'guard')) {
+    return { units, events: [], ok: false };
+  }
+  const destination = Math.max(1, Math.min(4, unit.position + delta)) as PositionSlot;
+  if (destination === unit.position) return { units, events: [], ok: false };
+  const occupant = units.find(
+    (candidate) => candidate.faction === unit.faction && candidate.position === destination && candidate.unitId !== unitId,
+  );
+  const next = units.map((candidate) => {
+    if (candidate.unitId === unitId) return { ...candidate, position: destination };
+    if (occupant && candidate.unitId === occupant.unitId) return { ...candidate, position: unit.position };
+    return candidate;
+  });
+  return {
+    units: next,
+    events: [{ type: 'FORCED_MOVE', unitId, data: { from: unit.position, to: destination } }],
+    ok: true,
+  };
+}
+
+export function refillPositions(units: CombatUnit[], faction: CombatUnit['faction']): CombatUnit[] {
+  const alive = units
+    .filter((unit) => unit.faction === faction && unit.hp > 0)
+    .sort((a, b) => a.position - b.position);
+  const dead = units.filter((unit) => unit.faction === faction && unit.hp <= 0);
+  const other = units.filter((unit) => unit.faction !== faction);
+  const refilled = alive.map((unit, index) => ({ ...unit, position: POSITION_SLOTS[index] }));
+  return [...refilled, ...dead, ...other];
+}
+
+export function positionAvailable(units: CombatUnit[], faction: CombatUnit['faction'], position: PositionSlot): boolean {
+  return !units.some((unit) => unit.faction === faction && unit.hp > 0 && unit.position === position);
+}

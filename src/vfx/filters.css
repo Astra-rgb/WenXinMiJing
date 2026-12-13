@@ -1,0 +1,81 @@
+/* 白底 JPEG 素材与浅素绢场景融合的滤镜层：替换为透明 PNG 时无需改动组件结构 */
+
+/* 白底素材在宣纸/浅雾底上的叠放：正片叠底吃掉白底 */
+.ink-multiply {
+  mix-blend-mode: multiply;
+}
+
+/* 仅在需要强融合（大字/装饰印）时使用，人物立绘保持 normal 以免脸部泛灰 */
+.ink-blend-soft {
+  mix-blend-mode: multiply;
+  opacity: 0.96;
+}
+
+/* 圆角裁切：给白底方图做柔边，避免硬直角割裂画面 */
+.ink-round-clip {
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.ink-soft-edge {
+  border-radius: 6px;
+  overflow: hidden;
+  mask-image: radial-gradient(ellipse at center, #000 62%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 62%, transparent 100%);
+}
+
+/* 低饱和：宗门名册/次要卡片上的立绘降饱和，避免抢主视觉 */
+.ink-desaturate {
+  filter: saturate(0.82) contrast(0.98);
+}
+
+/* 灰化：已访节点 */
+.ink-gray {
+  filter: grayscale(0.85) opacity(0.72);
+}
+
+/* 魔化单位：水平镜像 + 暗魔紫描边光晕，不重绘独立贴图 */
+.ink-berserk-enemy {
+  transform: scaleX(-1);
+  filter: saturate(0.7) brightness(0.86) drop-shadow(0 0 6px rgba(112, 61, 150, 0.55))
+    drop-shadow(0 0 14px rgba(78, 42, 108, 0.35));
+}
+
+/* 迷障浸润：随 miasma 值叠加焦墨暗角，强度由内联 --miasma-strength 控制 */
+.ink-miasma {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at center, transparent 42%, rgba(31, 35, 40, calc(var(--miasma-strength, 0.2) * 0.55)) 100%),
+    radial-gradient(circle at 12% 8%, rgba(31, 35, 40, calc(var(--miasma-strength, 0.2) * 0.3)), transparent 42%),
+    radial-gradient(circle at 88% 88%, rgba(31, 35, 40, calc(var(--miasma-strength, 0.2) * 0.3)), transparent 42%);
+  mix-blend-mode: multiply;
+  transition: background 0.6s ease;
+}
+
+/* 朱砂选择光圈：叠加在角色脚下 */
+.ink-target-ring {
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 96px;
+  height: 26px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  mix-blend-mode: multiply;
+  opacity: 0.92;
+  animation: ink-ring-breathe 1.6s ease-in-out infinite;
+}
+
+@keyframes ink-ring-breathe {
+  0%, 100% { opacity: 0.6; transform: translateX(-50%) scale(0.94); }
+  50% { opacity: 0.95; transform: translateX(-50%) scale(1.04); }
+}
+
+/* 禅意纸纹：仅用于面板底，不用于立绘 */
+.ink-paper-grain {
+  background-image:
+    repeating-linear-gradient(92deg, rgba(31, 35, 40, 0.018) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(2deg, rgba(31, 35, 40, 0.014) 0 1px, transparent 1px 4px);
+}

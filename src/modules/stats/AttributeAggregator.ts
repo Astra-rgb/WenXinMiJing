@@ -1,0 +1,185 @@
+import {
+  AP_MAX,
+  DEATH_DOOR_RESIST_BASE,
+  DEATH_DOOR_RESIST_MAX,
+  ELEMENTS,
+  RESISTANCE_MAX,
+  RESISTANCE_MIN,
+} from '../../core/constants/combat.constants';
+import { clamp } from '../../core/utils/math';
+import type {
+  ComputedStats,
+  Disciple,
+  ElementType,
+  PositionSlot,
+  StatusInstance,
+} from '../../core/types/common.types';
+import { calculateSpiritRoot } from './SpiritRootCalculator';
+import { getTrait } from '../../data/tables/traits.table';
+import { getTreasure, hasTreasureFlag } from '../../data/tables/treasures.table';
+
+interface BasePanel {
+  hp: number;
+  atk: number;
+  critRate: number;
+  hitRate: number;
+  evasion: number;
+  speed: number;
+  resistances: Record<ElementType, number>;
+}
+
+const BASE_PANELS: Record<ElementType, BasePanel> = {
+  metal: { hp: 95, atk: 26, critRate: 12, hitRate: 92, evasion: 8, speed: 11, resistances: { metal: 20, wood: 5, water: 10, fire: 5, earth: 10 } },
+  wood: { hp: 110, atk: 20, critRate: 8, hitRate: 92, evasion: 10, speed: 12, resistances: { metal: 5, wood: 20, water: 15, fire: 0, earth: 10 } },
+  water: { hp: 98, atk: 21, critRate: 8, hitRate: 94, evasion: 14, speed: 13, resistances: { metal: 10, wood: 10, water: 20, fire: 10, earth: 0 } },
+  fire: { hp: 92, atk: 25, critRate: 10, hitRate: 95, evasion: 8, speed: 11, resistances: { metal: 10, wood: 10, water: 0, fire: 20, earth: 10 } },
+  earth: { hp: 130, atk: 19, critRate: 6, hitRate: 90, evasion: 5, speed: 8, resistances: { metal: 12, wood: 12, water: 12, fire: 12, earth: 25 } },
+};
+
+const FAVORED: Record<ElementType, ('hp' | 'atk' | 'speed' | 'evasion' | 'crit' | 'hit' | 'resist_all')[]> = {
+  metal: ['atk', 'crit'],
+  wood: ['hp', 'speed'],
+  water: ['speed', 'evasion'],
+  fire: ['atk', 'hit'],
+  earth: ['hp', 'resist_all'],
+};
+
+export interface AggregateContext {
+  position?: PositionSlot;
+  hpRatio?: number;
+  statuses?: StatusInstance[];
+  extras?: Partial<ComputedStats>;
+}
+
+export function computeDiscipleStats(disciple: Disciple, context: AggregateContext = {}): ComputedStats {
+  const base = BASE_PANELS[disciple.element];
+  const levelSteps = Math.max(0, disciple.level - 1);
+  const spiritRoot = calculateSpiritRoot(disciple.spiritRootValue);
+  const bonus = spiritRoot.attrBonusPct;
+  const favored = FAVORED[disciple.element];
+
+  let maxHp = base.hp * (1 + levelSteps * 0.1);
+  let atk = base.atk * (1 + levelSteps * 0.1);
+  let critRate = base.critRate + levelSteps;
+  let hitRate = base.hitRate + levelSteps;
+  let evasion = base.evasion;
+  let speed = base.speed + levelSteps;
+  const resistances = { ...base.resistances };
+
+  const applyFavored = (key: (typeof favored)[number]) => {
+    switch (key) {
+      case 'hp': maxHp *= 1 + bonus / 100; break;
+      case 'atk': atk *= 1 + bonus / 100; break;
+      case 'speed': speed *= 1 + bonus / 100; break;
+      case 'evasion': evasion += bonus; break;
+      case 'crit': critRate += bonus; break;
+      case 'hit': hitRate += bonus; break;
+      case 'resist_all': for (const element of ELEMENTS) resistances[element] += bonus; break;
+    }
+  };
+  favored.forEach(applyFavored);
+
+  const forgeSteps = clamp(disciple.forgeTier, 0, 5);
+  maxHp *= 1 + forgeSteps * 0.08;
+  atk *= 1 + forgeSteps * 0.08;
+  critRate += forgeSteps * 2;
+  hitRate += forgeSteps * 2;
+  evasion += forgeSteps * 2;
+  speed += forgeSteps;
+
+  let deathDoorResist = DEATH_DOOR_RESIST_BASE;
+  let daoHeartTakenMultiplier = 1;
+  let apBonus = 0;
+  let apMax = AP_MAX;
+
+  const allTraits = [...disciple.positiveTraits, ...disciple.negativeTraits];
+  for (const slot of allTraits) {
+    const trait = getTrait(slot.id);
+    if (!trait) continue;
+    const mod = trait.modifiers;
+    if (mod.hpPct) maxHp *= 1 + mod.hpPct;
+    if (mod.atkPct) atk *= 1 + mod.atkPct;
+    if (mod.critRate) critRate += mod.critRate;
+    if (mod.hitRate) hitRate += mod.hitRate;
+    if (mod.evasion) evasion += mod.evasion;
+    if (mod.speedPct) speed *= 1 + mod.speedPct;
+    if (mod.resistPct) for (const element of ELEMENTS) resistances[element] += mod.resistPct * 100;
+    if (mod.deathDoorResist) deathDoorResist += mod.deathDoorResist;
+    if (mod.daoHeartTakenDelta) daoHeartTakenMultiplier += mod.daoHeartTakenDelta;
+    if (mod.initialAp) apBonus += mod.initialAp;
+    if (mod.apMaxDelta) apMax += mod.apMaxDelta;
+  }
+
+  for (const treasureId of disciple.treasureIds) {
+    if (!treasureId) continue;
+    const treasure = getTreasure(treasureId);
+    if (!treasure) continue;
+    const mod = treasure.modifiers;
+    if (mod.hpPct) maxHp *= 1 + mod.hpPct;
+    if (mod.atkPct) atk *= 1 + mod.atkPct;
+    if (mod.critRate) critRate += mod.critRate;
+    if (mod.hitRate) hitRate += mod.hitRate;
+    if (mod.evasion) evasion += mod.evasion;
+    if (mod.speedPct) speed *= 1 + mod.speedPct;
+    if (mod.resistPct) for (const element of ELEMENTS) resistances[element] += mod.resistPct * 100;
+    if (mod.deathDoorResist) deathDoorResist += mod.deathDoorResist;
+    if (mod.apBonus) apBonus += mod.apBonus;
+  }
+
+  if (context.position === 1 && hasTreasureFlag(disciple.treasureIds, 'frontline_resist_12')) {
+    for (const element of ELEMENTS) resistances[element] += 12;
+  }
+  if (context.hpRatio !== undefined && context.hpRatio < 0.35 && disciple.positiveTraits.some((slot) => slot.id === 'pos_046')) {
+    atk *= 1.25;
+    critRate += 15;
+  }
+
+  const stats: ComputedStats = {
+    maxHp: Math.round(maxHp),
+    atk: Math.round(atk * 100) / 100,
+    critRate: critRate,
+    hitRate: hitRate,
+    evasion: evasion,
+    speed: Math.round(speed * 100) / 100,
+    resistances: Object.fromEntries(
+      ELEMENTS.map((element) => [element, clamp(resistances[element], RESISTANCE_MIN, RESISTANCE_MAX)]),
+    ) as Record<ElementType, number>,
+    deathDoorResist: clamp(deathDoorResist, 0, DEATH_DOOR_RESIST_MAX),
+    skillMultiplier: spiritRoot.skillMultiplier,
+    daoHeartTakenMultiplier: Math.max(0, daoHeartTakenMultiplier),
+    apBonus,
+    apMax,
+  };
+
+  return applyStatuses(stats, context.statuses ?? []);
+}
+
+export function applyStatuses(stats: ComputedStats, statuses: readonly StatusInstance[]): ComputedStats {
+  const next: ComputedStats = {
+    ...stats,
+    resistances: { ...stats.resistances },
+  };
+  for (const status of statuses) {
+    const amount = status.potency;
+    switch (status.kind) {
+      case 'resist_up':
+      case 'resist_down': {
+        const delta = status.kind === 'resist_down' ? -amount : amount;
+        const targets = status.element ? [status.element] : ELEMENTS;
+        for (const element of targets) {
+          next.resistances[element] = clamp(next.resistances[element] + delta, RESISTANCE_MIN, RESISTANCE_MAX);
+        }
+        break;
+      }
+      case 'atk_up': next.atk *= 1 + amount / 100; break;
+      case 'atk_down': next.atk *= 1 - amount / 100; break;
+      case 'hit_up': next.hitRate += amount; break;
+      case 'crit_up': next.critRate += amount; break;
+      case 'evasion_up': next.evasion += amount; break;
+      case 'evasion_down': next.evasion -= amount; break;
+      case 'slow': next.speed *= 1 - amount / 100; break;
+      default: break;
+    }
+  }
+  return next;
+}

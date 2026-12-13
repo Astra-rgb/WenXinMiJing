@@ -1,9 +1,9 @@
-# 《问心秘境》金属性女修全套画面 AI 提示词文档（v3.1 实测校准版）
+# 《问心秘境》金属性女修全套画面 AI 提示词文档（v3.1 定标归档版）
 
-> **规范依据**：[全局美术规范（Art Style Guide）](file:///f:/AIGame/WenXinMiJing/docs/WXMJ_ArtStyleGuide.md) ｜ [游戏设计文档（GDD）](file:///f:/AIGame/WenXinMiJing/docs/WXMJgdd.md)  
-> **基准母本（Style Anchors）**：[女修站立立绘.png](file:///f:/AIGame/WenXinMiJing/参考图/女修站立立绘.png) ｜ [女修战斗准备.png](file:///f:/AIGame/WenXinMiJing/参考图/女修战斗准备.png) ｜ [女修攻击.png](file:///f:/AIGame/WenXinMiJing/参考图/女修攻击.png)
+> **规范依据**：[全局美术规范（Art Style Guide）](file:///f:/AIGame/WenXinMiJing/docs/WXMJ_ArtStyleGuide.md) ｜ [游戏设计文档（GDD）](file:///f:/AIGame/WenXinMiJing/docs/WXMJgdd.md) ｜ [UI_UX_SPEC.md](file:///f:/AIGame/WenXinMiJing/docs/UI_UX_SPEC.md)  
+> **全套已定标母本（Style Anchors，共 11 张）**：[金女修站立立绘.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修站立立绘.jpeg) ｜ [金女修战斗准备.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修战斗准备.jpeg) ｜ [金女修攻击.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修攻击.jpeg) ｜ [金女修受击.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修受击.jpeg) ｜ [金女修濒死拄剑.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修濒死拄剑.jpeg) ｜ [金女修吃药.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修吃药.jpeg) ｜ [金女修半身.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修半身.jpeg) ｜ [金女修道心通明.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修道心通明.jpeg) ｜ [金女修入魔.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修入魔.jpeg) ｜ [金女修魔化.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修魔化.jpeg) ｜ [金女修阵亡.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修阵亡.jpeg)
 
-依据 [WXMJ_ArtStyleGuide.md](file:///f:/AIGame/WenXinMiJing/docs/WXMJ_ArtStyleGuide.md#L37-L91) 第三章与第五章资产边界，金属性女修**必须单独出图的画面共 12 类 14 张**（含 3 张已有基准母本的复现/定标规范 + 11 张待生成资产；其余魔化战斗态、心魔镜像、眩晕/护盾等异常态均走程序/Shader 复用，无需出图）。
+依据最新修订的 [WXMJ_ArtStyleGuide.md](file:///f:/AIGame/WenXinMiJing/docs/WXMJ_ArtStyleGuide.md#L37-L94) 第三章与第五章资产边界（已取消独立绘制`施法`、`逃跑/撤退`、`行走/移动`），金属性女修**必须单独出图的画面精简为 9 类 11 张**（6 核心姿态 + 半身头像 + 3 道心大特写 + 阵亡遗物占位），现已**全部完成定标**，后续可直接作为木/水/火/土四系弟子的扩产复用提示词模板；其余施法、换位、逃跑、魔化战斗态、心魔镜像、眩晕/护盾等异常态均走程序/Shader 复用，无需出图。
 
 本版已根据 Banana 实测反馈完成全套 **v3.1 校准**：
 1. 全面清零“立绘 / 横版 / 2D / 侧视图 / illustration / sprite”等数码游戏原画触发词，回归纯粹传统手绘水墨淡彩语境；
@@ -17,20 +17,17 @@
 
 | 编号 | 画面名称 | 画幅比例 | 严格朝向 | 当前状态 |
 | :---: | :--- | :---: | :---: | :--- |
-| **01** | 站立立绘 | `2:3` 竖幅 | 正面微侧 | 已有基准母本（[女修站立立绘.png](file:///f:/AIGame/WenXinMiJing/参考图/女修站立立绘.png)） |
-| **02** | 战斗准备 | `2:3` 竖幅 | 严格朝右 | 已有基准母本（[女修战斗准备.png](file:///f:/AIGame/WenXinMiJing/参考图/女修战斗准备.png)） |
-| **03** | 横剑攻击 | `16:9` 横幅 | 严格朝右 | 已有基准母本（[女修攻击.png](file:///f:/AIGame/WenXinMiJing/参考图/女修攻击.png)，垫图时建议先裁去右下角水印） |
-| **04** | 受击 / 格挡后撤 | `16:9` 横幅 | 严格朝右 | 待生成 |
-| **05** | 掐诀施法 | `2:3` 竖幅 | 严格朝右 | 待生成 |
-| **06** | 濒死拄剑 | `2:3` 竖幅 | 严格朝右 | 待生成 |
-| **07** | 吃药 / 服丹 | `2:3` 竖幅 | 严格朝右 | 待生成（单独出图） |
-| **08** | 逃跑 / 撤退 | `16:9` 横幅 | **严格朝左** | 待生成（单独出图，全动作唯一朝左） |
-| **09** | 行走 / 移动 | `2:3` 竖幅 | 严格朝右 | 待生成 |
-| **10** | 角色半身肖像 | `1:1` 方幅 | 正面微侧向右 | 待生成 |
-| **11a** | 道心「通明」（+100）半身大特写 | `16:9` 横幅 | 微侧向右居中特写 | 待生成 |
-| **11b** | 道心「蒙尘·入魔」（-100）半身大特写 | `16:9` 横幅 | 微侧向右居中特写 | 待生成 |
-| **11c** | 道心「破碎·魔化」（-200）半身大特写 | `16:9` 横幅 | 微侧向右居中特写 | 待生成 |
-| **12** | 永久阵亡遗物占位画（金系剑修版） | `1:1` 方幅（亦可切 `2:3`） | 静物构图（纯器物遗留） | 待生成 |
+| **01** | 站立立绘 | `2:3` 竖幅 | 正面微侧 | ✅ 已定标（[金女修站立立绘.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修站立立绘.jpeg)） |
+| **02** | 战斗准备 | `2:3` 竖幅 | 严格朝右 | ✅ 已定标（[金女修战斗准备.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修战斗准备.jpeg)） |
+| **03** | 横剑攻击 | `16:9` 横幅 | 严格朝右 | ✅ 已定标（[金女修攻击.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修攻击.jpeg)） |
+| **04** | 受击 / 格挡后撤 | `16:9` 横幅 | 严格朝右 | ✅ 已定标（[金女修受击.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修受击.jpeg)） |
+| **05** | 濒死拄剑 | `2:3` 竖幅 | 严格朝右 | ✅ 已定标（[金女修濒死拄剑.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修濒死拄剑.jpeg)） |
+| **06** | 吃药 / 服丹 | `2:3` 竖幅 | 严格朝右 | ✅ 已定标（[金女修吃药.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修吃药.jpeg)） |
+| **07** | 角色半身肖像 | `1:1` 方幅 | 正面微侧向右 | ✅ 已定标（[金女修半身.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修半身.jpeg)） |
+| **08a** | 道心「通明」（+100）半身大特写 | `16:9` 横幅 | 微侧向右居中特写 | ✅ 已定标（[金女修道心通明.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修道心通明.jpeg)） |
+| **08b** | 道心「蒙尘·入魔」（-100）半身大特写 | `16:9` 横幅 | 微侧向右居中特写 | ✅ 已定标（[金女修入魔.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修入魔.jpeg)） |
+| **08c** | 道心「破碎·魔化」（-200）半身大特写 | `16:9` 横幅 | 微侧向右居中特写 | ✅ 已定标（[金女修魔化.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修魔化.jpeg)） |
+| **09** | 永久阵亡遗物占位画（金系剑修版） | `1:1` 方幅（亦可切 `2:3`） | 静物构图（纯器物遗留） | ✅ 已定标（[金女修阵亡.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修阵亡.jpeg)） |
 
 ---
 
@@ -54,7 +51,7 @@
 ### 1.3 模型投喂铁律（Banana 单框 vs 独立负向栏工具）
 1. **Banana 等单输入框原生多模态模型**：**只复制粘贴第二章每张的「正向提示词」段落**，严禁将「独立负向词」或任何“不要/禁止/避免/无……”字眼混入正向框，彻底杜绝“粉红大象”反向激活。
 2. **纯白抠图背景规范**：人物单体与静物遗物资产统一只写**纯净纯白背景**，不再写“生宣纸/宣纸纤维/纸纹”，保证背景洁净纯白、不泛灰泛黄。
-3. **大跨度动态双图垫图法**：生成 `04`–`09`、`11a`–`11c` 时，建议同时垫入「图 1 [女修站立立绘.png](file:///f:/AIGame/WenXinMiJing/参考图/女修站立立绘.png) 锁人设与宋明工笔五官」+「图 2 [女修攻击.png](file:///f:/AIGame/WenXinMiJing/参考图/女修攻击.png)（建议先裁剪掉右下角角标）锁大动态下的散锋枯笔飞白笔触」。生成 `12` 静物画时不要垫入人物全身图，避免误出人像。
+3. **大跨度动态双图垫图法**：后续扩产或微调 `04`–`08c` 时，建议同时垫入「图 1 [金女修站立立绘.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修站立立绘.jpeg) 锁人设与宋明工笔五官」+「图 2 [金女修攻击.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修攻击.jpeg) 锁大动态下的散锋枯笔飞白笔触」。生成 `09` 静物画时不要垫入人物全身图，避免误出人像。
 
 ### 1.4 全局通用负向词底包（严格隔离）
 > ⚠️ **使用限制：以下负向词仅用于 SD / Flux / 即梦等带有独立「负向提示词栏」的工具；在 Banana 单框中请勿复制粘贴！**
@@ -66,14 +63,14 @@
 
 ---
 
-## 二、金属性女修全套 14 张画面 v3.1 提示词
+## 二、金属性女修全套 11 张画面 v3.1 提示词（均已定标，可作扩产模板）
 
 > **使用提示**：在 Banana 单框中，仅复制每张下的 **「正向提示词（中文）」** 或 **「正向提示词（英文）」**；只有使用带独立负向栏的生图工具时，才将最末的「独立负向词」填入对应负向栏。
 
 ---
 
-### 【01】站立立绘（已有基准母本｜重绘/定标参照）
-- **规格**：`2:3` 竖幅｜**朝向**：正面微侧｜**对应参考**：[女修站立立绘.png](file:///f:/AIGame/WenXinMiJing/参考图/女修站立立绘.png)
+### 【01】站立立绘（✅ 已定标｜对应母本：[金女修站立立绘.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修站立立绘.jpeg)）
+- **规格**：`2:3` 竖幅｜**朝向**：正面微侧｜**对应参考**：[金女修站立立绘.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修站立立绘.jpeg)
 - **正向提示词（中文）**：
   > 一幅传统中国水墨写意与工笔淡彩手绘国画，2:3竖幅。严格承袭参考图的传统毛笔水墨笔触与淡彩质感，精准呈现“兼工带写”的强烈轻重虚实反差：
   >
@@ -106,8 +103,8 @@
 
 ---
 
-### 【02】战斗准备（已有基准母本｜v3.1 实测基准）
-- **规格**：`2:3` 竖幅｜**朝向**：**严格朝右**｜**对应参考**：[女修战斗准备.png](file:///f:/AIGame/WenXinMiJing/参考图/女修战斗准备.png)
+### 【02】战斗准备（✅ 已定标｜对应母本：[金女修战斗准备.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修战斗准备.jpeg)）
+- **规格**：`2:3` 竖幅｜**朝向**：**严格朝右**｜**对应参考**：[金女修战斗准备.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修战斗准备.jpeg)
 - **正向提示词（中文）**：
   > 一幅传统中国水墨写意与工笔淡彩手绘国画，2:3竖幅。严格承袭参考图的传统毛笔水墨笔触与淡彩质感，精准呈现“兼工带写”的强烈轻重虚实反差：
   >
@@ -140,8 +137,8 @@
 
 ---
 
-### 【03】横剑攻击（已有基准母本｜去水印定标规范）
-- **规格**：`16:9` 横幅｜**朝向**：**严格朝右**｜**对应参考**：[女修攻击.png](file:///f:/AIGame/WenXinMiJing/参考图/女修攻击.png)
+### 【03】横剑攻击（✅ 已定标｜对应母本：[金女修攻击.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修攻击.jpeg)）
+- **规格**：`16:9` 横幅｜**朝向**：**严格朝右**｜**对应参考**：[金女修攻击.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修攻击.jpeg)
 - **正向提示词（中文）**：
   > 一幅传统中国水墨写意与工笔淡彩手绘国画，16:9宽幅横向构图。严格承袭参考图的传统毛笔水墨笔触与淡彩质感，精准呈现“兼工带写”的强烈轻重虚实反差：
   >
@@ -174,8 +171,8 @@
 
 ---
 
-### 【04】受击 / 格挡后撤（待生成）
-- **规格**：`16:9` 横幅｜**朝向**：**严格朝右**
+### 【04】受击 / 格挡后撤（✅ 已定标｜对应母本：[金女修受击.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修受击.jpeg)）
+- **规格**：`16:9` 横幅｜**朝向**：**严格朝右**｜**对应参考**：[金女修受击.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修受击.jpeg)
 - **正向提示词（中文）**：
   > 一幅传统中国水墨写意与工笔淡彩手绘国画，16:9宽幅横向构图。严格承袭参考图的传统毛笔水墨笔触与淡彩质感，精准呈现“兼工带写”的强烈轻重虚实反差：
   >
@@ -208,42 +205,8 @@
 
 ---
 
-### 【05】掐诀施法（待生成）
-- **规格**：`2:3` 竖幅｜**朝向**：**严格朝右**
-- **正向提示词（中文）**：
-  > 一幅传统中国水墨写意与工笔淡彩手绘国画，2:3竖幅。严格承袭参考图的传统毛笔水墨笔触与淡彩质感，精准呈现“兼工带写”的强烈轻重虚实反差：
-  >
-  > **【极修长体态与掐诀姿态】**
-  > 参考图中的清冷金属性女剑修，保持**极修长的8.5头身古典仙侠比例**（小首纤颈、窄肩细腰、垂坠修长的轻纱裙身，鹤立轻盈）。全身严格面向画面右侧，呈优雅凌厉的道家掐诀御剑施法起手：双足前后微错稳立，身姿挺拔微侧向右；右手稳握单柄细长冷银灰古风直剑斜垂于身侧后下方（剑锋斜指后下），左手抬至胸前右侧竖起修长精致的道家双指剑诀指向右前方，神情肃穆清冷、双眸凝神锁定右侧。指尖与剑锋周围仅伴随一缕极轻极淡的冷银灰枯笔飞白气韵，衣袂与乌发被清冽剑意托起轻盈飘拂。
-  >
-  > **【四层工写笔墨反差】**
-  > 1. **面部与手诀极精淡工笔**：传统宋明工笔仕女细铁线描勾勒冷白素净瓜子脸、微扬细长淡墨剑眉、丹凤眼焦黑墨瞳与淡素薄唇，并精细勾画左手修长优雅的双指剑诀轮廓。
-  > 2. **衣身与广袖极虚半透明晕染**：交领右衽素白中衣领、月白与浅青灰多层轻纱广袖长袍，以大量清水调极淡月白、浅青灰与局部极浅淡赭石湿画层层罩染，轻薄如蝉翼透光，边缘线条极轻极虚、水痕晕染自然化入纯白留白。
-  > 3. **衣摆折角与发梢粗犷重墨枯笔飞白**：与淡彩虚染形成剧烈反差——在广袖悬垂折转处、长袍底摆转角及向左侧轻扬的黑发末端，骤然以中侧锋焦黑重墨顿挫压形，拖出粗犷干裂、散锋留白的苍劲枯笔飞白笔触，线墨交融。
-  > 4. **精描配饰点睛**：焦黑高圆丸子道髻配素青白玉环发冠与横向素银细簪，高腰青灰宽带菱形青玉扣、圆青玉佩与双流苏，浅青灰古风翘头布履；发簪、玉扣、玉佩与云纹小剑格保留精细淡墨工笔勾勒。
-  >
-  > **【纯白留白构图】**
-  > 纯净洁白的纯白背景；人物完整置于画幅中央，高髻银簪、右前方指诀、舒展广袖、鞋履与直剑剑尖全部完整落于画幅之内，四周留出宽阔洁净的纯白边距。
-- **正向提示词（英文）**：
-  > A traditional hand-painted Chinese ink-wash and light mineral watercolor painting on a pure clean solid white background, 2:3 vertical composition, faithfully inheriting the authentic calligraphy brush texture of the reference painting with dramatic contrast between delicate gongbi detail, sheer translucent pale washes, and bold rough dry-brush black ink.
-  >
-  > **Proportion & Pose**: The aloof metal-element female sword cultivator from the reference, rendered in an **ultra-slender 8.5-head-tall classical immortal silhouette** (delicate small head, slender neck, narrow shoulders, slim waist, elongated flowing floor-length robes). Strictly facing right in an upright, poised Daoist spellcasting stance: feet balanced cleanly, torso turned slightly right; left hand raised gracefully in front of her chest forming an elegant two-finger sword seal pointing right, right hand calmly gripping her single slender straight silver-grey Chinese jian sword angled cleanly downward behind her side. Solemn, sharp, focused gaze directed right; a subtle, restrained wisp of pale silver-grey dry-brush ink swirl drifts softly near her fingertips and blade as crisp sword aura lifts her hair and robes.
-  >
-  > **Four-Tier Gongbi-and-Xieyi Ink Contrast**:
-  > 1. **Ultra-Fine Pale Gongbi Face & Hand**: Refined classical Song-Ming gongbi fine-line ink brushwork on her pale matte porcelain face, slender ink eyebrows, narrow phoenix eyes with dense jet-black pupils, pale muted lips, and the delicate slender fingers of her sword seal.
-  > 2. **Ethereal Sheer Watercolor Sleeves**: Layered crossed-collar white inner collar and sheer translucent moonlight-white wide-sleeved robes painted with watery transparent washes of pale cyan-grey and faint pale ochre, gossamer-thin overlapping layers with soft fading watermarks melting into airy white space.
-  > 3. **Bold Rough Dry-Brush Ink Accents**: In sharp contrast to the airy pale washes, the turning corners of the wide sleeves, the outer folds of the elongated skirt hem, and the wind-lifted tips of her black hair strike with heavy charred-black calligraphic strokes dragging out into **rough, broken, split-bristle dry-brush feibai streaks**, keeping the silhouette organic and breathing into white space.
-  > 4. **Crisp Focal Ornaments**: Jet-black high topknot bun with pale celadon jade circlet and horizontal thin silver hairpin, pale cyan-grey high waist sash with diamond celadon jade clasp, hanging circular hollow celadon jade pendant with twin tassels, upturned pale cyan cloth shoes, and small cloud-motif silver sword guard—each finely drawn in crisp delicate ink lines.
-  >
-  > **Composition & Background**: Pure clean solid white background; the entire figure—from top hairpin and raised sword seal to cloth shoes and sword tip—rests comfortably inside the frame surrounded by generous clean white margins.
-- **独立负向词（仅限带负向栏的工具，Banana 单框勿贴）**：
-  > **中文**：复用【通用中文负向】＋ 面向左侧，满屏漂浮飞剑，发光魔法阵，手里捧着能量光球，闪电光柱，五颜六色粒子特效，浮空飞行。  
-  > **英文**：Generic Negative + facing left, multiple floating flying swords, glowing magic rune circles, holding glowing energy orb, lightning beams, colorful particle effects, levitating off ground.
-
----
-
-### 【06】濒死拄剑（待生成）
-- **规格**：`2:3` 竖幅｜**朝向**：**严格朝右**
+### 【05】濒死拄剑（✅ 已定标｜对应母本：[金女修濒死拄剑.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修濒死拄剑.jpeg)）
+- **规格**：`2:3` 竖幅｜**朝向**：**严格朝右**｜**对应参考**：[金女修濒死拄剑.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修濒死拄剑.jpeg)
 - **正向提示词（中文）**：
   > 一幅传统中国水墨写意与工笔淡彩手绘国画，2:3竖幅。严格承袭参考图的传统毛笔水墨笔触与淡彩质感，精准呈现“兼工带写”的强烈轻重虚实反差：
   >
@@ -276,8 +239,8 @@
 
 ---
 
-### 【07】吃药 / 服丹（待生成｜单独出图）
-- **规格**：`2:3` 竖幅｜**朝向**：**严格朝右**
+### 【06】吃药 / 服丹（✅ 已定标｜对应母本：[金女修吃药.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修吃药.jpeg)）
+- **规格**：`2:3` 竖幅｜**朝向**：**严格朝右**｜**对应参考**：[金女修吃药.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修吃药.jpeg)
 - **正向提示词（中文）**：
   > 一幅传统中国水墨写意与工笔淡彩手绘国画，2:3竖幅。严格承袭参考图的传统毛笔水墨笔触与淡彩质感，精准呈现“兼工带写”的强烈轻重虚实反差：
   >
@@ -310,76 +273,8 @@
 
 ---
 
-### 【08】逃跑 / 撤退（待生成｜全动作唯一朝左！）
-- **规格**：`16:9` 横幅｜**朝向**：**严格朝左**（转身脱离战场）
-- **正向提示词（中文）**：
-  > 一幅传统中国水墨写意与工笔淡彩手绘国画，16:9宽幅横向构图。严格承袭参考图的传统毛笔水墨笔触与淡彩质感，精准呈现“兼工带写”的强烈轻重虚实反差：
-  >
-  > **【极修长体态与向左疾退姿态】**
-  > 参考图中的清冷金属性女剑修，保持**极修长的8.5头身古典仙侠比例**（小首纤颈、窄肩细腰、修长舒展的轻纱裙身）。全身**严格转身面向画面左侧**施展仙侠轻功御风疾退：身形向左前方大幅倾斜掠出，左足轻点前跨、右足离地后蹬；头部保持面向左侧疾行姿态，并极轻微向右侧回眸一瞥，眼神冷峻警觉防备追击、沉静从容。右手反手紧握单柄细长冷银灰古风直剑斜收于身侧后方（剑尖指向右下方），左手向前下方轻引护袖控风。
-  >
-  > **【四层工写笔墨反差】**
-  > 1. **面部极精淡工笔**：传统宋明工笔仕女细铁线描勾勒回眸侧颜的冷白瓜子脸、微扬细长淡墨剑眉、细长丹凤眼焦黑瞳孔与极浅素唇，神情清冷凛然、留白通透。
-  > 2. **衣身与广袖极虚半透明晕染**：交领右衽素白中衣领、月白与浅青灰多层轻纱广袖长袍，以大量清水调极淡月白、浅青灰与局部极浅淡赭石湿画层层罩染；受高速向左疾驰的气流拉扯，大袖、飘带与长裙水平大幅飘扬向**画面右侧**，轻薄如蝉翼透光，边缘极轻极虚、水痕晕染自然化入纯白留白。
-  > 3. **衣摆折角与发梢粗犷重墨枯笔飞白**：与淡彩虚染形成剧烈反差——在水平拉扯向**画面右侧**的浓密黑发末端、广袖翻飞折角及长裙后摆边缘，骤然以中侧锋焦黑重墨顿挫压形，顺势拖出极长、粗犷干裂、散锋留白的苍劲枯笔飞白笔触，以水墨拖尾速度感表现轻功御风疾退。
-  > 4. **精描配饰点睛**：焦黑高圆丸子道髻配素青白玉环发冠与横向素银细簪，高腰青灰宽带菱形青玉扣、向右侧横飘的圆青玉佩与双流苏，浅青灰古风翘头布履；发饰、玉扣、玉佩与云纹小剑格保留精细淡墨工笔勾勒。
-  >
-  > **【纯白留白构图】**
-  > 纯净洁白的纯白背景；人物位于画幅偏中左、衣袂长发向右侧舒展拉丝，高髻银簪、左前方足尖、右下方剑尖与向右侧飘散的衣袖发梢全部完整落于画幅之内，四周留出宽阔洁净的纯白边距。
-- **正向提示词（英文）**：
-  > A traditional hand-painted Chinese ink-wash and light mineral watercolor painting on a pure clean solid white background, 16:9 wide horizontal composition, faithfully inheriting the authentic calligraphy brush texture of the reference painting with dramatic contrast between delicate gongbi detail, sheer translucent pale washes, and bold rough dry-brush black ink.
-  >
-  > **Proportion & Pose**: The aloof metal-element female sword cultivator from the reference, rendered in an **ultra-slender 8.5-head-tall classical immortal silhouette** (delicate small head, slender neck, narrow shoulders, slim waist, elongated flowing robes). **Strictly turned and facing LEFT**, swiftly retreating toward the left edge using graceful martial-arts lightness footwork: body leaning dynamically forward-left in a rapid gliding stride, head turning slightly to glance vigilantly back over her shoulder toward the right with cool composure; right hand holding her single slender straight silver-grey Chinese jian sword angled backward downward-right in a reverse grip, left arm sweeping forward-left for balance.
-  >
-  > **Four-Tier Gongbi-and-Xieyi Ink Contrast**:
-  > 1. **Ultra-Fine Pale Gongbi Face**: Refined classical Song-Ming gongbi fine-line ink brushwork on her pale matte porcelain glancing profile, slender arched ink eyebrows, narrow alert phoenix eyes with dense jet-black pupils, pale muted lips.
-  > 2. **Ethereal Sheer Watercolor Sleeves**: Layered crossed-collar white inner collar and sheer translucent moonlight-white wide-sleeved robes painted with watery transparent washes of pale cyan-grey and faint pale ochre, streaming horizontally **toward the RIGHT** in gossamer-thin overlapping layers with soft fading watermarks melting into airy white space.
-  > 3. **Bold Rough Dry-Brush Ink Accents**: In sharp contrast to the airy pale washes, the long black hair, wide sleeve turns, and elongated skirt hems whipping **horizontally toward the RIGHT** strike suddenly with heavy charred-black calligraphic strokes dragging out into **long, rough, broken, split-bristle dry-brush feibai streaks** conveying rapid lightness movement.
-  > 4. **Crisp Focal Ornaments**: Jet-black high topknot bun with pale celadon jade circlet and horizontal thin silver hairpin, pale cyan-grey high waist sash with diamond celadon jade clasp, trailing circular hollow celadon jade pendant with twin tassels streaming right, upturned pale cyan cloth shoes, and small cloud-motif silver sword guard—each finely drawn in crisp delicate ink lines.
-  >
-  > **Composition & Background**: Pure clean solid white background; figure positioned center-left with sleeves and hair streaming right, completely inside the frame from hairpin and left foot to sword tip and rightmost feibai trails, surrounded by generous clean white margins.
-- **独立负向词（仅限带负向栏的工具，Banana 单框勿贴）**：
-  > **中文**：复用【通用中文负向】＋ **面向右侧**，向右奔跑，抱头鼠窜，流汗颜文字，滑稽惊恐张嘴大叫，摔倒扑街，动漫速度线，金色御剑飞行特效，脚踩飞剑。  
-  > **英文**：Generic Negative + **facing right**, running right, comedic panic running with arms up, anime sweat drops, exaggerated terrified screaming face, tripping, anime speed lines, riding on flying sword.
-
----
-
-### 【09】行走 / 移动（待生成｜探索行进与换位）
-- **规格**：`2:3` 竖幅｜**朝向**：**严格朝右**
-- **正向提示词（中文）**：
-  > 一幅传统中国水墨写意与工笔淡彩手绘国画，2:3竖幅。严格承袭参考图的传统毛笔水墨笔触与淡彩质感，精准呈现“兼工带写”的强烈轻重虚实反差：
-  >
-  > **【极修长体态与行进姿态】**
-  > 参考图中的清冷金属性女剑修，保持**极修长的8.5头身古典仙侠比例**（小首纤颈、窄肩细腰、垂坠修长的轻纱裙身，鹤立轻盈）。全身严格面向画面右侧，呈从容警觉的古风迈步前行姿：身姿端正微侧向右，左足稳步向前迈出、右足跟微抬推进，步履轻盈如行云流水；右手自然垂握单柄细长冷银灰古风直剑斜指左下方，左手轻收于宽大衣袖间自然微摆，清冷目光平视右侧前方保持探路警觉。
-  >
-  > **【四层工写笔墨反差】**
-  > 1. **面部极精淡工笔**：传统宋明工笔仕女细铁线描勾勒冷白素净瓜子脸、微扬细长淡墨剑眉、细长丹凤眼焦黑墨瞳与极浅素唇，神情沉稳警觉、留白通透。
-  > 2. **衣身与广袖极虚半透明晕染**：交领右衽素白中衣领、月白与浅青灰多层轻纱广袖长袍随步履向左侧微摆开合，以大量清水调极淡月白、浅青灰与局部极浅淡赭石湿画层层罩染，外衫轻薄如蝉翼透光，边缘线条极轻极虚、水痕自然化入纯白留白。
-  > 3. **衣摆折角与发梢粗犷重墨枯笔飞白**：与淡彩虚染形成剧烈反差——在广袖悬垂折转处、长袍底摆步幅转角及向左侧微拂的黑发末端，骤然以中侧锋焦黑重墨顿挫压形，顺势拖出粗犷干裂、散锋留白的苍劲枯笔飞白笔触，线墨交融。
-  > 4. **精描配饰点睛**：焦黑高圆丸子道髻配素青白玉环发冠与横向素银细簪，高腰青灰宽带菱形青玉扣、随步微摆的圆青玉佩与双流苏，浅青灰古风翘头布履；发饰、玉扣、玉佩与云纹小剑格保留精细淡墨工笔勾勒。
-  >
-  > **【纯白留白构图】**
-  > 纯净洁白的纯白背景；人物完整置于画幅中央，高髻银簪、舒展广袖、迈步鞋履与左下方剑尖全部完整落于画幅之内，四周留出宽阔洁净的纯白边距。
-- **正向提示词（英文）**：
-  > A traditional hand-painted Chinese ink-wash and light mineral watercolor painting on a pure clean solid white background, 2:3 vertical composition, faithfully inheriting the authentic calligraphy brush texture of the reference painting with dramatic contrast between delicate gongbi detail, sheer translucent pale washes, and bold rough dry-brush black ink.
-  >
-  > **Proportion & Pose**: The aloof metal-element female sword cultivator from the reference, rendered in an **ultra-slender 8.5-head-tall classical immortal silhouette** (delicate small head, slender neck, narrow shoulders, slim waist, elongated flowing floor-length robes). Strictly facing right in a composed, vigilant walking stride toward the right: upright poised posture angled slightly right, front foot advancing gracefully while rear heel lifts slightly, calm alert gaze looking straight right; right hand naturally lowered gripping her single slender straight silver-grey Chinese jian sword angled downward-left behind her, left hand poised softly within her wide sleeve.
-  >
-  > **Four-Tier Gongbi-and-Xieyi Ink Contrast**:
-  > 1. **Ultra-Fine Pale Gongbi Face**: Refined classical Song-Ming gongbi fine-line ink brushwork on her pale matte porcelain face, slender arched ink eyebrows, narrow aloof phoenix eyes with dense jet-black pupils, pale muted lips.
-  > 2. **Ethereal Sheer Watercolor Sleeves**: Layered crossed-collar white inner collar and sheer translucent moonlight-white wide-sleeved robes swaying gently leftward with her step, painted with watery transparent washes of pale cyan-grey and faint pale ochre, soft fading watermarks melting into airy white space.
-  > 3. **Bold Rough Dry-Brush Ink Accents**: In sharp contrast to the airy pale washes, the turning corners of the wide sleeves, the stepping folds of the elongated skirt hem, and the gently drifting tips of her black hair strike with heavy charred-black calligraphic strokes dragging out into **rough, broken, split-bristle dry-brush feibai streaks**, keeping the outer silhouette organic and breathing into white space.
-  > 4. **Crisp Focal Ornaments**: Jet-black high topknot bun with pale celadon jade circlet and horizontal thin silver hairpin, pale cyan-grey high waist sash with diamond celadon jade clasp, gently swaying circular hollow celadon jade pendant with twin tassels, upturned pale cyan cloth shoes, and small cloud-motif silver sword guard—each finely drawn in crisp delicate ink lines.
-  >
-  > **Composition & Background**: Pure clean solid white background; the entire figure—from top hairpin and sleeves to stepping cloth shoes and sword tip—rests comfortably inside the frame surrounded by generous clean white margins.
-- **独立负向词（仅限带负向栏的工具，Banana 单框勿贴）**：
-  > **中文**：复用【通用中文负向】＋ 面向左侧，剧烈冲刺奔跑，举剑劈砍，完全静止并腿立正，背景走廊道路。  
-  > **英文**：Generic Negative + facing left, sprinting, raising sword to slash, completely static legs-together stance, corridor or path background.
-
----
-
-### 【10】角色半身肖像（待生成｜队列栏 / 行动条 / 招募列表）
-- **规格**：`1:1` 方幅｜**朝向**：正面微侧向右
+### 【07】角色半身肖像（✅ 已定标｜对应母本：[金女修半身.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修半身.jpeg)｜队列栏 / 行动条 / 前院待选列表）
+- **规格**：`1:1` 方幅｜**朝向**：正面微侧向右｜**对应参考**：[金女修半身.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修半身.jpeg)
 - **正向提示词（中文）**：
   > 一幅传统中国水墨写意与工笔淡彩手绘国画，1:1方形构图。严格承袭参考图的传统毛笔水墨笔触与淡彩质感，精准呈现“兼工带写”的强烈轻重虚实反差：
   >
@@ -412,8 +307,8 @@
 
 ---
 
-### 【11a】道心「通明」（+100）半身大特写（待生成）
-- **规格**：`16:9` 横幅｜**构图**：横向居中偏左半身大特写
+### 【08a】道心「通明」（+100）半身大特写（✅ 已定标｜对应母本：[金女修道心通明.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修道心通明.jpeg)）
+- **规格**：`16:9` 横幅｜**构图**：横向居中偏左半身大特写｜**对应参考**：[金女修道心通明.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修道心通明.jpeg)
 - **正向提示词（中文）**：
   > 一幅传统中国水墨写意与工笔淡彩手绘国画，16:9宽幅横向半身大特写。严格承袭参考图的传统毛笔水墨笔触与淡彩质感，精准呈现“兼工带写”的强烈轻重虚实反差：
   >
@@ -446,8 +341,8 @@
 
 ---
 
-### 【11b】道心「蒙尘·入魔」（-100）半身大特写（待生成）
-- **规格**：`16:9` 横幅｜**构图**：横向居中半身大特写
+### 【08b】道心「蒙尘·入魔」（-100）半身大特写（✅ 已定标｜对应母本：[金女修入魔.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修入魔.jpeg)）
+- **规格**：`16:9` 横幅｜**构图**：横向居中半身大特写｜**对应参考**：[金女修入魔.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修入魔.jpeg)
 - **正向提示词（中文）**：
   > 一幅传统中国水墨写意与工笔淡彩手绘国画，16:9宽幅横向半身大特写。严格承袭参考图的传统毛笔水墨笔触与淡彩质感，精准呈现“兼工带写”的强烈轻重虚实反差：
   >
@@ -480,8 +375,8 @@
 
 ---
 
-### 【11c】道心「破碎·魔化」（-200）半身大特写（待生成）
-- **规格**：`16:9` 横幅｜**构图**：横向居中半身大特写
+### 【08c】道心「破碎·魔化」（-200）半身大特写（✅ 已定标｜对应母本：[金女修魔化.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修魔化.jpeg)）
+- **规格**：`16:9` 横幅｜**构图**：横向居中半身大特写｜**对应参考**：[金女修魔化.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修魔化.jpeg)
 - **正向提示词（中文）**：
   > 一幅传统中国水墨写意与工笔淡彩手绘国画，16:9宽幅横向高张力半身大特写。严格承袭参考图的传统毛笔水墨笔触与淡彩质感，精准呈现“兼工带写”的强烈轻重虚实反差：
   >
@@ -514,8 +409,8 @@
 
 ---
 
-### 【12】永久阵亡遗物占位画（金系剑修版｜待生成）
-- **规格**：`1:1` 方幅（亦可切 `2:3` 竖幅）｜**构图**：**纯粹古风静物画**（残剑、残帛与可拾回法宝布囊玉佩）
+### 【09】永久阵亡遗物占位画（✅ 已定标｜对应母本：[金女修阵亡.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修阵亡.jpeg)）
+- **规格**：`1:1` 方幅（亦可切 `2:3` 竖幅）｜**构图**：**纯粹古风静物画**（残剑、残帛与可拾回法宝布囊玉佩）｜**对应参考**：[金女修阵亡.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修阵亡.jpeg)
 - **正向提示词（中文）**：
   > 一幅传统中国水墨写意与工笔淡彩手绘古风静物国画，1:1方形构图。严格承袭参考图的传统毛笔水墨笔触与淡彩质感，描绘金属性女剑修遗留在战场上的孤寂随身遗物，精准呈现“兼工带写”的轻重虚实反差：
   >
@@ -549,14 +444,18 @@
 ## 三、程序复用边界与入库 QA 速核要点
 
 ### 3.1 规范明确的「程序 / Shader 复用免出图」边界
-依据 [WXMJ_ArtStyleGuide.md](file:///f:/AIGame/WenXinMiJing/docs/WXMJ_ArtStyleGuide.md#L71-L76) 与第五章，以下涉及金属性女修的状态**严禁单独重绘整套图**，统一走前端程序 / Shader 复用：
-1. **破碎·魔化转敌方阵营姿态 & 终局 Boss P2「心魔镜像」**：直接取 `02–09` 常规战斗姿态**水平镜像（朝左）** + Shader 压暗去饱和 + 焦墨/低饱和暗魔紫（`#9333EA` 降饱和）破墨描边与眼尾绛红墨晕；「心魔镜像」额外叠加半透明水墨残影与裂墨边缘。
-2. **通明（+100）与蒙尘（-100）常态战斗表现**：除已单独列出的 `11a/11b` 觉醒大特写外，日常战斗姿态通过滤镜压暗/淡青白飞白气韵与眼尾淡绛红叠层实现，不可加霓虹光环。
-3. **异常与防御态（眩晕/定身/灼烧/护盾/嘲讽/援护）**：复用 `02 战斗准备` 或 `04 受击` 姿态 + 头顶 24–32px 水墨状态小图标与 VFX 叠层。
+依据 [WXMJ_ArtStyleGuide.md](file:///f:/AIGame/WenXinMiJing/docs/WXMJ_ArtStyleGuide.md#L73-L84) 与第五章，以下涉及金属性女修的状态**严禁单独重绘**，统一走前端程序 / Shader 复用：
+1. **已取消独立出图的三类动作**：
+   - **`施法`**：复用 `02 战斗准备` 或 `03 攻击` 姿态 + 对应五行水墨技能 VFX 叠层；
+   - **`换位 / 行走`**：秘境探索通过舆图印记推进；战斗中 1 AP 主动换位复用 `02 战斗准备` 姿态 + 水平位移动画与淡墨残影；
+   - **`战斗逃跑 / 撤退`**：触发逃跑时全队以现行姿态整体向左水墨淡出转场 + 弹出「战斗逃跑」结算印章横幅。
+2. **破碎·魔化转敌方阵营姿态 & 终局 Boss P2「心魔镜像」**：直接取 `02–06` 常规战斗姿态**水平镜像（朝左）** + Shader 压暗去饱和 + 焦墨/低饱和暗魔紫（`#9333EA` 降饱和）破墨描边与眼尾绛红墨晕；「心魔镜像」额外叠加半透明水墨残影与裂墨边缘。
+3. **通明（+100）与蒙尘（-100）常态战斗表现**：除已单独定标的 `08a/08b` 觉醒大特写外，日常战斗姿态通过滤镜压暗/淡青白飞白气韵与眼尾淡绛红叠层实现，不可加高饱和霓虹光环。
+4. **异常与防御态（眩晕/定身/灼烧/护盾/嘲讽/援护）**：复用 `02 战斗准备` 或 `04 受击` 姿态 + 头顶 24–32px 水墨状态小图标与 VFX 叠层；选技目标与 `W` 换位队友高亮由程序在脚下叠加动态朱砂光圈。
 
 ### 3.2 生图后入库 QA 速核（对应规范第六章）
-1. **工写四层反差与比例**：是否维持极修长 **8.5 头身**，且同时满足「面部淡工笔（不带二次元腮红）+ 广袖半透明晕染 + 衣摆折角与发梢粗犷重墨枯笔飞白 + 配饰精描」？
+1. **工写四层反差与比例**：是否维持极修长 **8–8.5 头身**，且同时满足「面部淡工笔（常规态不带现代二次元腮红）+ 广袖半透明晕染 + 衣摆折角与发梢粗犷重墨枯笔飞白 + 配饰精描」？
 2. **纯白底洁净度**：人物与遗物背景是否为纯净纯白底（无泛灰泛黄纸纹、无投影色块），可直接透明抠图入库？
 3. **五官与配饰一致性**：每张人物图是否均保留高圆丸子道髻 + 素青白玉环发冠 + 横向素银细簪 + 菱形青玉扣腰带 + 右侧圆青玉佩双流苏 + 单柄冷银灰直剑，无双剑/背剑/换装？
-4. **朝向硬红线**：`02`、`03`、`04`、`05`、`06`、`07`、`09` 严格朝右；唯独 `08 逃跑/撤退` 严格朝左。
-5. **构图与格式合规**：发髻银簪、大袖下摆、翘头布履与剑尖四周均留足纯白边距无裁切，四角无水印或乱码篆文印章；最终交付须为真实有效的 PNG（魔数头 `89 50 4E 47`，非改后缀 JPG）。
+4. **朝向硬红线**：`02`、`03`、`04`、`05`、`06` 全部严格朝右（魔化转敌方与心魔镜像由程序水平镜像朝左）。
+5. **构图与格式合规**：发髻银簪、大袖下摆、翘头布履与剑尖四周均留足纯白边距无裁切，四角无水印或乱码篆文印章；需要透明抠图的交付件须为真实有效透明底 PNG（魔数头 `89 50 4E 47`），母本参考归档可使用 JPEG/WebP。
