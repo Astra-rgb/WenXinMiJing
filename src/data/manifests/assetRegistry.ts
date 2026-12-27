@@ -292,10 +292,21 @@ export const ASSET_KEYS: readonly AssetKey[] = Object.keys(ASSET_REGISTRY) as As
 
 export const IMPLEMENTED_ASSET_KEYS: readonly AssetKey[] = ASSET_KEYS.filter((key) => ASSET_REGISTRY[key].src !== null);
 
+export function resolveAssetUrl(rawPath: string, baseUrl?: string): string {
+  if (!rawPath.startsWith('/')) return rawPath;
+  const env = (import.meta as unknown as { env?: { BASE_URL?: string; MODE?: string } }).env;
+  const effectiveBase = baseUrl ?? (env?.MODE === 'test' ? '/' : (env?.BASE_URL ?? '/'));
+  if (!effectiveBase || effectiveBase === '/') return rawPath;
+  const normalizedBase = effectiveBase.endsWith('/') ? effectiveBase : `${effectiveBase}/`;
+  return `${normalizedBase}${rawPath.slice(1)}`;
+}
+
 export function resolveAsset(key: AssetKey): AssetEntry {
   const entry = ASSET_REGISTRY[key];
   if (!entry) throw new Error(`未注册的资产 Key: ${key}`);
-  return entry;
+  if (!entry.src) return entry;
+  const resolvedSrc = resolveAssetUrl(entry.src);
+  return resolvedSrc === entry.src ? entry : { ...entry, src: resolvedSrc };
 }
 
 export function isAssetKey(key: string): key is AssetKey {

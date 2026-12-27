@@ -2006,7 +2006,7 @@ body,
   content: "";
   position: absolute;
   inset: 0;
-  background-image: url("/assets/images/scenes/sect_main.jpeg");
+  background-image: var(--ink-portrait-bg);
   background-size: cover;
   background-position: center 30%;
   opacity: 0.22;

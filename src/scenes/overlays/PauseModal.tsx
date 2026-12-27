@@ -131,16 +131,18 @@ export function PauseModal(): JSX.Element | null {
               >
                 问心词典
               </button>
-              <button
-                type="button"
-                className="ink-btn is-sm"
-                onClick={() => {
-                  setPaused(false);
-                  setDebugOpen(true);
-                }}
-              >
-                调试面板 (F3)
-              </button>
+              {import.meta.env.DEV && (
+                <button
+                  type="button"
+                  className="ink-btn is-sm"
+                  onClick={() => {
+                    setPaused(false);
+                    setDebugOpen(true);
+                  }}
+                >
+                  调试面板 (F3)
+                </button>
+              )}
             </div>
           </section>
 

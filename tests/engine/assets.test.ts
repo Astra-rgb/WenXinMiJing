@@ -6,6 +6,7 @@ import {
   getSkillAssetKey,
   getTreasureAssetKey,
   resolveAsset,
+  resolveAssetUrl,
 } from '../../src/data/manifests/assetRegistry';
 import type { AssetFallbackKind } from '../../src/core/types/asset.types';
 import { TREASURE_LIST } from '../../src/data/tables/treasures.table';
@@ -167,5 +168,11 @@ describe('资产注册表与程序化兜底', () => {
     expect(disk).toHaveLength(195);
     expect(registered).toHaveLength(195);
     expect(disk).toEqual(registered);
+  });
+
+  it('resolveAssetUrl 兼容相对与子路径 BASE_URL', () => {
+    expect(resolveAssetUrl('/assets/images/scenes/sect_main.jpeg', './')).toBe('./assets/images/scenes/sect_main.jpeg');
+    expect(resolveAssetUrl('/assets/images/scenes/sect_main.jpeg', '/WenXinMiJing/')).toBe('/WenXinMiJing/assets/images/scenes/sect_main.jpeg');
+    expect(resolveAssetUrl('/assets/images/scenes/sect_main.jpeg', '/')).toBe('/assets/images/scenes/sect_main.jpeg');
   });
 });

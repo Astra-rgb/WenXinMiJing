@@ -2,16 +2,20 @@ import { useGameStore } from '../../store/useGameStore';
 import { audioManager, attachAudioToBus, resolveBgmTrack } from '../../services/AudioManager';
 import { vfxDirector } from '../../vfx/VfxDirector';
 import { gameBus } from '../../core/events/EventBus';
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { PauseModal } from './PauseModal';
 import { SettlementModal } from './SettlementModal';
 import { LootPickModal } from './LootPickModal';
 import { ConfirmDialog } from './ConfirmDialog';
 import { GlossaryModal } from './GlossaryModal';
-import { DebugPanelModal } from './DebugPanelModal';
 import { TutorialOverlay } from './TutorialOverlay';
 import { SCENE_IDS } from '../../core/constants/scene.constants';
 import { monsterNameOf } from '../../store/selectors';
+import { resolveAsset } from '../../data/manifests/assetRegistry';
+
+const DevDebugPanelModal = import.meta.env.DEV
+  ? lazy(() => import('./DebugPanelModal').then((module) => ({ default: module.DebugPanelModal })))
+  : null;
 
 /**
  * 全局覆盖层：统一挂载暂停、结算、二次确认，并把 EventBus 接到音频与 VFX。
@@ -99,6 +103,21 @@ export function OverlayManager(): JSX.Element {
   }, [save]);
 
   useEffect(() => {
+    const bg = resolveAsset('scene.sect_main').src;
+    if (!bg) return;
+    let resolved = bg;
+    try {
+      if (typeof document !== 'undefined' && document.baseURI) {
+        resolved = new URL(bg, document.baseURI).href;
+      }
+    } catch {
+      // 保留原路径回退
+    }
+    document.documentElement.style.setProperty('--ink-portrait-bg', `url("${resolved}")`);
+  }, []);
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return undefined;
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'F3') {
         event.preventDefault();
@@ -120,7 +139,11 @@ export function OverlayManager(): JSX.Element {
       <PauseModal />
       <ConfirmDialog />
       <GlossaryModal />
-      <DebugPanelModal />
+      {DevDebugPanelModal && (
+        <Suspense fallback={null}>
+          <DevDebugPanelModal />
+        </Suspense>
+      )}
     </>
   );
 }

@@ -24,3 +24,9 @@ desktop.ini
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# Raw art materials, reference images & local agent handoff logs
+material/
+参考图/
+.handoff/
+.workbuddy/

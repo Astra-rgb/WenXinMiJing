@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import type { ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
 
-declare const process: { cwd(): string };
+declare const process: { cwd(): string; env?: Record<string, string | undefined> };
 
 const LAYOUT_BUILDING_IDS = ['meditation', 'discipline', 'library', 'forge', 'courtyard'] as const;
 const LAYOUT_ELEMENT_SCOPES = ['element', 'class'] as const;
@@ -217,7 +217,7 @@ function createSaveLayoutPlugin() {
 
 export default defineConfig({
   plugins: [react(), createSaveLayoutPlugin()],
-  base: './',
+  base: process.env?.VITE_BASE_URL || './',
   build: {
     rollupOptions: {
       output: {
