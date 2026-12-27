@@ -212,9 +212,10 @@ export function createCombatState(
       resistances[element] = clamp(monster.resistances[element] + scaling.resistBonus, RESISTANCE_MIN, RESISTANCE_MAX);
     }
     const isMinibossLeader = encounterKind === 'miniboss' && index === 0;
+    const isTutorialBoss = encounterKind === 'tutorial_boss';
     stats[enemy.unitId] = {
       maxHp: enemy.maxHp,
-      atk: Math.round(monster.atk * scaling.atkMul * (isMinibossLeader ? MINIBOSS_LEADER_ATK_MUL : 1) * 100) / 100,
+      atk: Math.round(monster.atk * scaling.atkMul * (isTutorialBoss ? 0.85 : 1) * (isMinibossLeader ? MINIBOSS_LEADER_ATK_MUL : 1) * 100) / 100,
       critRate: monster.critRate + scaling.critBonus,
       hitRate: monster.hitRate + scaling.hitBonus,
       evasion: monster.evasion + scaling.evasionBonus,

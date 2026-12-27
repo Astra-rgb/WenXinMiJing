@@ -138,6 +138,7 @@ export function settleExpedition(save: GameSave, outcome: 'victory' | 'retreat' 
   const nextSave = cloneSave(save);
   let rng = save.rngSeed >>> 0;
   const expedition = save.activeExpedition;
+  const isTutorialRun = expedition?.isTutorial === true;
   let settlementValue = 0;
   let objectiveCompleted = false;
   let objectiveBonusStones = 0;
@@ -167,9 +168,16 @@ export function settleExpedition(save: GameSave, outcome: 'victory' | 'retreat' 
     const party = expedition.partyOrder.map((id) => nextSave.disciples[id]).filter((disciple): disciple is Disciple => Boolean(disciple) && disciple.status !== 'dead' && disciple.level < 6);
     if (party.length > 0) {
       const perDisciple = Math.floor(exp / party.length);
-      for (const disciple of party) {
-        grantExperience(disciple, perDisciple, cappedOuter ? OUTER_MAX_DISCIPLE_LEVEL : 6);
-        if (cappedOuter) disciple.exp = Math.min(disciple.exp, EXP_THRESHOLDS[1] - 1);
+      if (isTutorialRun && outcome === 'victory') {
+        // 教学局保底：参战存活弟子每人至少 +120 经验（保证升至 Lv.2）
+        for (const disciple of party) {
+          grantExperience(disciple, Math.max(120, perDisciple), 6);
+        }
+      } else {
+        for (const disciple of party) {
+          grantExperience(disciple, perDisciple, cappedOuter ? OUTER_MAX_DISCIPLE_LEVEL : 6);
+          if (cappedOuter) disciple.exp = Math.min(disciple.exp, EXP_THRESHOLDS[1] - 1);
+        }
       }
     }
 
@@ -206,7 +214,7 @@ export function settleExpedition(save: GameSave, outcome: 'victory' | 'retreat' 
       settlementValue = refunded + expedition.earnedSpiritStones + objectiveBonusStones + clearRewardStones;
       nextSave.spiritStones += settlementValue;
     }
-    nextSave.completedRunsByTier[expedition.tier] += outcome === 'victory' ? 1 : 0;
+    if (!isTutorialRun) nextSave.completedRunsByTier[expedition.tier] += outcome === 'victory' ? 1 : 0;
   }
 
   for (const disciple of Object.values(nextSave.disciples)) {
@@ -232,6 +240,26 @@ export function settleExpedition(save: GameSave, outcome: 'victory' | 'retreat' 
       delete disciple.disciplineSlotIndex;
     }
     disciple.recoveryTurnsLeft = Math.max(0, disciple.recoveryTurnsLeft - 1);
+  }
+
+  // 新手教学局：凯旋保底轻度道心损耗并推进解锁巡礼；战败/撤回不死人、满血复活并重置到出征步以便重开试炼
+  if (isTutorialRun) {
+    if (outcome === 'victory') {
+      const livingParty = (expedition?.partyOrder ?? [])
+        .map((id) => nextSave.disciples[id])
+        .filter((disciple): disciple is Disciple => Boolean(disciple) && disciple.status !== 'dead');
+      if (livingParty.length > 0 && livingParty.every((disciple) => disciple.daoHeart >= 0)) {
+        const first = livingParty[0];
+        first.daoHeart = Math.max(-99, first.daoHeart - 25);
+      }
+      nextSave.tutorial = { active: true, skipped: false, step: 'sect_unlock_tour', unlockTourIndex: 0 };
+    } else {
+      for (const disciple of Object.values(nextSave.disciples)) {
+        disciple.status = 'idle';
+        disciple.hp = disciple.maxHp;
+      }
+      nextSave.tutorial = { active: true, skipped: false, step: 'sect_go_expedition', unlockTourIndex: 0 };
+    }
   }
 
   // 胜利翻牌：仅参战且未阵亡弟子（无秘境时兜底全部存活弟子），逐人记录本趟获得的性格

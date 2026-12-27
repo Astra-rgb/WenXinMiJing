@@ -1,6 +1,7 @@
-import { useState, type DragEvent } from 'react';
+import { useEffect, useState, type DragEvent } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { resolvePartySlots } from '../../store/slices/expedition.slice';
+import { isTutorialPreUnlock } from '../../modules/tutorial/TutorialSystem';
 import {
   TIER_LEVEL_TEXT,
   TIER_NAMES,
@@ -85,7 +86,15 @@ export function ExpeditionPrepScene(): JSX.Element {
   const selectedDiscipleId = useGameStore((state) => state.selectedDiscipleId);
   const openDisciplePanel = useGameStore((state) => state.openDisciplePanel);
   const legal = useGameStore(prepPartyLegal);
+  const advanceTutorial = useGameStore((state) => state.advanceTutorial);
   const [dragOverSlot, setDragOverSlot] = useState<number | null>(null);
+
+  const tutorialRun = isTutorialPreUnlock(save);
+
+  // 教学期锁定外围「序章 · 问心试炼」，避免残留高阶档位状态
+  useEffect(() => {
+    if (tutorialRun && prep.tier !== 'outer') setPrepTier('outer');
+  }, [tutorialRun, prep.tier, setPrepTier]);
 
   if (!save) {
     return (
@@ -95,7 +104,7 @@ export function ExpeditionPrepScene(): JSX.Element {
     );
   }
 
-  const tier = prep.tier;
+  const tier: ExpeditionTier = tutorialRun ? 'outer' : prep.tier;
   const tierLocked = !tierUnlocked(store, tier);
   const tierUnlockText = unlockConditionText(store, tier);
   const miasma = initialMiasmaForTier(tier);
@@ -162,7 +171,7 @@ export function ExpeditionPrepScene(): JSX.Element {
             <div className="ink-panel prep-detail-panel" style={{ height: '100%' }}>
               <header className="ink-panel-head">秘境详情</header>
               <div className="ink-panel-body ink-col tight">
-                <div className="ink-strong prep-tier-title">{TIER_NAMES[tier]}</div>
+                <div className="ink-strong prep-tier-title">{tutorialRun ? '序章 · 问心试炼' : TIER_NAMES[tier]}</div>
                 <div className="ink-kv">
                   <span>适用</span>
                   <strong>{TIER_LEVEL_TEXT[tier]}</strong>
@@ -171,7 +180,9 @@ export function ExpeditionPrepScene(): JSX.Element {
                     {miasma}/100 · {miasmaTier.label}
                   </strong>
                   <span>任务</span>
-                  <strong>击溃终点妖兽（附秘境悬赏）</strong>
+                  <strong>
+                    {tutorialRun ? '单线 4 节点（宝箱 → 商店 → 营地 → 试炼首领）' : '击溃终点妖兽（附秘境悬赏）'}
+                  </strong>
                   <span>通关灵石</span>
                   <strong className="prep-clear-stones">
                     {rewardOffer.clearStones.toLocaleString()} 灵石
@@ -271,9 +282,10 @@ export function ExpeditionPrepScene(): JSX.Element {
                   strokeDasharray="2 1.6"
                 />
               </svg>
-              {MAP_POSITIONS.map((position) => {
+              {MAP_POSITIONS.filter((position) => !tutorialRun || position.tier === 'outer').map((position) => {
                 const unlocked = tierUnlocked(store, position.tier);
                 const active = position.tier === tier;
+                const isTutorialLandmark = tutorialRun && position.tier === 'outer';
                 return (
                   <button
                     key={position.tier}
@@ -293,7 +305,7 @@ export function ExpeditionPrepScene(): JSX.Element {
                       )}
                     </span>
                     <span className="prep-landmark-label">
-                      <span className="prep-landmark-name">{TIER_NAMES[position.tier]}</span>
+                      <span className="prep-landmark-name">{isTutorialLandmark ? '序章 · 问心试炼' : TIER_NAMES[position.tier]}</span>
                       <span className="prep-landmark-lv">
                         {unlocked ? TIER_LEVEL_TEXT[position.tier] : unlockConditionText(store, position.tier)}
                       </span>
@@ -423,7 +435,10 @@ export function ExpeditionPrepScene(): JSX.Element {
             className="prep-cta-btn"
             disabled={!legal}
             title={tierLocked ? tierUnlockText : undefined}
-            onClick={() => enterShop()}
+            onClick={() => {
+              if (save.tutorial?.step === 'prep_bounty_and_slots') advanceTutorial('prep_bounty_and_slots');
+              enterShop();
+            }}
           >
             战前准备
           </VermilionSealButton>

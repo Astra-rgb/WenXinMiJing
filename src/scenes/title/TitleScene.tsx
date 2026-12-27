@@ -36,13 +36,13 @@ export function TitleScene(): JSX.Element {
         confirmLabel: '覆盖并新开',
         cancelLabel: '取消',
         onConfirm: () => {
-          startNewGame();
+          startNewGame({ tutorial: true });
           startLoading('sect');
         },
       });
       return;
     }
-    startNewGame();
+    startNewGame({ tutorial: true });
     startLoading('sect');
   };
 

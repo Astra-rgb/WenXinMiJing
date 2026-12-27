@@ -10,6 +10,7 @@ import { gameBus } from '../../core/events/EventBus';
 import type { Disciple, GameEvent, MapNode } from '../../core/types/common.types';
 import { resolveMaxSlots } from '../../modules/items/BackpackManager';
 import { resolveAsset } from '../../data/manifests/assetRegistry';
+import { TUTORIAL_NODE_IDS } from '../../modules/expedition/MapGenerator';
 import type { AssetKey } from '../../core/types/asset.types';
 import { BrushProgressBar } from '../../ui/primitives/BrushProgressBar';
 import { InkAssetImage } from '../../ui/primitives/InkAssetImage';
@@ -70,9 +71,12 @@ export function ExpeditionScene(): JSX.Element {
   const selectedDiscipleId = useGameStore((state) => state.selectedDiscipleId);
   const openDisciplePanel = useGameStore((state) => state.openDisciplePanel);
   const bountyPromptOpen = useGameStore((state) => state.bountyPromptOpen);
+  const setExpeditionModalOpen = useGameStore((state) => state.setExpeditionModalOpen);
   const pendingLoot = useGameStore((state) => state.pendingLoot);
+  const setTutorialStep = useGameStore((state) => state.setTutorialStep);
   const [modalQueue, setModalQueue] = useState<Exclude<SceneModal, null>[]>([]);
   const modal = modalQueue[0] ?? null;
+  const hasBlockingModal = Boolean(modal) || bountyPromptOpen;
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const dragSuppressRef = useRef(false);
   const mapRef = useRef<HTMLDivElement | null>(null);
@@ -80,6 +84,13 @@ export function ExpeditionScene(): JSX.Element {
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
 
   const expedition = save?.activeExpedition;
+
+  // 弹窗（分粮/营地/商店/宝箱/悬赏）打开时通知引导浮层让路；离开秘境时复位
+  useEffect(() => {
+    setExpeditionModalOpen(hasBlockingModal);
+  }, [hasBlockingModal, setExpeditionModalOpen]);
+
+  useEffect(() => () => setExpeditionModalOpen(false), [setExpeditionModalOpen]);
 
   /** 按 1600×900 舞台缩放倍率把 getBoundingClientRect 还原回逻辑像素坐标 */
   const measureEdges = useCallback(() => {
@@ -227,6 +238,25 @@ export function ExpeditionScene(): JSX.Element {
     };
   }, [expedition, hoveredNodeId]);
 
+  const tutorialStep = save?.tutorial?.active ? save.tutorial.step : null;
+
+  // 教学单线推进保护：宝箱清空 → 商店 → 营地 → 试炼首领，杜绝玩家绕步导致引导卡死
+  useEffect(() => {
+    if (!expedition?.isTutorial || !tutorialStep) return;
+    const nodes = expedition.nodes;
+    if (tutorialStep === 'map_visit_chest' && nodes[TUTORIAL_NODE_IDS.chest]?.cleared && !pendingLoot) {
+      setTutorialStep('map_visit_shop');
+      return;
+    }
+    if (tutorialStep === 'map_visit_shop' && (expedition.currentNodeId === TUTORIAL_NODE_IDS.camp || nodes[TUTORIAL_NODE_IDS.camp]?.visited)) {
+      setTutorialStep('map_visit_camp');
+      return;
+    }
+    if (tutorialStep === 'map_visit_camp' && nodes[TUTORIAL_NODE_IDS.camp]?.cleared) {
+      setTutorialStep('map_visit_boss');
+    }
+  }, [expedition, tutorialStep, pendingLoot, setTutorialStep]);
+
   if (!save || !expedition) {
     return (
       <div className="wxmj-scene" style={{ display: 'grid', placeItems: 'center' }}>
@@ -281,9 +311,15 @@ export function ExpeditionScene(): JSX.Element {
     commitMove();
   };
 
-  const closeModal = (): void => setModalQueue((queue) => queue.slice(1));
+  const closeModal = (): void => {
+    if (modal?.kind === 'shop' && save.tutorial?.step === 'map_visit_shop') {
+      setTutorialStep('map_visit_camp');
+    }
+    setModalQueue((queue) => queue.slice(1));
+  };
 
   const mapBgSrc = resolveAsset('scene.expedition_map').src;
+  const tutorialLinear = Boolean(expedition.isTutorial);
 
   return (
     <div className="wxmj-scene">
@@ -295,8 +331,9 @@ export function ExpeditionScene(): JSX.Element {
       <div className="wxmj-scene-body">
         <div className="ink-topbar expedition-topbar">
           <span className="ink-topbar-title expedition-topbar-goal">
-            目标：{formatObjectiveProgress(expedition)}
-            {expedition.objectiveCompleted ? '（已达成）' : ''}
+            {expedition.isTutorial
+              ? '目标：序章试炼 · 击败试炼首领'
+              : `目标：${formatObjectiveProgress(expedition)}${expedition.objectiveCompleted ? '（已达成）' : ''}`}
           </span>
           <div className="expedition-topbar-miasma">
             <Tooltip
@@ -344,7 +381,7 @@ export function ExpeditionScene(): JSX.Element {
 
         <div
           ref={mapRef}
-          className="ink-map"
+          className={`ink-map${tutorialLinear ? ' is-tutorial-linear' : ''}`}
           data-miasma-tier={tier.id}
           style={mapBgSrc ? { backgroundImage: `url(${mapBgSrc})` } : undefined}
         >
@@ -414,14 +451,16 @@ export function ExpeditionScene(): JSX.Element {
                       type="button"
                       data-node-id={node.id}
                       className={className}
-                      style={isTerminal ? undefined : { gridRow: (node.lane ?? idx) + 1 }}
+                      style={isTerminal || tutorialLinear ? undefined : { gridRow: (node.lane ?? idx) + 1 }}
                       onClick={() => handleMove(node)}
                       onMouseEnter={() => { if (canPreview) setHoveredNodeId(node.id); }}
                       onMouseLeave={() => { setHoveredNodeId((prev) => (prev === node.id ? null : prev)); }}
                       aria-disabled={!isNext}
                     >
                       <span className="ink-node-seal">{NODE_ICON[node.type]}</span>
-                      <span className="ink-strong" style={{ fontSize: 13 }}>{NODE_LABEL[node.type]}</span>
+                      <span className="ink-strong" style={{ fontSize: 13 }}>
+                        {tutorialLinear && node.type === 'elite' ? '试炼首领' : NODE_LABEL[node.type]}
+                      </span>
                     </button>
                   );
                 })}

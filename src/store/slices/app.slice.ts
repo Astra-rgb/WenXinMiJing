@@ -48,11 +48,13 @@ export interface AppSlice {
   bootReady: boolean;
   glossaryOpen: boolean;
   debugOpen: boolean;
+  expeditionModalOpen: boolean;
 
   setScene: (scene: SceneId) => void;
   setBootReady: (ready: boolean) => void;
   setGlossaryOpen: (open: boolean) => void;
   setDebugOpen: (open: boolean) => void;
+  setExpeditionModalOpen: (open: boolean) => void;
   startLoading: (target: SceneId) => void;
   reportLoading: (progress: { loaded: number; total: number; label?: string }) => void;
   finishLoading: () => void;
@@ -85,17 +87,21 @@ export const createAppSlice: StoreSlice<AppSlice> = (set, get) => ({
   bootReady: false,
   glossaryOpen: false,
   debugOpen: false,
+  expeditionModalOpen: false,
 
-  setScene: (scene) => set({ scene, selectedDiscipleId: null, selectedBuilding: null, vaultOpen: false }),
+  setScene: (scene) =>
+    set({ scene, selectedDiscipleId: null, selectedBuilding: null, vaultOpen: false, expeditionModalOpen: false }),
   setBootReady: (ready) => set({ bootReady: ready }),
   setGlossaryOpen: (glossaryOpen) => set({ glossaryOpen }),
   setDebugOpen: (debugOpen) => set({ debugOpen }),
+  setExpeditionModalOpen: (expeditionModalOpen) => set({ expeditionModalOpen }),
 
   startLoading: (target) =>
     set({
       selectedDiscipleId: null,
       selectedBuilding: null,
       vaultOpen: false,
+      expeditionModalOpen: false,
       loading: { active: true, progress: 0, loaded: 0, total: 0, label: '展卷', targetScene: target },
       scene: SCENE_IDS.loading,
     }),

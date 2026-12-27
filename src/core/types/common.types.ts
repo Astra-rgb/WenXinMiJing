@@ -145,7 +145,7 @@ export type ExpeditionTier = 'outer' | 'deep' | 'abyss' | 'ancient';
 
 export type SelectableObjectiveType = 'battle_hardened' | 'slay_miniboss' | 'slay_elite';
 export type ExpeditionObjectiveType = SelectableObjectiveType | 'explore' | 'collect_relics';
-export type EncounterKind = 'normal' | 'miniboss' | 'elite';
+export type EncounterKind = 'normal' | 'miniboss' | 'elite' | 'tutorial_boss';
 
 export interface ExpeditionState {
   tier: ExpeditionTier;
@@ -170,6 +170,8 @@ export interface ExpeditionState {
   objectiveRewardTreasureId?: string;
   /** 达标二选一弹窗是否已展示过 */
   bountyPromptShown?: boolean;
+  /** 新手引导单线序章秘境标记 */
+  isTutorial?: boolean;
 }
 
 export interface CombatState {

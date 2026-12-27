@@ -10,6 +10,7 @@ import { BackpackGrid } from '../../ui/widgets/BackpackGrid';
 import { SCENE_IDS } from '../../core/constants/scene.constants';
 import { getItemAssetKey } from '../../data/manifests/assetRegistry';
 import { ITEMS } from '../../data/tables/items.table';
+import { isTutorialPreUnlock } from '../../modules/tutorial/TutorialSystem';
 
 const TIER_BADGES: Record<ExpeditionTier, string> = {
   outer: '外围 · 20 节点',
@@ -105,6 +106,7 @@ export function ExpeditionShopScene(): JSX.Element {
       : Object.values(save.disciples).filter((member) => member.status !== 'dead').slice(0, 4).map((member) => member.treasureIds),
   );
   const full = preview.length >= maxSlots;
+  const tutorialRun = isTutorialPreUnlock(save);
 
   const fillRecommendedSupplies = (): void => {
     const nextSupplies = computeRecommendedSupplies(prep.tier, prep.supplies, remaining, maxSlots);
@@ -125,7 +127,7 @@ export function ExpeditionShopScene(): JSX.Element {
             返回整备
           </VermilionSealButton>
           <span className="ink-topbar-title">战前补给</span>
-          <span className="ink-badge">{TIER_BADGES[prep.tier]}</span>
+          <span className="ink-badge">{tutorialRun ? '序章 · 问心试炼（4 节点）' : TIER_BADGES[prep.tier]}</span>
           <span className="ink-topbar-spacer" />
           <span className="ink-stat">
             <InkAssetImage assetKey="icon.item.spirit_stone" fit="contain" transparent hideLabel size="sm" className="stone-icon-sm" />

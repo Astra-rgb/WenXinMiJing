@@ -29,6 +29,7 @@ export function getEncounterScaling(tier: ExpeditionTier = 'outer'): TierEnemySc
 
 export const MINIBOSS_LEADER_HP_MUL = 1.35;
 export const MINIBOSS_LEADER_ATK_MUL = 1.15;
+export const TUTORIAL_BOSS_HP_MULS = [0.75, 0.7, 0.7] as const;
 
 export function buildEncounter(
   kind: EncounterKind,
@@ -52,6 +53,12 @@ export function buildEncounter(
       getMonster('monster_crimson_tail_fox'),
       getMonster('monster_heart_corrupt_crow'),
     );
+  } else if (kind === 'tutorial_boss') {
+    composition.push(
+      getMonster('monster_rotten_wood_puppet'),
+      getMonster('monster_crimson_tail_fox'),
+      getMonster('monster_heart_corrupt_crow'),
+    );
   } else {
     const crowRoll = randomChance(rng, 0.5);
     rng = crowRoll.rngState;
@@ -69,8 +76,10 @@ export function buildEncounter(
   const units = composition.slice(0, 4).map((monster, index) => {
     const position = (index + 1) as PositionSlot;
     const unit = new EnemyEntity(monster, position).toCombatUnit(position);
-    const leaderHpMul = kind === 'miniboss' && index === 0 ? MINIBOSS_LEADER_HP_MUL : 1;
-    const scaledHp = Math.round(monster.hp * (monster.elite ? scaling.eliteHpMul : scaling.hpMul) * leaderHpMul);
+    const hpMul = kind === 'tutorial_boss'
+      ? (TUTORIAL_BOSS_HP_MULS[index] ?? 1)
+      : (monster.elite ? scaling.eliteHpMul : scaling.hpMul) * (kind === 'miniboss' && index === 0 ? MINIBOSS_LEADER_HP_MUL : 1);
+    const scaledHp = Math.round(monster.hp * hpMul);
     return { ...unit, hp: scaledHp, maxHp: scaledHp };
   });
   return { nextState: units, events: [], rngState: rng };

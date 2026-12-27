@@ -6,7 +6,7 @@ import {
   TIER_CLEAR_COUNT_TO_UNLOCK,
 } from '../../core/constants/economy.constants';
 import { ELEMENTS } from '../../core/constants/combat.constants';
-import type { BackpackSlot, Disciple, ExpeditionState, ExpeditionTier, SelectableObjectiveType } from '../../core/types/common.types';
+import type { BackpackSlot, Disciple, ElementType, ExpeditionState, ExpeditionTier, SelectableObjectiveType } from '../../core/types/common.types';
 import type { GameSave, TierClearReward } from '../../core/types/save.types';
 import { TREASURE_LIST } from '../../data/tables/treasures.table';
 import { pickObjectiveBonusTreasure, TREASURE_TIER_WEIGHTS_BY_EXPEDITION } from '../items/LootGenerator';
@@ -16,7 +16,8 @@ import {
 } from '../../data/tables/buildings.table';
 import { ITEMS } from '../../data/tables/items.table';
 import { createDisciple } from '../disciples/DiscipleFactory';
-import { generateOuterMap } from '../expedition/MapGenerator';
+import { generateOuterMap, generateTutorialMap } from '../expedition/MapGenerator';
+import { createInitialTutorialState } from '../tutorial/TutorialSystem';
 import { initialMiasmaForTier } from '../expedition/MiasmaSystem';
 import { pickObjective } from '../expedition/NodeEventResolver';
 import { addItemToBackpack, resolveMaxSlots } from '../items/BackpackManager';
@@ -126,20 +127,25 @@ function cloneSave(save: GameSave): GameSave {
   };
 }
 
-export function createInitialSave(rngSeed = 20261212): GameSave {
+export function createInitialSave(rngSeed = 20261212, options?: { tutorial?: boolean }): GameSave {
+  const tutorial = options?.tutorial === true;
   let rng = rngSeed >>> 0;
   const disciples: Record<string, Disciple> = {};
-  for (let index = 0; index < INITIAL_DISCIPLE_COUNT; index += 1) {
+  const tutorialElements: readonly ElementType[] = ['metal', 'water', 'fire'];
+  const initialElements = tutorial ? tutorialElements : ELEMENTS;
+  const initialCount = tutorial ? tutorialElements.length : INITIAL_DISCIPLE_COUNT;
+  for (let index = 0; index < initialCount; index += 1) {
     const minSpiritRoot = index === 0 ? INITIAL_MIN_XUAN_SPIRIT_ROOT : undefined;
-    const created = createDisciple(ELEMENTS[index % ELEMENTS.length], rng, minSpiritRoot ? { minSpiritRoot } : undefined);
+    const created = createDisciple(initialElements[index % initialElements.length], rng, minSpiritRoot ? { minSpiritRoot } : undefined);
     rng = created.rngState;
     disciples[created.nextState.id] = created.nextState;
   }
 
   const recruitPool: Disciple[] = [];
   for (let index = 0; index < 3; index += 1) {
-    // P0-4：初始招募池首席固定土系（前排），其后依次金、木
-    const created = createDisciple(ELEMENTS[(index + 4) % ELEMENTS.length], rng);
+    // P0-4：初始招募池首席固定土系（前排），其后依次金、木；新手教学局同样保底土系前排且玄阶起
+    const minSpiritRoot = tutorial && index === 0 ? INITIAL_MIN_XUAN_SPIRIT_ROOT : undefined;
+    const created = createDisciple(ELEMENTS[(index + 4) % ELEMENTS.length], rng, minSpiritRoot ? { minSpiritRoot } : undefined);
     rng = created.rngState;
     recruitPool.push(created.nextState);
   }
@@ -161,6 +167,7 @@ export function createInitialSave(rngSeed = 20261212): GameSave {
     inventoryTreasureIds: [],
     activeExpedition: null,
     rngSeed: rng,
+    ...(tutorial ? { tutorial: createInitialTutorialState() } : {}),
   };
 }
 
@@ -269,6 +276,7 @@ export function startExpedition(
   partyIds: string[],
   supplies: readonly ExpeditionSupply[],
   objectiveType?: SelectableObjectiveType,
+  options?: { isTutorial?: boolean },
 ): { nextSave: GameSave; ok: boolean; reason?: string } {
   const unique = Array.from(new Set(partyIds));
   if (unique.length < 1 || unique.length > 4) return { nextSave: save, ok: false, reason: '编队须为 1–4 名弟子' };
@@ -287,9 +295,12 @@ export function startExpedition(
   if (save.spiritStones < quote.cost) return { nextSave: save, ok: false, reason: '灵石不足' };
 
   const offer = getTierRewardOffer(save, tier);
+  const isTutorial = options?.isTutorial === true;
   const nextSave = cloneSave(save);
   nextSave.spiritStones -= quote.cost;
-  const map = generateOuterMap(nextSave.rngSeed);
+  const map = isTutorial
+    ? { nextState: generateTutorialMap(), rngState: nextSave.rngSeed }
+    : generateOuterMap(nextSave.rngSeed);
   let rng = map.rngState;
   let selectedObjective: ExpeditionState['objectiveType'];
   if (objectiveType) {
@@ -318,15 +329,16 @@ export function startExpedition(
     nodes: map.nextState,
     currentNodeId: 'n0',
     unlockedNewNodeCount: 0,
-    miasma: initialMiasmaForTier(tier),
+    miasma: isTutorial ? 15 : initialMiasmaForTier(tier),
     partyOrder: unique,
     backpack: quote.backpack,
     earnedSpiritStones: 0,
     droppedTreasureIds: [],
-    clearRewardStones: offer.clearStones,
+    clearRewardStones: isTutorial ? 300 : offer.clearStones,
     clearRewardTreasureId: offer.treasureId,
     ...(objectiveRewardTreasureId ? { objectiveRewardTreasureId } : {}),
     bountyPromptShown: false,
+    ...(isTutorial ? { isTutorial: true } : {}),
   };
   return { nextSave, ok: true };
 }

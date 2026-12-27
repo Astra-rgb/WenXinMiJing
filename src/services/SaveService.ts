@@ -1,4 +1,6 @@
 import type { GameSave } from '../core/types/save.types';
+import type { TutorialState } from '../modules/tutorial/TutorialSystem';
+import { TUTORIAL_STEP_ORDER } from '../modules/tutorial/TutorialSystem';
 
 /** 唯一持久化键名：全游戏统一本地自动存档 */
 export const SAVE_STORAGE_KEY = 'wxmj_save_v1';
@@ -61,6 +63,28 @@ export function loadSave(): GameSave | null {
     for (const disciple of Object.values(parsed.disciples)) {
       if (typeof disciple.spiritForgeTier !== 'number') disciple.spiritForgeTier = disciple.forgeTier ?? 0;
       if (typeof disciple.hpForgeTier !== 'number') disciple.hpForgeTier = disciple.forgeTier ?? 0;
+    }
+    // 新手引导状态：旧存档缺省保持 undefined；仅透传结构合法的 tutorial
+    const rawTutorial = (parsed as unknown as { tutorial?: unknown }).tutorial;
+    if (rawTutorial && typeof rawTutorial === 'object') {
+      const candidate = rawTutorial as { active?: unknown; skipped?: unknown; step?: unknown; unlockTourIndex?: unknown };
+      const step = typeof candidate.step === 'string' && (TUTORIAL_STEP_ORDER as readonly string[]).includes(candidate.step)
+        ? (candidate.step as TutorialState['step'])
+        : null;
+      if (step && typeof candidate.active === 'boolean' && typeof candidate.skipped === 'boolean') {
+        parsed.tutorial = {
+          active: candidate.active,
+          skipped: candidate.skipped,
+          step,
+          ...(typeof candidate.unlockTourIndex === 'number' && Number.isFinite(candidate.unlockTourIndex)
+            ? { unlockTourIndex: candidate.unlockTourIndex }
+            : {}),
+        };
+      } else {
+        delete parsed.tutorial;
+      }
+    } else {
+      delete parsed.tutorial;
     }
     return parsed;
   } catch {

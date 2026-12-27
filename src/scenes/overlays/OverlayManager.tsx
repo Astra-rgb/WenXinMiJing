@@ -9,6 +9,7 @@ import { LootPickModal } from './LootPickModal';
 import { ConfirmDialog } from './ConfirmDialog';
 import { GlossaryModal } from './GlossaryModal';
 import { DebugPanelModal } from './DebugPanelModal';
+import { TutorialOverlay } from './TutorialOverlay';
 import { SCENE_IDS } from '../../core/constants/scene.constants';
 import { monsterNameOf } from '../../store/selectors';
 
@@ -113,6 +114,7 @@ export function OverlayManager(): JSX.Element {
 
   return (
     <>
+      <TutorialOverlay />
       <SettlementModal />
       <LootPickModal />
       <PauseModal />

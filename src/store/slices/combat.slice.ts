@@ -12,6 +12,7 @@ import { syncCombatOutcomeWithLoot } from '../../modules/expedition/NodeEventRes
 import { addItemToBackpack, resolveMaxSlots } from '../../modules/items/BackpackManager';
 import { OUTER_BOSS_NODE_ID } from '../../data/levels/outer.level';
 import type { SettlementTraitGain } from '../../modules/sect/SettlementService';
+import { isTutorialActive, setTutorialStateStep } from '../../modules/tutorial/TutorialSystem';
 
 export interface SettlementSummary {
   outcome: 'victory' | 'retreat' | 'wipe';
@@ -259,9 +260,17 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
   startCombat: (kind) => {
     clearCombatTimers();
     set({ resolving: false, pendingLoot: null });
-    const save = get().save;
-    if (!save?.activeExpedition) return;
-    const expedition = save.activeExpedition;
+    const currentSave = get().save;
+    if (!currentSave?.activeExpedition) return;
+    let save = currentSave;
+    if (kind === 'tutorial_boss' && isTutorialActive(save)) {
+      const nextTutorial = setTutorialStateStep(save.tutorial, 'combat_ap_and_skills');
+      if (nextTutorial) {
+        save = { ...save, tutorial: nextTutorial };
+        get().adoptSave(save);
+      }
+    }
+    const expedition = currentSave.activeExpedition;
     const alivePartyOrder = expedition.partyOrder.filter((id) => {
       const member = save.disciples[id];
       return Boolean(member) && member.status !== 'dead';
@@ -453,6 +462,7 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
     const backpackBefore = combat.backpack ?? save.activeExpedition?.backpack ?? [];
     const willBeBossVictory = combat.outcome === 'victory'
       && (combat.encounterKind === 'elite'
+        || combat.encounterKind === 'tutorial_boss'
         || save.activeExpedition?.nodes[save.activeExpedition.currentNodeId]?.type === 'elite'
         || save.activeExpedition?.currentNodeId === OUTER_BOSS_NODE_ID);
     // 普通战掉落交由全局拾取弹窗决定收入或丢弃；Boss 战仍直接自动入库

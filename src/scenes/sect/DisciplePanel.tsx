@@ -171,12 +171,21 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
   const vaultOpen = useGameStore((state) => state.vaultOpen);
   const setVaultOpen = useGameStore((state) => state.setVaultOpen);
   const pushToast = useGameStore((state) => state.pushToast);
+  const advanceTutorial = useGameStore((state) => state.advanceTutorial);
   const [editingSlot, setEditingSlot] = useState<0 | 1 | 2 | null>(null);
   const [dragOverSlot, setDragOverSlot] = useState<0 | 1 | 2 | null>(null);
 
   const isRecruitCandidate = !save?.disciples[discipleId];
   const disciple = save?.disciples[discipleId] ?? save?.recruitPool.find((candidate) => candidate.id === discipleId);
   if (!save || !disciple) return null;
+
+  /** 关闭弟子详情时若正处于引导「查看弟子」步骤，自动推进至出征提示 */
+  const handleClose = (): void => {
+    if (save.tutorial?.active && save.tutorial.step === 'sect_inspect_disciple') {
+      advanceTutorial('sect_inspect_disciple');
+    }
+    openDisciplePanel(null);
+  };
 
   const unit = combat?.units.find(
     (candidate) => candidate.sourceId === discipleId && (candidate.faction === 'player' || candidate.originalFaction === 'player'),
@@ -254,7 +263,7 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
             {inCombat && <span className="ink-badge danger">战斗中</span>}
             {!isRecruitCandidate && !inCombat && save.activeExpedition && <span className="ink-badge danger">秘境中</span>}
           </span>
-          <button type="button" className="ink-close" onClick={() => openDisciplePanel(null)} aria-label="关闭">
+          <button type="button" className="ink-close" onClick={handleClose} aria-label="关闭">
             ×
           </button>
         </header>
@@ -615,7 +624,7 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
 
   if (inline) return panel;
   return (
-    <div className={outerMaskClass} onClick={() => openDisciplePanel(null)}>
+    <div className={outerMaskClass} onClick={handleClose}>
       {panel}
     </div>
   );

@@ -27,7 +27,7 @@ import { increaseMiasma, getMiasmaTier } from './MiasmaSystem';
 export interface MoveResult {
   expedition: ExpeditionState;
   disciples: Record<string, Disciple>;
-  triggeredEncounter: 'none' | 'normal' | 'miniboss' | 'elite' | 'ambush';
+  triggeredEncounter: 'none' | 'normal' | 'miniboss' | 'elite' | 'ambush' | 'tutorial_boss';
 }
 
 function cloneDisciples(disciples: Record<string, Disciple>): Record<string, Disciple> {
@@ -123,7 +123,7 @@ export function moveToMapNode(
     events.push({ type: 'NODE_UNLOCKED', label: targetNodeId, value: unlockedNewNodeCount });
     events.push({ type: 'MIASMA_CHANGED', value: miasma });
 
-    if (target.type !== 'elite' && unlockedNewNodeCount % FOOD_CHECK_INTERVAL === 0) {
+    if (!exp.isTutorial && target.type !== 'elite' && unlockedNewNodeCount % FOOD_CHECK_INTERVAL === 0) {
       const party = exp.partyOrder.map((id) => nextDisciples[id]).filter((disciple): disciple is Disciple => Boolean(disciple) && disciple.status !== 'dead');
       let required = 0;
       for (const disciple of party) {
@@ -172,7 +172,7 @@ export function moveToMapNode(
       if (!target.cleared) triggeredEncounter = 'miniboss';
       break;
     case 'elite':
-      if (!target.cleared) triggeredEncounter = 'elite';
+      if (!target.cleared) triggeredEncounter = exp.isTutorial ? 'tutorial_boss' : 'elite';
       break;
     case 'chest': {
       // 折返已清宝箱节点不再重复开箱，杜绝无限刷宝
@@ -182,6 +182,8 @@ export function moveToMapNode(
       const dropBonus = miasma >= 91 ? 0.45 : miasma >= 71 ? 0.30 : miasma >= 46 ? 0.15 : 0;
       const loot = generateChestLoot(rng, { dropBonus, expeditionTier: exp.tier });
       rng = loot.rngState;
+      // 新手教学宝箱不触发伏击战
+      if (exp.isTutorial) loot.ambush = false;
       earnedSpiritStones += loot.spiritStones;
       shiftDaoHeart(nextDisciples, exp.partyOrder, loot.daoHeartChange);
       const greedy = livingPartyWithFlag(nextDisciples, exp.partyOrder, 'chest_dao_heart_15');
@@ -277,6 +279,8 @@ export function resolveChestChoice(
   const dropBonus = miasma >= 91 ? 0.45 : miasma >= 71 ? 0.30 : miasma >= 46 ? 0.15 : 0;
   const loot = generateChestChoiceLoot(rng, choice, { dropBonus, expeditionTier: exp.tier });
   rng = loot.rngState;
+  // 新手教学宝箱无论稳妥或深探均不触发伏击战
+  if (exp.isTutorial) loot.ambush = false;
 
   const earnedSpiritStones = exp.earnedSpiritStones + loot.spiritStones;
   shiftDaoHeart(nextDisciples, exp.partyOrder, loot.daoHeartChange);
@@ -487,7 +491,7 @@ function applyCombatOutcome(save: GameSave, combat: CombatState): { nextSave: Ga
   const currentNode = expedition.nodes[expedition.currentNodeId];
   const isFinalBossVictory = combat.outcome === 'victory'
     && combat.encounterKind !== 'miniboss'
-    && (combat.encounterKind === 'elite' || currentNode?.type === 'elite' || expedition.currentNodeId === OUTER_BOSS_NODE_ID);
+    && (combat.encounterKind === 'elite' || combat.encounterKind === 'tutorial_boss' || currentNode?.type === 'elite' || expedition.currentNodeId === OUTER_BOSS_NODE_ID);
 
   for (const unit of combat.units.filter((candidate) => candidate.originalFaction === 'player')) {
     const disciple = nextSave.disciples[unit.sourceId];

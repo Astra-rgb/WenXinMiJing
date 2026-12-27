@@ -18,8 +18,11 @@ import { LibraryPanel } from './panels/LibraryPanel';
 import { VaultDrawer } from './panels/VaultDrawer';
 import { SCENE_IDS } from '../../core/constants/scene.constants';
 import { BgmControl } from '../../ui/widgets/BgmControl';
+import { getUnlockedBuildings } from '../../modules/tutorial/TutorialSystem';
 
 const BUILDING_ORDER: readonly BuildingId[] = ['meditation', 'discipline', 'library', 'forge', 'courtyard'];
+/** 建筑解锁巡礼顺序（与 TutorialOverlay 的 sect_unlock_tour 文案一一对应） */
+const UNLOCK_TOUR_ORDER: readonly BuildingId[] = ['meditation', 'library', 'forge', 'discipline'];
 
 const DEV = import.meta.env.DEV;
 
@@ -93,6 +96,7 @@ export function SectScene(): JSX.Element {
   const setGlossaryOpen = useGameStore((state) => state.setGlossaryOpen);
   const setDebugOpen = useGameStore((state) => state.setDebugOpen);
   const setScene = useGameStore((state) => state.setScene);
+  const advanceTutorial = useGameStore((state) => state.advanceTutorial);
 
   const sect = useLayoutConfigStore((state) => state.config.sect);
   const editorOpen = useLayoutConfigStore((state) => state.editorOpen);
@@ -119,10 +123,22 @@ export function SectScene(): JSX.Element {
 
   const sectSrc = resolveAsset('scene.sect_main').src;
   const emptyCount = Math.max(0, cap - roster.length);
+  const unlockedBuildings = getUnlockedBuildings(save);
+  const visibleBuildings = BUILDING_ORDER.filter((id) => unlockedBuildings.includes(id));
+  const unlockTourBuilding: BuildingId | null = save.tutorial?.active && save.tutorial.step === 'sect_unlock_tour'
+    ? UNLOCK_TOUR_ORDER[save.tutorial.unlockTourIndex ?? 0] ?? UNLOCK_TOUR_ORDER[0]
+    : null;
   const devPreviewId = DEV && editorOpen && previewHover ? editingBuildingId : null;
-  const activeHighlightId = hoveredId ?? devPreviewId;
+  const activeHighlightId = hoveredId ?? unlockTourBuilding ?? devPreviewId;
   const handlesOn = DEV && editorOpen && showHandles;
   const editingCfg = sect.buildings[editingBuildingId];
+
+  const handleBuildingOpen = (id: BuildingId): void => {
+    if (id === 'courtyard' && save.tutorial?.step === 'sect_open_courtyard') {
+      advanceTutorial('sect_open_courtyard');
+    }
+    openBuildingPanel(id);
+  };
 
   /** 指针坐标 → 1600x900 viewBox 坐标（getScreenCTM 自动兼容等比缩放舞台） */
   const toViewBox = (clientX: number, clientY: number): Point2D | null => {
@@ -246,7 +262,7 @@ export function SectScene(): JSX.Element {
               <rect x="0" y="0" width="1600" height="44" fill="url(#sect-top-sky-feather)" pointerEvents="none" />
 
               <g className="sect-building-highlights" pointerEvents="none">
-                {BUILDING_ORDER.map((id) => (
+                {visibleBuildings.map((id) => (
                   <g
                     key={`highlight-${id}`}
                     className={`sect-building-highlight${activeHighlightId === id ? ' is-hovered' : ''}`}
@@ -264,7 +280,7 @@ export function SectScene(): JSX.Element {
                 ))}
               </g>
 
-              {BUILDING_ORDER.map((id) => {
+              {visibleBuildings.map((id) => {
                 const cfg = sect.buildings[id];
                 const isHovered = activeHighlightId === id;
                 return (
@@ -280,12 +296,12 @@ export function SectScene(): JSX.Element {
                     onBlur={() => setHoveredId((prev) => (prev === id ? null : prev))}
                     onClick={() => {
                       if (handlesOn) return;
-                      openBuildingPanel(id);
+                      handleBuildingOpen(id);
                     }}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' || event.key === ' ') {
                         event.preventDefault();
-                        openBuildingPanel(id);
+                        handleBuildingOpen(id);
                       }
                     }}
                   >
@@ -368,7 +384,14 @@ export function SectScene(): JSX.Element {
               )}
             </div>
             <div className="sect-bottom-center" data-ui-id="sect.expedition-cta">
-              <VermilionSealButton onClick={() => setScene(SCENE_IDS.expeditionPrep)}>秘境出征</VermilionSealButton>
+              <VermilionSealButton
+                onClick={() => {
+                  if (save.tutorial?.step === 'sect_go_expedition') advanceTutorial('sect_go_expedition');
+                  setScene(SCENE_IDS.expeditionPrep);
+                }}
+              >
+                秘境出征
+              </VermilionSealButton>
             </div>
             <div className="sect-bottom-right">
               <button
@@ -396,7 +419,7 @@ export function SectScene(): JSX.Element {
           )}
         </main>
 
-        <aside className="sect-roster-col">
+        <aside className="sect-roster-col sect-roster-rail">
           <div className="ink-panel sect-roster-panel" data-ui-id="sect.roster-panel">
             <header className="ink-panel-head" data-ui-id="sect.roster-head">
               <span>内门弟子名册 ({roster.length}/{cap})</span>

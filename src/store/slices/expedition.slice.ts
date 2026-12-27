@@ -17,6 +17,7 @@ import {
 } from '../../modules/expedition/NodeEventResolver';
 import { generateOuterMap } from '../../modules/expedition/MapGenerator';
 import { getMiasmaTier, initialMiasmaForTier, useWardOrb } from '../../modules/expedition/MiasmaSystem';
+import { isTutorialPreUnlock, setTutorialStateStep } from '../../modules/tutorial/TutorialSystem';
 import { OUTER_LEVEL } from '../../data/levels/outer.level';
 import type { PendingLootItem } from './combat.slice';
 
@@ -151,12 +152,18 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
     if (!save) return false;
     const { tier, partyIds, supplies, objectiveType } = get().prep;
     const supplyList = Object.entries(supplies).map(([itemId, quantity]) => ({ itemId, quantity }));
-    const result = startExpedition(save, tier, partyIds, supplyList, objectiveType);
+    const tutorialMode = isTutorialPreUnlock(save);
+    const result = startExpedition(save, tier, partyIds, supplyList, objectiveType, { isTutorial: tutorialMode });
     if (!result.ok) {
       get().pushToast(result.reason ?? '出征失败', 'warn');
       return false;
     }
-    get().adoptSave(result.nextSave);
+    let nextSave = result.nextSave;
+    if (tutorialMode) {
+      const nextTutorial = setTutorialStateStep(nextSave.tutorial, 'map_overview');
+      if (nextTutorial) nextSave = { ...nextSave, tutorial: nextTutorial };
+    }
+    get().adoptSave(nextSave);
     set({ bountyPromptOpen: false });
     gameBus.emit({ type: 'SAVE_CREATED' });
     get().startLoading('expedition_map');
@@ -212,6 +219,7 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
       }
     }
     if (moved.triggeredEncounter === 'elite') get().startCombat('elite');
+    else if (moved.triggeredEncounter === 'tutorial_boss') get().startCombat('tutorial_boss');
     else if (moved.triggeredEncounter === 'miniboss') get().startCombat('miniboss');
     else if (moved.triggeredEncounter === 'normal' || moved.triggeredEncounter === 'ambush') get().startCombat('normal');
   },

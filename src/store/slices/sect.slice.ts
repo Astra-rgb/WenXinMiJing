@@ -33,6 +33,13 @@ import {
 } from '../../modules/sect/BuildingService';
 import { settleExpedition, type SettlementTraitGain } from '../../modules/sect/SettlementService';
 import { equipTreasure as equipTreasureFn } from '../../modules/items/EquipmentService';
+import {
+  advanceTutorialState,
+  advanceUnlockTourState,
+  setTutorialStateStep,
+  skipTutorialState,
+  type TutorialStep,
+} from '../../modules/tutorial/TutorialSystem';
 
 export interface SectSlice {
   save: GameSave | null;
@@ -40,7 +47,11 @@ export interface SectSlice {
   selectedBuilding: BuildingId | null;
   vaultOpen: boolean;
 
-  startNewGame: () => void;
+  startNewGame: (options?: { tutorial?: boolean }) => void;
+  advanceTutorial: (expectedStep?: TutorialStep) => void;
+  setTutorialStep: (step: TutorialStep, unlockTourIndex?: number) => void;
+  advanceUnlockTour: () => void;
+  skipTutorial: () => void;
   continueGame: () => boolean;
   persist: () => void;
   adoptSave: (next: GameSave) => void;
@@ -79,12 +90,42 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
     set({ save: next });
   },
 
-  startNewGame: () => {
-    const save = createInitialSave();
+  startNewGame: (options) => {
+    const save = createInitialSave(undefined, options);
     writeSave(save);
     set({ save, selectedDiscipleId: null, selectedBuilding: null, vaultOpen: false });
     gameBus.emit({ type: 'SAVE_CREATED', value: Object.keys(save.disciples).length });
     get().pushToast('宗门新立，问心始于此卷');
+  },
+
+  advanceTutorial: (expectedStep) => {
+    const save = get().save;
+    if (!save) return;
+    const nextTutorial = advanceTutorialState(save.tutorial, expectedStep);
+    if (!nextTutorial || nextTutorial === save.tutorial) return;
+    get().adoptSave({ ...save, tutorial: nextTutorial });
+  },
+
+  setTutorialStep: (step, unlockTourIndex) => {
+    const save = get().save;
+    if (!save) return;
+    const nextTutorial = setTutorialStateStep(save.tutorial, step, unlockTourIndex);
+    if (!nextTutorial) return;
+    get().adoptSave({ ...save, tutorial: nextTutorial });
+  },
+
+  advanceUnlockTour: () => {
+    const save = get().save;
+    if (!save) return;
+    const nextTutorial = advanceUnlockTourState(save.tutorial);
+    if (!nextTutorial || nextTutorial === save.tutorial) return;
+    get().adoptSave({ ...save, tutorial: nextTutorial });
+  },
+
+  skipTutorial: () => {
+    const save = get().save;
+    if (!save) return;
+    get().adoptSave({ ...save, tutorial: skipTutorialState() });
   },
 
   continueGame: () => {
@@ -114,7 +155,12 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
       get().pushToast(result.reason ?? '收入内门失败', 'warn');
       return;
     }
-    get().adoptSave(result.nextSave);
+    let nextSave = result.nextSave;
+    if (nextSave.tutorial?.step === 'sect_recruit_disciple') {
+      const advanced = advanceTutorialState(nextSave.tutorial, 'sect_recruit_disciple');
+      if (advanced) nextSave = { ...nextSave, tutorial: advanced };
+    }
+    get().adoptSave(nextSave);
     gameBus.emit({ type: 'RECRUIT', unitId: candidateId });
     get().pushToast('已收入内门');
   },

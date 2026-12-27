@@ -294,3 +294,33 @@ export function getVisibleNodeIds(nodes: Record<string, MapNode>, _currentNodeId
 export function getNewNodeCount(nodes: Record<string, MapNode>): number {
   return Object.values(nodes).filter((node) => node.visited).length - 1;
 }
+
+export const TUTORIAL_NODE_IDS = {
+  start: 'n0',
+  chest: 'tut_chest',
+  shop: 'tut_shop',
+  camp: 'tut_camp',
+  boss: 'tut_boss',
+} as const;
+
+/** 新手引导单线 5 节点序章秘境：入山口 → 宝箱 → 秘境商店 → 营地 → 试炼首领 */
+export function generateTutorialMap(): Record<string, MapNode> {
+  const node = (id: string, layer: number, type: MapNode['type'], nextIds: string[], opts: { visited?: boolean; unlocked?: boolean } = {}): MapNode => ({
+    id,
+    layer,
+    lane: 1,
+    type,
+    nextIds,
+    visited: opts.visited ?? false,
+    unlocked: opts.unlocked ?? false,
+    cleared: false,
+    revealed: true,
+  });
+  return {
+    [TUTORIAL_NODE_IDS.start]: node(TUTORIAL_NODE_IDS.start, 0, 'start', [TUTORIAL_NODE_IDS.chest], { visited: true, unlocked: true }),
+    [TUTORIAL_NODE_IDS.chest]: node(TUTORIAL_NODE_IDS.chest, 1, 'chest', [TUTORIAL_NODE_IDS.shop], { unlocked: true }),
+    [TUTORIAL_NODE_IDS.shop]: node(TUTORIAL_NODE_IDS.shop, 2, 'shop', [TUTORIAL_NODE_IDS.camp]),
+    [TUTORIAL_NODE_IDS.camp]: node(TUTORIAL_NODE_IDS.camp, 3, 'camp', [TUTORIAL_NODE_IDS.boss]),
+    [TUTORIAL_NODE_IDS.boss]: node(TUTORIAL_NODE_IDS.boss, 4, 'elite', []),
+  };
+}

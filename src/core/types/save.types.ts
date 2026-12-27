@@ -8,6 +8,7 @@ import type {
   LibraryUpgradeTrackId,
   MeditationActivityId,
 } from './common.types';
+import type { TutorialState } from '../../modules/tutorial/TutorialSystem';
 
 /** 当轮各档秘境确定性通关奖励：固定通关灵石与指定法宝 */
 export interface TierClearReward {
@@ -40,6 +41,8 @@ export interface GameSave {
   inventoryTreasureIds: string[];
   activeExpedition: ExpeditionState | null;
   rngSeed: number;
+  /** 新手引导状态；旧存档无此字段 */
+  tutorial?: TutorialState;
 }
 
 export interface SaveMigration {

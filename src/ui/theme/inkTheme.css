@@ -11545,3 +11545,182 @@ body,
   font-family: var(--font-num);
   font-size: 12px;
 }
+
+/* ==========================================================================
+   SPEC-049 新手引导（阶段 2）：单线序章舆图 + 水墨聚光灯引导浮层
+   ========================================================================== */
+.ink-map.is-tutorial-linear {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 14px 24px 26px;
+}
+
+.ink-map.is-tutorial-linear .ink-map-layer,
+.ink-map.is-tutorial-linear .ink-map-layer.is-terminal {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.ink-map.is-tutorial-linear .ink-node {
+  min-width: 104px;
+  padding: 8px 6px;
+  background-color: rgba(252, 249, 243, 0.92);
+}
+
+.tutorial-pulse-ring {
+  position: fixed;
+  z-index: 44;
+  pointer-events: none;
+  border: 2px solid rgba(179, 58, 46, 0.88);
+  border-radius: 6px;
+  box-shadow: 0 0 0 3px rgba(179, 58, 46, 0.14), 0 0 18px rgba(179, 58, 46, 0.24);
+  animation: tutorial-pulse-breathe 1.8s ease-in-out infinite;
+}
+
+@keyframes tutorial-pulse-breathe {
+  0%,
+  100% {
+    opacity: 0.9;
+  }
+  50% {
+    opacity: 0.42;
+  }
+}
+
+.tutorial-coach-card {
+  position: fixed;
+  z-index: 45;
+  width: 340px;
+  max-width: 340px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--ink-line-strong);
+  border-radius: 6px;
+  background-color: var(--ink-paper-soft);
+  background-image: var(--ink-corner-gold);
+  background-repeat: no-repeat;
+  background-position: 3px 3px;
+  box-shadow: 0 10px 26px var(--ink-shadow-deep), 0 0 0 1px rgba(255, 255, 255, 0.72) inset;
+  color: var(--ink-text);
+  font-size: var(--type-caption);
+  line-height: var(--leading-relaxed);
+  pointer-events: auto;
+  animation: tutorial-coach-enter 0.22s var(--ink-ease);
+}
+
+@keyframes tutorial-coach-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 引导卡片落位：统一按 1600×900 逻辑画布坐标，避开核心主按钮 */
+.tutorial-coach-card.is-pos-sect-top {
+  top: 16px;
+  left: 24px;
+}
+
+.tutorial-coach-card.is-pos-page-top {
+  top: 78px;
+  left: 24px;
+}
+
+.tutorial-coach-card.is-pos-combat-top {
+  top: 66px;
+  left: 24px;
+}
+
+.tutorial-coach-card.is-pos-top-center {
+  top: 78px;
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+}
+
+.tutorial-coach-card.is-pos-top-right {
+  top: 78px;
+  right: 24px;
+}
+
+.tutorial-coach-card.is-pos-bottom-left {
+  bottom: 104px;
+  left: 24px;
+}
+
+.tutorial-coach-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.tutorial-coach-title {
+  font-family: var(--font-display);
+  font-size: var(--type-subhead);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-heading);
+  color: var(--ink-cinnabar-deep);
+}
+
+.tutorial-coach-body {
+  color: var(--ink-text-soft);
+  font-size: var(--type-caption);
+  line-height: var(--leading-relaxed);
+}
+
+.tutorial-coach-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* 战斗中「出招」紧凑提示条：顶部居中，不压舞台与底栏技能区 */
+.tutorial-coach-card.is-combat-hint {
+  top: 68px;
+  left: 20px;
+  right: auto;
+  width: auto;
+  max-width: 520px;
+  margin: 0;
+  padding: 5px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 999px;
+}
+
+.tutorial-coach-card.is-combat-hint .tutorial-coach-head {
+  flex: 0 0 auto;
+  margin-bottom: 0;
+}
+
+.tutorial-coach-card.is-combat-hint .tutorial-coach-body {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tutorial-coach-card.is-combat-hint .tutorial-coach-title {
+  flex: 0 0 auto;
+  font-size: var(--type-body);
+}
+
+.tutorial-coach-card.is-combat-hint .tutorial-coach-body > span {
+  font-size: var(--type-micro);
+  line-height: 1.35;
+}
