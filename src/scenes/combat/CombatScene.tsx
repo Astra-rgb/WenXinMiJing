@@ -339,6 +339,10 @@ export function CombatScene(): JSX.Element {
   }, [combat, combat?.activeUnitId, combat?.round, selectedSkillId, swapMode]);
 
   useEffect(() => {
+    setHoveredTargetId(null);
+  }, [selectedSkillId, swapMode, pendingPotion, resolving]);
+
+  useEffect(() => {
     const handler = (event: Event): void => {
       if (pendingPotion === null) return;
       setPendingPotion(null);
@@ -418,6 +422,11 @@ export function CombatScene(): JSX.Element {
     ? combat.units.filter((unit) => unit.faction === 'player' && alive(unit)).map((unit) => unit.unitId)
     : [];
 
+  const isCoarsePointer =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches;
+
   const onUnitClick = (unit: CombatUnit): void => {
     if (resolving) return;
     if (pendingPotion && potionTargets.includes(unit.unitId)) {
@@ -430,6 +439,11 @@ export function CombatScene(): JSX.Element {
       return;
     }
     if (selectedSkillId && skillTargetIds.includes(unit.unitId)) {
+      if (isCoarsePointer && hoveredTargetId !== unit.unitId) {
+        setHoveredTargetId(unit.unitId);
+        return;
+      }
+      setHoveredTargetId(null);
       castSkill(selectedSkillId, unit.unitId);
       return;
     }
@@ -546,6 +560,11 @@ export function CombatScene(): JSX.Element {
               title={intent.summary}
               onMouseEnter={() => setHoveredIntentUnitId(unit.unitId)}
               onMouseLeave={() => setHoveredIntentUnitId((prev) => (prev === unit.unitId ? null : prev))}
+              onClick={(event) => {
+                if (selectedSkillId || pendingPotion || swapMode) return;
+                event.stopPropagation();
+                setHoveredIntentUnitId((prev) => (prev === unit.unitId ? null : unit.unitId));
+              }}
             >
               <span className="ink-intent-tag">{INTENT_LABEL[intent.kind]}</span>
               <span>{intent.skillName}</span>
@@ -596,6 +615,9 @@ export function CombatScene(): JSX.Element {
                     <span key={tag} className="ink-forecast-tag">{tag}</span>
                   ))}
                 </span>
+              )}
+              {isCoarsePointer && selectedSkillId && (
+                <span className="ink-forecast-confirm">再点一次施放</span>
               )}
             </span>
           )}

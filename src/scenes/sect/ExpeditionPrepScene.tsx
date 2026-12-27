@@ -356,16 +356,42 @@ export function ExpeditionPrepScene(): JSX.Element {
                             </div>
                             <div className="prep-slot-foot">
                               {illegal && <span className="prep-slot-illegal">等级不合规</span>}
-                              <button
-                                type="button"
-                                className="ink-btn is-sm"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  togglePrepParty(disciple.id);
-                                }}
-                              >
-                                移出
-                              </button>
+                              <div className="slot-reorder-row">
+                                <button
+                                  type="button"
+                                  className="slot-reorder-btn"
+                                  disabled={slotIndex >= 3}
+                                  aria-label="左移站位"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    if (slotIndex < 3) swapPrepParty(slotIndex, slotIndex + 1);
+                                  }}
+                                >
+                                  ←
+                                </button>
+                                <button
+                                  type="button"
+                                  className="ink-btn is-sm"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    togglePrepParty(disciple.id);
+                                  }}
+                                >
+                                  移出
+                                </button>
+                                <button
+                                  type="button"
+                                  className="slot-reorder-btn"
+                                  disabled={slotIndex <= 0}
+                                  aria-label="右移站位"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    if (slotIndex > 0) swapPrepParty(slotIndex, slotIndex - 1);
+                                  }}
+                                >
+                                  →
+                                </button>
+                              </div>
                             </div>
                           </>
                         ) : (

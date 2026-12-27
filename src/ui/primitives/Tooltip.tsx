@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 export interface TooltipProps {
@@ -80,6 +80,17 @@ export function Tooltip({ content, title, children, placement = 'bottom' }: Tool
     };
   }, [open, reposition, content, title]);
 
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') return undefined;
+    const onPointerDown = (event: PointerEvent): void => {
+      const target = event.target as Node | null;
+      if (anchorRef.current?.contains(target) || tipRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [open]);
+
   return (
     <span
       ref={anchorRef}
@@ -89,6 +100,19 @@ export function Tooltip({ content, title, children, placement = 'bottom' }: Tool
       onDragStart={() => setOpen(false)}
       onFocus={() => setOpen(true)}
       onBlur={() => setOpen(false)}
+      onClick={(event) => {
+        const isCoarse =
+          typeof window !== 'undefined' &&
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(pointer: coarse)').matches;
+        if (!isCoarse) return;
+        const targetEl = event.target as HTMLElement | null;
+        if (targetEl?.closest('button, a, input, [role="button"]')) {
+          setOpen(false);
+          return;
+        }
+        setOpen((prev) => !prev);
+      }}
     >
       {children}
       {open &&

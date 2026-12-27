@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { preloadAssets } from '../../services/AssetLoader';
 import { BOOT_MANIFEST } from '../../data/manifests/boot.manifest';
+import { isMobileMemoryConstrained } from '../../ui/layout/viewportScale';
 
 /** 启动页：宣纸淡墨 + 水墨印章淡入，后台检测存档与资产清单 */
 export function BootScene(): JSX.Element {
@@ -10,7 +11,8 @@ export function BootScene(): JSX.Element {
 
   useEffect(() => {
     let cancelled = false;
-    void preloadAssets(BOOT_MANIFEST).then(() => {
+    const keys = isMobileMemoryConstrained() ? (['scene.title', 'ui.title_logo'] as const) : BOOT_MANIFEST;
+    void preloadAssets(keys).then(() => {
       if (!cancelled) setBootReady(true);
     });
     const timer = setTimeout(() => {

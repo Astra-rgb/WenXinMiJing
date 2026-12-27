@@ -35,6 +35,7 @@ export function LibraryPanel(): JSX.Element {
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   if (!save) return <div className="ink-muted">无存档</div>;
 
@@ -44,6 +45,19 @@ export function LibraryPanel(): JSX.Element {
   const disciple = candidate && candidate.status === 'idle' ? candidate : undefined;
   const discipleStats = disciple ? computeDiscipleStats(disciple) : undefined;
   const casterCtx = discipleStats ? { atk: discipleStats.atk, skillMultiplier: discipleStats.skillMultiplier } : undefined;
+  const idleDisciples = Object.values(save.disciples).filter((member) => member.status === 'idle');
+
+  const togglePicker = (): void => {
+    if (pickerOpen) {
+      setPickerOpen(false);
+      return;
+    }
+    if (idleDisciples.length === 0) {
+      pushToast('暂无空闲弟子', 'warn');
+      return;
+    }
+    setPickerOpen(true);
+  };
 
   const learnLevel = save.libraryUpgrades?.learnDiscount ?? 0;
   const upgradeLevel = save.libraryUpgrades?.upgradeDiscount ?? 0;
@@ -69,6 +83,7 @@ export function LibraryPanel(): JSX.Element {
       return;
     }
     setSelectedId(discipleId);
+    setPickerOpen(false);
   };
 
   const unlearnedSkills = disciple
@@ -127,6 +142,7 @@ export function LibraryPanel(): JSX.Element {
             }}
             onDragLeave={() => setDragOver(false)}
             onDrop={handleDrop}
+            onClick={togglePicker}
           >
             <div className="sect-single-cushion-art">
               {disciple ? (
@@ -160,7 +176,7 @@ export function LibraryPanel(): JSX.Element {
               ) : (
                 <>
                   <span className="meditation-meta-title is-muted is-inline">悟道蒲团 · 空席</span>
-                  <span className="meditation-meta-pill is-empty is-inline">拖入弟子</span>
+                  <span className="meditation-meta-pill is-empty is-inline">点击或拖入</span>
                 </>
               )}
             </div>
@@ -169,18 +185,49 @@ export function LibraryPanel(): JSX.Element {
                 type="button"
                 className="sect-single-cushion-clear"
                 aria-label="移出蒲团"
-                onClick={() => setSelectedId(null)}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setPickerOpen(false);
+                  setSelectedId(null);
+                }}
               >
                 ×
               </button>
             )}
           </div>
+          {pickerOpen && (
+            <div
+              className="cushion-quick-picker"
+              role="group"
+              aria-label="选择空闲弟子"
+              onClick={(event) => event.stopPropagation()}
+            >
+              {idleDisciples.length === 0 ? (
+                <span className="cushion-quick-picker-empty">暂无空闲弟子</span>
+              ) : (
+                idleDisciples.map((candidateDisciple) => (
+                  <button
+                    key={candidateDisciple.id}
+                    type="button"
+                    className="cushion-quick-picker-btn"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setSelectedId(candidateDisciple.id);
+                      setPickerOpen(false);
+                    }}
+                  >
+                    {candidateDisciple.name}
+                  </button>
+                ))
+              )}
+            </div>
+          )}
         </div>
 
         <div className="library-skill-section" data-ui-id="library.skill-panel">
           {!disciple ? (
             <div className="building-empty-guide">
-              拖入弟子以参悟技能
+              点击蒲团或拖入弟子以参悟技能
             </div>
           ) : (
             <div className="library-skill-scroll">

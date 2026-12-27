@@ -1,4 +1,5 @@
 import { Application, Container, MeshRope, Point, Sprite, type Texture } from 'pixi.js';
+import { getCurrentStageScale } from '../../ui/layout/viewportScale';
 import type { ActionClashState, ActionClashTarget, CombatEffectKind } from '../VfxDirector';
 import type { StatusInstance } from '../../core/types/common.types';
 import { createInkDissolveFilter, type InkDissolveHandle } from './inkDissolveFilter';
@@ -109,6 +110,9 @@ export class InkVfxEngine {
     const width = Math.max(320, host.clientWidth || 960);
     const height = Math.max(180, host.clientHeight || 420);
 
+    const stageScale = getCurrentStageScale();
+    const effectiveResolution = Math.max(1, Math.min((window.devicePixelRatio || 1) * stageScale, 2));
+
     const [gemini] = await Promise.all([
       loadGeminiVfxTextures(),
       app.init({
@@ -117,7 +121,7 @@ export class InkVfxEngine {
         backgroundAlpha: 0,
         antialias: true,
         autoDensity: true,
-        resolution: Math.min(window.devicePixelRatio || 1, 2),
+        resolution: effectiveResolution,
         preference: 'webgl',
       }),
     ]);

@@ -57,3 +57,13 @@ export function getCurrentStageScale(): number {
   const value = Number.parseFloat(computed);
   return Number.isFinite(value) && value > 0 ? value : 1;
 }
+
+/** 判断是否为内存受限的移动端浏览器（iOS/Android/微信内置浏览器或小屏触控设备） */
+export function isMobileMemoryConstrained(): boolean {
+  if (typeof window === 'undefined') return false;
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  if (/Android|iPhone|iPad|iPod|Mobile|MicroMessenger/i.test(ua)) return true;
+  const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  const minScreen = Math.min(window.screen?.width || window.innerWidth, window.screen?.height || window.innerHeight);
+  return coarse && minScreen <= 900;
+}

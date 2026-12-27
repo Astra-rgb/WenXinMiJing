@@ -136,6 +136,7 @@ export function InkAssetImage({
       <img
         src={entry.src}
         alt={alt ?? entry.fallbackLabel}
+        decoding="async"
         draggable={false}
         style={{ width: '100%', height: '100%', objectFit: fit, display: 'block' }}
         onError={() => setFailed(true)}

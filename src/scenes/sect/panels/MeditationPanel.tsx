@@ -326,7 +326,7 @@ export function MeditationPanel(): JSX.Element {
                           ) : (
                             <>
                               <span className="meditation-meta-title is-muted">空席蒲团</span>
-                              <span className="meditation-meta-pill is-empty">拖入空闲弟子</span>
+                              <span className="meditation-meta-pill is-empty">点击或拖入</span>
                             </>
                           )}
                         </div>

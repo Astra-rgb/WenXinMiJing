@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { ActionClashState, UnitEffectInstance } from './VfxDirector';
 import type { InkVfxEngine, TargetAnchor } from './pixi/InkVfxEngine';
 import type { Point2D } from './pixi/inkPresets';
+import { isMobileMemoryConstrained } from '../ui/layout/viewportScale';
 
 export interface PixiInkVfxCanvasProps {
   stageRef: RefObject<HTMLDivElement | null>;
@@ -49,6 +50,11 @@ export function PixiInkVfxCanvas({
   const seenEffectIdsRef = useRef<Set<number>>(new Set());
 
   useEffect(() => {
+    if (isMobileMemoryConstrained()) {
+      readyRef.current = false;
+      onReadyChange?.(false);
+      return undefined;
+    }
     let cancelled = false;
     const host = hostRef.current;
     if (!host) return;

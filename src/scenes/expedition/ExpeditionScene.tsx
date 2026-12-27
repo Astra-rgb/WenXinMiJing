@@ -279,8 +279,13 @@ export function ExpeditionScene(): JSX.Element {
 
   const handleMove = (node: MapNode): void => {
     if (node.id === expedition.currentNodeId) return;
-    // 杀戮尖塔式单向推进：只可前往当前节点直连的前方节点
-    if (!currentNode?.nextIds.includes(node.id)) return;
+    // 杀戮尖塔式单向推进：只可前往当前节点直连的前方节点；未直连的前方节点点击可切换路线预览
+    if (!currentNode?.nextIds.includes(node.id)) {
+      if (futureReachableSet.has(node.id)) {
+        setHoveredNodeId((prev) => (prev === node.id ? null : node.id));
+      }
+      return;
+    }
     const commitMove = (): void => {
       const historyBefore = gameBus.getHistory().length;
       moveToNode(node.id);
@@ -477,55 +482,86 @@ export function ExpeditionScene(): JSX.Element {
               </header>
               <div className="ink-panel-body">
                 <div className="ink-party-row">
-                  {[...aliveEntries].reverse().map(({ index, disciple }) => {
-                    const discipleId = expedition.partyOrder[index];
-                    return (
-                      <div
-                        key={discipleId}
-                        className={`ink-slot-card filled is-clickable${dragIndex === index ? ' active' : ''}`}
-                        draggable
-                        onDragStart={() => {
-                          dragSuppressRef.current = true;
-                          setDragIndex(index);
-                        }}
-                        onDragEnd={() => {
-                          setDragIndex(null);
-                          window.setTimeout(() => { dragSuppressRef.current = false; }, 0);
-                        }}
-                        onDragOver={(event) => event.preventDefault()}
-                        onDrop={(event) => {
-                          event.preventDefault();
-                          if (dragIndex !== null) swapRoster(dragIndex, index);
-                          setDragIndex(null);
-                        }}
-                        onClick={() => {
-                          if (dragSuppressRef.current) {
-                            dragSuppressRef.current = false;
-                            return;
-                          }
-                          openDisciplePanel(discipleId);
-                        }}
-                      >
-                        <div className="ink-small">{index + 1} 号位</div>
-                        <div className="ink-slot-thumb">
-                          <InkAssetImage assetKey={`disciple.${disciple.element}.portrait` as AssetKey} fit="cover" hideLabel />
+                  {(() => {
+                    const reversedAlive = [...aliveEntries].reverse();
+                    return reversedAlive.map(({ index, disciple }, visualIdx) => {
+                      const discipleId = expedition.partyOrder[index];
+                      return (
+                        <div
+                          key={discipleId}
+                          className={`ink-slot-card filled is-clickable${dragIndex === index ? ' active' : ''}`}
+                          draggable
+                          onDragStart={() => {
+                            dragSuppressRef.current = true;
+                            setDragIndex(index);
+                          }}
+                          onDragEnd={() => {
+                            setDragIndex(null);
+                            window.setTimeout(() => { dragSuppressRef.current = false; }, 0);
+                          }}
+                          onDragOver={(event) => event.preventDefault()}
+                          onDrop={(event) => {
+                            event.preventDefault();
+                            if (dragIndex !== null) swapRoster(dragIndex, index);
+                            setDragIndex(null);
+                          }}
+                          onClick={() => {
+                            if (dragSuppressRef.current) {
+                              dragSuppressRef.current = false;
+                              return;
+                            }
+                            openDisciplePanel(discipleId);
+                          }}
+                        >
+                          <div className="ink-small">{index + 1} 号位</div>
+                          <div className="ink-slot-thumb">
+                            <InkAssetImage assetKey={`disciple.${disciple.element}.portrait` as AssetKey} fit="cover" hideLabel />
+                          </div>
+                          <div className="ink-strong" style={{ fontSize: 14 }}>{disciple.name}</div>
+                          <div className="ink-small">
+                            {spiritRootLabelOf(disciple)} · Lv.{disciple.level}
+                          </div>
+                          <div className="ink-hpbar" style={{ height: 5 }}>
+                            <span style={{ width: `${disciple.maxHp > 0 ? Math.max(0, Math.min(100, (disciple.hp / disciple.maxHp) * 100)) : 0}%` }} />
+                          </div>
+                          <div className="ink-small">
+                            血 {disciple.hp}/{disciple.maxHp}
+                          </div>
+                          <div className="ink-small" style={{ color: disciple.daoHeart <= -100 ? 'var(--ink-cinnabar)' : 'var(--ink-text-muted)' }}>
+                            道心 {disciple.daoHeart}
+                          </div>
+                          {reversedAlive.length > 1 && (
+                            <div className="slot-reorder-row" style={{ marginTop: 2 }}>
+                              <button
+                                type="button"
+                                className="slot-reorder-btn"
+                                disabled={visualIdx === 0}
+                                aria-label="左移站位"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  if (visualIdx > 0) swapRoster(index, reversedAlive[visualIdx - 1].index);
+                                }}
+                              >
+                                ←
+                              </button>
+                              <button
+                                type="button"
+                                className="slot-reorder-btn"
+                                disabled={visualIdx === reversedAlive.length - 1}
+                                aria-label="右移站位"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  if (visualIdx < reversedAlive.length - 1) swapRoster(index, reversedAlive[visualIdx + 1].index);
+                                }}
+                              >
+                                →
+                              </button>
+                            </div>
+                          )}
                         </div>
-                        <div className="ink-strong" style={{ fontSize: 14 }}>{disciple.name}</div>
-                        <div className="ink-small">
-                          {spiritRootLabelOf(disciple)} · Lv.{disciple.level}
-                        </div>
-                        <div className="ink-hpbar" style={{ height: 5 }}>
-                          <span style={{ width: `${disciple.maxHp > 0 ? Math.max(0, Math.min(100, (disciple.hp / disciple.maxHp) * 100)) : 0}%` }} />
-                        </div>
-                        <div className="ink-small">
-                          血 {disciple.hp}/{disciple.maxHp}
-                        </div>
-                        <div className="ink-small" style={{ color: disciple.daoHeart <= -100 ? 'var(--ink-cinnabar)' : 'var(--ink-text-muted)' }}>
-                          道心 {disciple.daoHeart}
-                        </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    });
+                  })()}
                 </div>
               </div>
             </div>

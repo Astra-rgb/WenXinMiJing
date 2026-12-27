@@ -72,12 +72,14 @@ export function DisciplinePanel(): JSX.Element {
   const [activePendingKey, setActivePendingKey] = useState<string | null>(null);
   const [selectedTrait, setSelectedTrait] = useState<{ kind: TraitPolarity; traitId: string } | null>(null);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
+  const [pickerKey, setPickerKey] = useState<string | null>(null);
 
   if (!save) return <div className="ink-muted">无存档</div>;
 
   const stones = save.spiritStones;
   const expandLevel = save.disciplineUpgrades?.expand ?? 0;
   const interiorSrc = resolveAsset('scene.sect_discipline_interior').src;
+  const idleDisciples = roster.filter((d) => d.status === 'idle');
 
   // 过滤已失效或不再空闲的待确认占位
   const validPending: Record<string, string> = {};
@@ -120,6 +122,7 @@ export function DisciplinePanel(): JSX.Element {
       return;
     }
     const nextKey = cushionKey(activity, slotIndex);
+    setPickerKey(null);
     setPending((prev) => {
       const next: Record<string, string> = {};
       for (const [key, value] of Object.entries(prev)) {
@@ -134,6 +137,7 @@ export function DisciplinePanel(): JSX.Element {
 
   const cancelPending = (key: string): void => {
     const remainingKeys = Object.keys(validPending).filter((candidate) => candidate !== key);
+    setPickerKey(null);
     setPending((prev) => {
       const next = { ...prev };
       delete next[key];
@@ -325,9 +329,22 @@ export function DisciplinePanel(): JSX.Element {
                           className={`discipline-slot${stateClass}${isSelected ? ' is-selected' : ''}${dragOver && !locked && !resident ? ' is-drag-over' : ''}`}
                           data-ui-id={`discipline.cushion-${activity}-${slotIndex}`}
                           onClick={() => {
-                            if (!pendingDisciple || resident) return;
-                            setActivePendingKey(key);
-                            setSelectedTrait(null);
+                            if (locked || resident) return;
+                            if (pendingDisciple) {
+                              setActivePendingKey(key);
+                              setSelectedTrait(null);
+                              setPickerKey(null);
+                              return;
+                            }
+                            if (pickerKey === key) {
+                              setPickerKey(null);
+                              return;
+                            }
+                            if (idleDisciples.length === 0) {
+                              pushToast('暂无空闲弟子', 'warn');
+                              return;
+                            }
+                            setPickerKey(key);
                           }}
                           onDragOver={(event) => {
                             if (locked || resident) return;
@@ -359,7 +376,7 @@ export function DisciplinePanel(): JSX.Element {
                             ) : (
                               <>
                                 <span className="discipline-meta-title is-muted">空席蒲团</span>
-                                <span className="discipline-meta-pill is-empty">拖入弟子</span>
+                                <span className="discipline-meta-pill is-empty">点击或拖入</span>
                               </>
                             )}
                           </div>
@@ -388,6 +405,42 @@ export function DisciplinePanel(): JSX.Element {
                               </>
                             )}
                           </div>
+                          {pickerKey === key && !locked && !resident && (
+                            <div
+                              className="cushion-quick-picker"
+                              role="group"
+                              aria-label="选择空闲弟子"
+                              onClick={(event) => event.stopPropagation()}
+                            >
+                              {idleDisciples.length === 0 ? (
+                                <span className="cushion-quick-picker-empty">暂无空闲弟子</span>
+                              ) : (
+                                idleDisciples.map((candidate) => (
+                                  <button
+                                    key={candidate.id}
+                                    type="button"
+                                    className="cushion-quick-picker-btn"
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      setPending((prev) => {
+                                        const next: Record<string, string> = {};
+                                        for (const [k, v] of Object.entries(prev)) {
+                                          if (v !== candidate.id) next[k] = v;
+                                        }
+                                        next[key] = candidate.id;
+                                        return next;
+                                      });
+                                      setActivePendingKey(key);
+                                      setSelectedTrait(null);
+                                      setPickerKey(null);
+                                    }}
+                                  >
+                                    {candidate.name}
+                                  </button>
+                                ))
+                              )}
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -401,7 +454,7 @@ export function DisciplinePanel(): JSX.Element {
         <div className="discipline-trait-section" data-ui-id="discipline.trait-panel">
           {!activeDisciple || !activeParsed || !activeDef ? (
             <div className="discipline-trait-empty">
-              拖入弟子以办理性格
+              点击空蒲团或拖入弟子以办理性格
             </div>
           ) : (
             <>

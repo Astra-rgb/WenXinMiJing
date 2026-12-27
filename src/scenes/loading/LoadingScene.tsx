@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { preloadAssets } from '../../services/AssetLoader';
 import type { AssetKey } from '../../core/types/asset.types';
@@ -7,6 +7,7 @@ import { SECT_MANIFEST } from '../../data/manifests/sect.manifest';
 import { OUTER_MANIFEST } from '../../data/manifests/outer.manifest';
 import { BrushProgressBar } from '../../ui/primitives/BrushProgressBar';
 import { SCENE_IDS } from '../../core/constants/scene.constants';
+import { isMobileMemoryConstrained } from '../../ui/layout/viewportScale';
 
 const MANIFESTS: Record<string, readonly AssetKey[]> = {
   [SCENE_IDS.title]: BOOT_MANIFEST,
@@ -15,6 +16,15 @@ const MANIFESTS: Record<string, readonly AssetKey[]> = {
   [SCENE_IDS.expeditionShop]: SECT_MANIFEST,
   [SCENE_IDS.expeditionMap]: OUTER_MANIFEST,
   [SCENE_IDS.combat]: OUTER_MANIFEST,
+};
+
+const MOBILE_MANIFESTS: Record<string, readonly AssetKey[]> = {
+  [SCENE_IDS.title]: ['scene.title', 'ui.title_logo'],
+  [SCENE_IDS.sect]: ['scene.sect_main'],
+  [SCENE_IDS.expeditionPrep]: ['scene.world_map'],
+  [SCENE_IDS.expeditionShop]: ['scene.expedition_shop'],
+  [SCENE_IDS.expeditionMap]: ['scene.expedition_map'],
+  [SCENE_IDS.combat]: ['scene.combat_outer'],
 };
 
 const TIPS = [
@@ -30,21 +40,31 @@ export function LoadingScene(): JSX.Element {
   const loading = useGameStore((state) => state.loading);
   const reportLoading = useGameStore((state) => state.reportLoading);
   const finishLoading = useGameStore((state) => state.finishLoading);
+  const [showSkip, setShowSkip] = useState(false);
 
   useEffect(() => {
     const target = loading.targetScene ?? SCENE_IDS.title;
-    const keys = MANIFESTS[target] ?? BOOT_MANIFEST;
+    const constrained = isMobileMemoryConstrained();
+    const manifests = constrained ? MOBILE_MANIFESTS : MANIFESTS;
+    const keys = manifests[target] ?? (constrained ? (['scene.title'] as const) : BOOT_MANIFEST);
     let cancelled = false;
+    let finishTimer: ReturnType<typeof setTimeout> | undefined;
+    setShowSkip(false);
+    const skipTimer = setTimeout(() => {
+      if (!cancelled) setShowSkip(true);
+    }, 5000);
+
     void preloadAssets(keys, (progress) => {
       if (cancelled) return;
       reportLoading({ loaded: progress.loaded, total: progress.total, label: progress.label });
     }).then(() => {
       if (cancelled) return;
-      const timer = setTimeout(() => finishLoading(), 180);
-      return () => clearTimeout(timer);
+      finishTimer = setTimeout(() => finishLoading(), 180);
     });
     return () => {
       cancelled = true;
+      clearTimeout(skipTimer);
+      if (finishTimer !== undefined) clearTimeout(finishTimer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading.targetScene]);
@@ -53,7 +73,7 @@ export function LoadingScene(): JSX.Element {
 
   return (
     <div className="wxmj-scene" style={{ display: 'grid', placeItems: 'center' }}>
-      <div className="ink-col" style={{ width: '660px', gap: 18 }}>
+      <div className="ink-col" style={{ width: 'min(660px, 92%)', gap: 18 }}>
         <div
           className="ink-loading-title"
           style={{ textAlign: 'center', color: 'var(--ink-text)' }}
@@ -76,6 +96,13 @@ export function LoadingScene(): JSX.Element {
             <span className="ink-muted">{tip}</span>
           </div>
         </div>
+        {showSkip && (
+          <div style={{ display: 'flex', justifyContent: 'center', marginTop: 4 }}>
+            <button type="button" className="ink-btn is-sm" onClick={() => finishLoading()}>
+              跳过等待，直接进入
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

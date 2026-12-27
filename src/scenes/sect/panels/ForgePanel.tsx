@@ -152,7 +152,7 @@ export function ForgePanel(): JSX.Element {
               ) : (
                 <>
                   <span className="meditation-meta-title is-muted is-inline">淬体蒲团 · 空席</span>
-                  <span className="meditation-meta-pill is-empty is-inline">拖入弟子</span>
+                  <span className="meditation-meta-pill is-empty is-inline">点击或拖入</span>
                 </>
               )}
             </div>

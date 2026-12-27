@@ -232,15 +232,13 @@ export function SectScene(): JSX.Element {
                   <stop offset="0%" stopColor="#f5f0e3" stopOpacity="1" />
                   <stop offset="100%" stopColor="#f5f0e3" stopOpacity="0" />
                 </linearGradient>
-                <filter id="sect-contour-feather" filterUnits="userSpaceOnUse" x="0" y="0" width="1600" height="900">
-                  <feGaussianBlur stdDeviation="12" />
-                </filter>
-                {BUILDING_ORDER.map((id) => {
-                  const cfg = sect.buildings[id];
-                  return (
+                {activeHighlightId && visibleBuildings.includes(activeHighlightId) && (
+                  <>
+                    <filter id="sect-contour-feather" filterUnits="userSpaceOnUse" x="0" y="0" width="1600" height="900">
+                      <feGaussianBlur stdDeviation="12" />
+                    </filter>
                     <mask
-                      key={`mask-${id}`}
-                      id={`sect-highlight-mask-${id}`}
+                      id={`sect-highlight-mask-${activeHighlightId}`}
                       maskUnits="userSpaceOnUse"
                       x="0"
                       y="0"
@@ -249,23 +247,23 @@ export function SectScene(): JSX.Element {
                     >
                       <rect x="0" y="0" width="1600" height="900" fill="black" />
                       <path
-                        d={contourPathD(cfg.contour)}
+                        d={contourPathD(sect.buildings[activeHighlightId].contour)}
                         fill="white"
                         filter="url(#sect-contour-feather)"
                       />
                     </mask>
-                  );
-                })}
+                  </>
+                )}
               </defs>
 
               <image href={sectSrc} x="0" y="0" width="1600" height="900" preserveAspectRatio="none" />
               <rect x="0" y="0" width="1600" height="44" fill="url(#sect-top-sky-feather)" pointerEvents="none" />
 
               <g className="sect-building-highlights" pointerEvents="none">
-                {visibleBuildings.map((id) => (
+                {activeHighlightId && visibleBuildings.includes(activeHighlightId) && (
                   <g
-                    key={`highlight-${id}`}
-                    className={`sect-building-highlight${activeHighlightId === id ? ' is-hovered' : ''}`}
+                    key={`highlight-${activeHighlightId}`}
+                    className="sect-building-highlight is-hovered"
                   >
                     <image
                       href={sectSrc}
@@ -274,10 +272,10 @@ export function SectScene(): JSX.Element {
                       width="1600"
                       height="900"
                       preserveAspectRatio="none"
-                      mask={`url(#sect-highlight-mask-${id})`}
+                      mask={`url(#sect-highlight-mask-${activeHighlightId})`}
                     />
                   </g>
-                ))}
+                )}
               </g>
 
               {visibleBuildings.map((id) => {
