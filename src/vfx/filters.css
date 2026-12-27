@@ -34,11 +34,14 @@
   filter: grayscale(0.85) opacity(0.72);
 }
 
-/* 魔化单位：水平镜像 + 暗魔紫描边光晕，不重绘独立贴图 */
+/* 魔化单位：水平镜像施加在 img，避免被呼吸/突进/受击动画 transform 覆写；暗魔紫描边光晕 */
 .ink-berserk-enemy {
-  transform: scaleX(-1);
   filter: saturate(0.7) brightness(0.86) drop-shadow(0 0 6px rgba(112, 61, 150, 0.55))
     drop-shadow(0 0 14px rgba(78, 42, 108, 0.35));
+}
+
+.ink-berserk-enemy img {
+  transform: scaleX(-1);
 }
 
 /* 迷障浸润：随 miasma 值叠加焦墨暗角，强度由内联 --miasma-strength 控制 */
@@ -51,7 +54,7 @@
     radial-gradient(circle at 12% 8%, rgba(31, 35, 40, calc(var(--miasma-strength, 0.2) * 0.3)), transparent 42%),
     radial-gradient(circle at 88% 88%, rgba(31, 35, 40, calc(var(--miasma-strength, 0.2) * 0.3)), transparent 42%);
   mix-blend-mode: multiply;
-  transition: background 0.6s ease;
+  transition: background var(--dur-slow) var(--ease-ink-inout);
 }
 
 /* 朱砂选择光圈：叠加在角色脚下 */
@@ -65,7 +68,7 @@
   pointer-events: none;
   mix-blend-mode: multiply;
   opacity: 0.92;
-  animation: ink-ring-breathe 1.6s ease-in-out infinite;
+  animation: ink-ring-breathe calc(1.6s * var(--combat-speed-scale, 1)) var(--ease-ink-inout) infinite;
 }
 
 @keyframes ink-ring-breathe {
@@ -78,4 +81,13 @@
   background-image:
     repeating-linear-gradient(92deg, rgba(31, 35, 40, 0.018) 0 1px, transparent 1px 3px),
     repeating-linear-gradient(2deg, rgba(31, 35, 40, 0.014) 0 1px, transparent 1px 4px);
+}
+
+/* 无障碍：减弱动效兜底（禁用光圈呼吸与迷障浸润过渡，保留瞬时透明度） */
+@media (prefers-reduced-motion: reduce) {
+  .ink-target-ring,
+  .ink-miasma {
+    animation: none !important;
+    transition: opacity 120ms linear !important;
+  }
 }

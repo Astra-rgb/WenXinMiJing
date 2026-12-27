@@ -1,6 +1,5 @@
 import { useGameStore } from '../../store/useGameStore';
 import { audioManager } from '../../services/AudioManager';
-import { XuanPanel } from '../../ui/primitives/XuanPanel';
 import { VermilionSealButton } from '../../ui/primitives/VermilionSealButton';
 import { SCENE_IDS } from '../../core/constants/scene.constants';
 
@@ -9,6 +8,8 @@ export function PauseModal(): JSX.Element | null {
   const paused = useGameStore((state) => state.paused);
   const settings = useGameStore((state) => state.settings);
   const setPaused = useGameStore((state) => state.setPaused);
+  const setGlossaryOpen = useGameStore((state) => state.setGlossaryOpen);
+  const setDebugOpen = useGameStore((state) => state.setDebugOpen);
   const updateSettings = useGameStore((state) => state.updateSettings);
   const requestConfirm = useGameStore((state) => state.requestConfirm);
   const setScene = useGameStore((state) => state.setScene);
@@ -16,9 +17,15 @@ export function PauseModal(): JSX.Element | null {
 
   if (!paused) return null;
 
-  const applyVolume = (patch: { bgmVolume?: number; sfxVolume?: number }): void => {
+  const applyVolume = (patch: { bgmEnabled?: boolean; bgmVolume?: number; sfxVolume?: number }): void => {
     updateSettings(patch);
     audioManager.setVolumes(patch);
+  };
+
+  const toggleBgm = (): void => {
+    const bgmEnabled = !settings.bgmEnabled;
+    updateSettings({ bgmEnabled });
+    audioManager.setVolumes({ bgmEnabled });
   };
 
   return (
@@ -31,34 +38,58 @@ export function PauseModal(): JSX.Element | null {
           </button>
         </header>
         <div className="ink-modal-body ink-col">
-          <XuanPanel title="音量">
-            <label className="ink-row" style={{ justifyContent: 'space-between' }}>
+          <section className="ink-modal-section">
+            <h3 className="ink-modal-section-title">音量</h3>
+            <div className="ink-row" style={{ justifyContent: 'space-between' }}>
               <span className="ink-muted">背景音</span>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={settings.bgmVolume}
-                onChange={(event) => applyVolume({ bgmVolume: Number(event.target.value) })}
-                style={{ width: 200 }}
-              />
-            </label>
-            <label className="ink-row" style={{ justifyContent: 'space-between', marginTop: 8 }}>
+              <span className="ink-row" style={{ gap: 6 }}>
+                <button
+                  type="button"
+                  className={`ink-btn is-sm${settings.bgmEnabled ? ' active' : ''}`}
+                  aria-pressed={settings.bgmEnabled}
+                  onClick={toggleBgm}
+                >
+                  {settings.bgmEnabled ? '开启' : '关闭'}
+                </button>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={settings.bgmVolume}
+                  aria-label="背景音音量"
+                  onChange={(event) => {
+                    const bgmVolume = Number(event.target.value);
+                    applyVolume(bgmVolume > 0 ? { bgmVolume, bgmEnabled: true } : { bgmVolume });
+                  }}
+                  style={settings.bgmEnabled ? { width: 200 } : { width: 200, opacity: 0.45 }}
+                />
+                <span style={{ minWidth: 38, textAlign: 'right', fontFamily: 'var(--font-num)' }}>
+                  {Math.round(settings.bgmVolume * 100)}%
+                </span>
+              </span>
+            </div>
+            <label className="ink-row" style={{ justifyContent: 'space-between' }}>
               <span className="ink-muted">音效</span>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={settings.sfxVolume}
-                onChange={(event) => applyVolume({ sfxVolume: Number(event.target.value) })}
-                style={{ width: 200 }}
-              />
+              <span className="ink-row" style={{ gap: 6 }}>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={settings.sfxVolume}
+                  onChange={(event) => applyVolume({ sfxVolume: Number(event.target.value) })}
+                  style={{ width: 200 }}
+                />
+                <span style={{ minWidth: 38, textAlign: 'right', fontFamily: 'var(--font-num)' }}>
+                  {Math.round(settings.sfxVolume * 100)}%
+                </span>
+              </span>
             </label>
-          </XuanPanel>
+          </section>
 
-          <XuanPanel title="战斗倍速">
+          <section className="ink-modal-section">
+            <h3 className="ink-modal-section-title">战斗倍速</h3>
             <div className="ink-row" style={{ gap: 6 }}>
               {([1, 1.5, 2] as const).map((speed) => (
                 <button
@@ -71,9 +102,10 @@ export function PauseModal(): JSX.Element | null {
                 </button>
               ))}
             </div>
-          </XuanPanel>
+          </section>
 
-          <XuanPanel title="演出">
+          <section className="ink-modal-section">
+            <h3 className="ink-modal-section-title">演出</h3>
             <label className="ink-row" style={{ justifyContent: 'space-between' }}>
               <span className="ink-muted">Cut-in 精简（仅保留朱砂印）</span>
               <button
@@ -84,7 +116,33 @@ export function PauseModal(): JSX.Element | null {
                 {settings.cutInSimple ? '已开启' : '关闭'}
               </button>
             </label>
-          </XuanPanel>
+          </section>
+
+          <section className="ink-modal-section">
+            <h3 className="ink-modal-section-title">辅助工具</h3>
+            <div className="ink-row" style={{ gap: 8 }}>
+              <button
+                type="button"
+                className="ink-btn is-sm"
+                onClick={() => {
+                  setPaused(false);
+                  setGlossaryOpen(true);
+                }}
+              >
+                问心词典
+              </button>
+              <button
+                type="button"
+                className="ink-btn is-sm"
+                onClick={() => {
+                  setPaused(false);
+                  setDebugOpen(true);
+                }}
+              >
+                调试面板 (F3)
+              </button>
+            </div>
+          </section>
 
           <div className="ink-row" style={{ justifyContent: 'space-between' }}>
             <VermilionSealButton

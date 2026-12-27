@@ -3,7 +3,7 @@ import type { ElementType, PositionSlot } from '../types/common.types';
 export const ELEMENTS: readonly ElementType[] = ['metal', 'wood', 'water', 'fire', 'earth'];
 export const POSITION_SLOTS: readonly PositionSlot[] = [1, 2, 3, 4];
 
-export const AP_INITIAL = 4;
+export const AP_INITIAL = 3;
 export const AP_PER_ROUND = 2;
 export const AP_MAX = 7;
 export const MIN_COOLDOWN = 1;
@@ -50,7 +50,8 @@ export const CLEAR_MIASMA_CRIT_BONUS = 5;
 export const CLEAR_MIASMA_DAO_HEART_REDUCTION = 0.1;
 export const STUN_RESIST_BONUS = 50;
 export const BASE_MONSTER_SPIRIT_ROOT = 39;
-export const SHIELD_RATIO_CAP = 1;
+export const SHIELD_RATIO_CAP = 0.6;
+export const SHIELD_TURN_DECAY_RATIO = 0.25;
 
 export const SKILL_LEVEL_MULTIPLIERS: readonly number[] = [1, 1, 1.12, 1.25, 1.4, 1.58];
 export const SKILL_LEVEL_CONTROL_BONUS = 0.05;

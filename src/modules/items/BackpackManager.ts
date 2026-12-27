@@ -1,7 +1,7 @@
 import type { BackpackSlot } from '../../core/types/common.types';
 import { BACKPACK_BASE_SLOTS, BACKPACK_BONUS_QIANKUN } from '../../core/constants/economy.constants';
 import { getItem, getStackLimit } from '../../data/tables/items.table';
-import { hasTreasureFlag } from '../../data/tables/treasures.table';
+import { TREASURES, hasTreasureFlag } from '../../data/tables/treasures.table';
 
 /** 行囊格数：基础 12 格，任一名单内弟子装备乾坤小袋则 +2 */
 export function resolveMaxSlots(treasureIdLists: readonly (readonly (string | null)[])[]): number {
@@ -21,7 +21,7 @@ export function addItemToBackpack(
   quantity: number,
 ): BackpackAddResult {
   const limit = getStackLimit(itemId);
-  const kind = getItem(itemId)?.kind ?? 'relic';
+  const kind = getItem(itemId)?.kind ?? (TREASURES[itemId] ? 'treasure' : 'relic');
   const next = backpack.map((slot) => ({ ...slot }));
   let remaining = Math.max(0, Math.floor(quantity));
 

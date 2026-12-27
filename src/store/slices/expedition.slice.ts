@@ -1,15 +1,42 @@
-import type { ExpeditionTier } from '../../core/types/common.types';
+import type { EncounterKind, ExpeditionTier, SelectableObjectiveType } from '../../core/types/common.types';
 import type { StoreSlice } from '../useGameStore';
 import { gameBus } from '../../core/events/EventBus';
 import { ITEM_PRICES } from '../../core/constants/economy.constants';
+import { SCENE_IDS } from '../../core/constants/scene.constants';
 import { startExpedition } from '../../modules/sect/SectManager';
-import { moveToMapNode, buyDungeonTreasure, discardBackpackSlot, swapExpeditionParty } from '../../modules/expedition/NodeEventResolver';
-import { useWardOrb } from '../../modules/expedition/MiasmaSystem';
+import {
+  moveToMapNode,
+  buyDungeonTreasure,
+  discardBackpackSlot,
+  swapExpeditionParty,
+  pickObjective,
+  resolveCampChoice,
+  resolveChestChoice,
+  type CampChoice,
+  type ChestChoice,
+} from '../../modules/expedition/NodeEventResolver';
+import { generateOuterMap } from '../../modules/expedition/MapGenerator';
+import { getMiasmaTier, initialMiasmaForTier, useWardOrb } from '../../modules/expedition/MiasmaSystem';
+import { OUTER_LEVEL } from '../../data/levels/outer.level';
+import type { PendingLootItem } from './combat.slice';
 
 export interface PrepState {
   tier: ExpeditionTier;
   partyIds: string[];
+  /** 1–4 号位槽位镜像（允许空位随时占位与调换，index 0..3 对应 1..4 号位） */
+  partySlots?: (string | null)[];
   supplies: Record<string, number>;
+  /** 战前自选悬赏（三选一，默认 battle_hardened） */
+  objectiveType: SelectableObjectiveType;
+}
+
+export function resolvePartySlots(prep: Pick<PrepState, 'partyIds' | 'partySlots'>): [string | null, string | null, string | null, string | null] {
+  const slots: [string | null, string | null, string | null, string | null] = [null, null, null, null];
+  const source = prep.partySlots?.length === 4 ? prep.partySlots : prep.partyIds;
+  for (let i = 0; i < 4; i += 1) {
+    slots[i] = source[i] ?? null;
+  }
+  return slots;
 }
 
 export const SUPPLY_ITEM_IDS: readonly string[] = ['food', 'ward_orb', 'potion_heal', 'potion_clarity', 'potion_purge'];
@@ -17,16 +44,23 @@ export const SUPPLY_ITEM_IDS: readonly string[] = ['food', 'ward_orb', 'potion_h
 export interface ExpeditionSlice {
   prep: PrepState;
   hoveredNodeId: string | null;
+  bountyPromptOpen: boolean;
 
   resetPrep: () => void;
   setPrepTier: (tier: ExpeditionTier) => void;
+  setPrepObjective: (objectiveType: SelectableObjectiveType) => void;
   togglePrepParty: (discipleId: string) => void;
   swapPrepParty: (indexA: number, indexB: number) => void;
+  assignPrepSlot: (discipleId: string, slotIndex: number) => void;
   setSupplyQty: (itemId: string, quantity: number) => void;
   setHoveredNode: (nodeId: string | null) => void;
   enterShop: () => boolean;
   launchExpedition: () => boolean;
-  moveToNode: (nodeId: string) => void;
+  moveToNode: (nodeId: string, bypassAdjacency?: boolean) => void;
+  chooseChestOption: (choice: ChestChoice) => boolean;
+  chooseCampOption: (choice: CampChoice) => boolean;
+  dismissBountyPrompt: () => void;
+  debugJumpToNode: (nodeId: string, triggerEvent?: boolean) => boolean;
   useWardOrbNow: () => void;
   swapRoster: (indexA: number, indexB: number) => void;
   discardSlot: (slotIndex: number) => void;
@@ -35,31 +69,59 @@ export interface ExpeditionSlice {
 }
 
 export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => ({
-  prep: { tier: 'outer', partyIds: [], supplies: {} },
+  prep: { tier: 'outer', partyIds: [], partySlots: [null, null, null, null], supplies: {}, objectiveType: 'battle_hardened' },
   hoveredNodeId: null,
+  bountyPromptOpen: false,
 
-  resetPrep: () => set({ prep: { tier: 'outer', partyIds: [], supplies: {} }, hoveredNodeId: null }),
+  resetPrep: () => set({
+    prep: { tier: 'outer', partyIds: [], partySlots: [null, null, null, null], supplies: {}, objectiveType: 'battle_hardened' },
+    hoveredNodeId: null,
+    bountyPromptOpen: false,
+  }),
 
   setPrepTier: (tier) => set({ prep: { ...get().prep, tier } }),
 
+  setPrepObjective: (objectiveType) => set({ prep: { ...get().prep, objectiveType } }),
+
   togglePrepParty: (discipleId) => {
-    const party = get().prep.partyIds;
-    const next = party.includes(discipleId)
-      ? party.filter((id) => id !== discipleId)
-      : party.length >= 4
-        ? party
-        : [...party, discipleId];
-    if (next === party) return;
-    set({ prep: { ...get().prep, partyIds: next } });
+    const prep = get().prep;
+    const slots = resolvePartySlots(prep);
+    const existingIndex = slots.indexOf(discipleId);
+    if (existingIndex >= 0) {
+      slots[existingIndex] = null;
+    } else {
+      const emptyIndex = slots.indexOf(null);
+      if (emptyIndex < 0) return;
+      slots[emptyIndex] = discipleId;
+    }
+    const partyIds = slots.filter((id): id is string => Boolean(id));
+    set({ prep: { ...prep, partySlots: slots, partyIds } });
   },
 
   swapPrepParty: (indexA, indexB) => {
-    const party = get().prep.partyIds.slice();
-    if (indexA < 0 || indexB < 0 || indexA >= party.length || indexB >= party.length) return;
-    const temp = party[indexA];
-    party[indexA] = party[indexB];
-    party[indexB] = temp;
-    set({ prep: { ...get().prep, partyIds: party } });
+    if (indexA < 0 || indexB < 0 || indexA > 3 || indexB > 3 || indexA === indexB) return;
+    const prep = get().prep;
+    const slots = resolvePartySlots(prep);
+    if (!slots[indexA] && !slots[indexB]) return;
+    const temp = slots[indexA];
+    slots[indexA] = slots[indexB];
+    slots[indexB] = temp;
+    const partyIds = slots.filter((id): id is string => Boolean(id));
+    set({ prep: { ...prep, partySlots: slots, partyIds } });
+  },
+
+  assignPrepSlot: (discipleId, slotIndex) => {
+    if (slotIndex < 0 || slotIndex > 3) return;
+    const prep = get().prep;
+    const slots = resolvePartySlots(prep);
+    const fromIndex = slots.indexOf(discipleId);
+    if (fromIndex === slotIndex) return;
+    if (fromIndex >= 0) {
+      slots[fromIndex] = slots[slotIndex];
+    }
+    slots[slotIndex] = discipleId;
+    const partyIds = slots.filter((id): id is string => Boolean(id));
+    set({ prep: { ...prep, partySlots: slots, partyIds } });
   },
 
   setSupplyQty: (itemId, quantity) => {
@@ -87,25 +149,33 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
   launchExpedition: () => {
     const save = get().save;
     if (!save) return false;
-    const { tier, partyIds, supplies } = get().prep;
+    const { tier, partyIds, supplies, objectiveType } = get().prep;
     const supplyList = Object.entries(supplies).map(([itemId, quantity]) => ({ itemId, quantity }));
-    const result = startExpedition(save, tier, partyIds, supplyList);
+    const result = startExpedition(save, tier, partyIds, supplyList, objectiveType);
     if (!result.ok) {
       get().pushToast(result.reason ?? '出征失败', 'warn');
       return false;
     }
     get().adoptSave(result.nextSave);
+    set({ bountyPromptOpen: false });
     gameBus.emit({ type: 'SAVE_CREATED' });
     get().startLoading('expedition_map');
     return true;
   },
 
-  moveToNode: (nodeId) => {
+  moveToNode: (nodeId, bypassAdjacency = false) => {
     const save = get().save;
     if (!save?.activeExpedition) return;
     const expedition = save.activeExpedition;
-    if (!expedition.nodes[nodeId]) return;
-    const result = moveToMapNode(expedition, save.disciples, nodeId, save.rngSeed);
+    const targetNode = expedition.nodes[nodeId];
+    if (!targetNode) return;
+    const isNewNode = !targetNode.visited;
+    const isChest = targetNode.type === 'chest';
+    const result = moveToMapNode(expedition, save.disciples, nodeId, save.rngSeed, {
+      autoStoreItems: !isChest,
+      bypassAdjacency,
+      deferChestChoice: true,
+    });
     const moved = result.nextState;
     const nextSave = {
       ...save,
@@ -115,8 +185,190 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
     };
     get().adoptSave(nextSave);
     gameBus.emitAll(result.events);
+    if (isChest) {
+      const chestEvent = result.events.find((event) => event.type === 'CHEST_OPENED');
+      if (chestEvent) {
+        const relicId = (chestEvent.data?.relicId as string | null) ?? null;
+        const treasureId = (chestEvent.data?.treasureId as string | null) ?? null;
+        const items: PendingLootItem[] = [];
+        if (relicId) items.push({ key: `relic:${relicId}`, itemId: relicId, kind: 'relic', quantity: 1, status: 'pending' });
+        if (treasureId) items.push({ key: `treasure:${treasureId}`, itemId: treasureId, kind: 'treasure', quantity: 1, status: 'pending' });
+        const ambush = moved.triggeredEncounter === 'ambush';
+        const nodeDaoHeart = getMiasmaTier(moved.expedition.miasma).daoHeartPerNode;
+        const stepDaoHeartChange = isNewNode && nodeDaoHeart < 0 ? nodeDaoHeart : undefined;
+        if (items.length > 0 || (chestEvent.value ?? 0) > 0 || ambush) {
+          get().openPendingLoot({
+            source: 'chest',
+            title: ambush ? '宝箱战利品（伏击）' : '宝箱战利品',
+            spiritStones: chestEvent.value ?? 0,
+            daoHeartChange: typeof chestEvent.data?.daoHeartChange === 'number' ? chestEvent.data.daoHeartChange : undefined,
+            stepDaoHeartChange,
+            ambush,
+            items,
+          });
+          return;
+        }
+        return;
+      }
+    }
     if (moved.triggeredEncounter === 'elite') get().startCombat('elite');
+    else if (moved.triggeredEncounter === 'miniboss') get().startCombat('miniboss');
     else if (moved.triggeredEncounter === 'normal' || moved.triggeredEncounter === 'ambush') get().startCombat('normal');
+  },
+
+  chooseChestOption: (choice) => {
+    const save = get().save;
+    const expedition = save?.activeExpedition;
+    if (!save || !expedition) return false;
+    const nodeId = expedition.currentNodeId;
+    const target = expedition.nodes[nodeId];
+    if (!target || target.type !== 'chest' || target.cleared) return false;
+    const result = resolveChestChoice(expedition, save.disciples, nodeId, choice, save.rngSeed, { autoStoreItems: false });
+    const moved = result.nextState;
+    get().adoptSave({
+      ...save,
+      disciples: { ...save.disciples, ...moved.disciples },
+      activeExpedition: moved.expedition,
+      rngSeed: result.rngState >>> 0,
+    });
+    gameBus.emitAll(result.events);
+    const loot = moved.loot;
+    const items: PendingLootItem[] = [];
+    if (loot.relicId) items.push({ key: `relic:${loot.relicId}`, itemId: loot.relicId, kind: 'relic', quantity: 1, status: 'pending' });
+    if (loot.treasureId) items.push({ key: `treasure:${loot.treasureId}`, itemId: loot.treasureId, kind: 'treasure', quantity: 1, status: 'pending' });
+    const ambush = moved.triggeredEncounter === 'ambush';
+    const nodeDaoHeart = getMiasmaTier(moved.expedition.miasma).daoHeartPerNode;
+    get().openPendingLoot({
+      source: 'chest',
+      title: choice === 'deep' ? '深探秘匣 · 所得' : '稳妥启箱 · 所得',
+      spiritStones: loot.spiritStones,
+      daoHeartChange: loot.daoHeartChange,
+      stepDaoHeartChange: nodeDaoHeart < 0 ? nodeDaoHeart : undefined,
+      ambush,
+      items,
+    });
+    return true;
+  },
+
+  dismissBountyPrompt: () => set({ bountyPromptOpen: false }),
+
+  chooseCampOption: (choice) => {
+    const save = get().save;
+    const expedition = save?.activeExpedition;
+    if (!save || !expedition) return false;
+    const nodeId = expedition.currentNodeId;
+    const result = resolveCampChoice(expedition, save.disciples, nodeId, choice);
+    if (!result.ok) {
+      get().pushToast(result.reason ?? '营地休整失败', 'warn');
+      return false;
+    }
+    get().adoptSave({
+      ...save,
+      disciples: { ...save.disciples, ...result.disciples },
+      activeExpedition: result.expedition,
+    });
+    gameBus.emitAll(result.events);
+    const message = choice === 'heal'
+      ? '扎营疗伤：全队回复 40% 生命，道心 +15'
+      : choice === 'purify'
+        ? '焚香清障：迷障 -35，全队道心 +35'
+        : '炊烟砺剑：耗干粮 ×3，全队回复 45% 生命，道心 +30，迷障 -15';
+    get().pushToast(message);
+    return true;
+  },
+
+  /** 调试/编辑器直达任意秘境节点：自动补齐存档与外围出征状态，可选取直达后立即触发节点事件 */
+  debugJumpToNode: (nodeId, triggerEvent = false) => {
+    const existingSave = get().save;
+    const nodeKnown = existingSave?.activeExpedition
+      ? Boolean(existingSave.activeExpedition.nodes[nodeId])
+      : nodeId === 'n0' || nodeId === 'n19' || /^n_[1-8]_[0-3]$/.test(nodeId);
+    if (!nodeKnown) {
+      get().pushToast(`节点 ${nodeId} 不存在，无法直达`, 'warn');
+      return false;
+    }
+    if (get().combat) {
+      set({ combat: null, resolving: false, pendingLoot: null, selectedSkillId: null, swapMode: false });
+    }
+    if (!get().save) get().startNewGame();
+    let save = get().save;
+    if (!save) return false;
+
+    if (!save.activeExpedition) {
+      const partyIds = Object.keys(save.disciples)
+        .filter((id) => save!.disciples[id]?.status !== 'dead')
+        .slice(0, 4);
+      if (partyIds.length === 0) {
+        get().pushToast('尚无可用弟子，无法进入秘境', 'warn');
+        return false;
+      }
+      const map = generateOuterMap(save.rngSeed);
+      const objective = pickObjective(map.rngState);
+      const nextSave = {
+        ...save,
+        rngSeed: objective.rngState >>> 0,
+        activeExpedition: {
+          tier: 'outer' as const,
+          objectiveType: objective.value,
+          objectiveCompleted: false,
+          nodes: map.nextState,
+          currentNodeId: 'n0',
+          unlockedNewNodeCount: 0,
+          miasma: initialMiasmaForTier('outer'),
+          partyOrder: partyIds,
+          backpack: [],
+          earnedSpiritStones: 0,
+          droppedTreasureIds: [],
+        },
+      };
+      get().adoptSave(nextSave);
+      save = get().save;
+      if (!save?.activeExpedition) return false;
+    }
+
+    const expedition = save.activeExpedition;
+    const targetNode = expedition.nodes[nodeId];
+    if (!targetNode) {
+      get().pushToast(`节点 ${nodeId} 不存在，无法直达`, 'warn');
+      return false;
+    }
+
+    const nodes = {
+      ...expedition.nodes,
+      [nodeId]: { ...targetNode, unlocked: true },
+    };
+    get().adoptSave({
+      ...save,
+      activeExpedition: { ...expedition, nodes, currentNodeId: nodeId },
+    });
+
+    if (triggerEvent) {
+      if (targetNode.type === 'battle') {
+        if (!targetNode.cleared) get().startCombat('normal');
+      } else if (targetNode.type === 'elite') {
+        if (!targetNode.cleared) get().startCombat('elite');
+      } else if (targetNode.type === 'chest') {
+        if (!targetNode.cleared) {
+          get().moveToNode(nodeId, true);
+          get().chooseChestOption('safe');
+        }
+      } else if (targetNode.type === 'miniboss') {
+        if (!targetNode.cleared) get().startCombat('miniboss');
+      } else if (targetNode.type === 'camp') {
+        get().moveToNode(nodeId);
+        get().pushToast('已抵达营地，可自由休整');
+      } else if (targetNode.type === 'shop') {
+        get().pushToast('已抵达秘境商店');
+      }
+    }
+
+    if (get().combat) {
+      get().setScene(SCENE_IDS.combat);
+    } else {
+      get().setScene(SCENE_IDS.expeditionMap);
+    }
+    if (!triggerEvent) get().pushToast(`已直达秘境节点 ${nodeId}`);
+    return true;
   },
 
   useWardOrbNow: () => {
@@ -152,6 +404,7 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
       return;
     }
     get().adoptSave(result.nextSave);
+    gameBus.emit({ type: 'ITEM_ADDED', label: treasureId, value: 1 });
     get().pushToast('法宝已入行囊');
   },
 

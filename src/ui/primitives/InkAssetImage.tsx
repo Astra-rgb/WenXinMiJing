@@ -73,16 +73,31 @@ function InkFallback({ entry, hideLabel }: { entry: AssetEntry; hideLabel?: bool
   );
 }
 
+export type InkAssetSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl' | 'fill';
+
 export interface InkAssetImageProps {
   assetKey: AssetKey;
   alt?: string;
   className?: string;
   style?: CSSProperties;
+  fit?: 'contain' | 'cover';
+  transparent?: boolean;
+  /** 固定图标档位；未传或 'fill' 时保持 width:100% 与既有 aspectRatio */
+  size?: InkAssetSize;
   /** 作为全屏底图时隐藏程序化兜底上的文字标签，避免压住主视觉 */
   hideLabel?: boolean;
 }
 
-export function InkAssetImage({ assetKey, alt, className, style, hideLabel }: InkAssetImageProps): JSX.Element {
+export function InkAssetImage({
+  assetKey,
+  alt,
+  className,
+  style,
+  fit = 'contain',
+  transparent = false,
+  size,
+  hideLabel,
+}: InkAssetImageProps): JSX.Element {
   const entry = resolveAsset(assetKey);
   const [failed, setFailed] = useState(false);
 
@@ -90,13 +105,23 @@ export function InkAssetImage({ assetKey, alt, className, style, hideLabel }: In
     setFailed(false);
   }, [assetKey]);
 
-  const frameStyle: CSSProperties = {
-    display: 'block',
-    width: '100%',
-    aspectRatio: entry.aspectRatio === '16:9' ? '16 / 9' : entry.aspectRatio === '2:3' ? '2 / 3' : '1 / 1',
-    background: '#FAF8F2',
-    ...style,
-  };
+  const frameStyle: CSSProperties =
+    size && size !== 'fill'
+      ? {
+          display: 'block',
+          width: `var(--ink-icon-${size})`,
+          height: `var(--ink-icon-${size})`,
+          flex: '0 0 auto',
+          background: transparent ? 'transparent' : '#FAF8F2',
+          ...style,
+        }
+      : {
+          display: 'block',
+          width: '100%',
+          aspectRatio: entry.aspectRatio === '16:9' ? '16 / 9' : entry.aspectRatio === '2:3' ? '2 / 3' : '1 / 1',
+          background: transparent ? 'transparent' : '#FAF8F2',
+          ...style,
+        };
 
   if (!entry.src || failed) {
     return (
@@ -111,7 +136,8 @@ export function InkAssetImage({ assetKey, alt, className, style, hideLabel }: In
       <img
         src={entry.src}
         alt={alt ?? entry.fallbackLabel}
-        style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+        draggable={false}
+        style={{ width: '100%', height: '100%', objectFit: fit, display: 'block' }}
         onError={() => setFailed(true)}
       />
     </div>

@@ -1,10 +1,17 @@
-import type { CombatState, Disciple, PositionSlot, CombatUnit } from '../../core/types/common.types';
+import type { CombatState, Disciple, EncounterKind, PositionSlot, CombatUnit, GameEvent } from '../../core/types/common.types';
 import type { StoreSlice } from '../useGameStore';
 import { gameBus } from '../../core/events/EventBus';
-import { SKILLS } from '../../data/tables/skills.table';
+import { SKILLS, isAoeSkill } from '../../data/tables/skills.table';
+import { BROKEN_THRESHOLD } from '../../core/constants/combat.constants';
+import { getObjectiveBonusStones } from '../../core/constants/economy.constants';
+import { applyDaoHeartChange } from '../../modules/disciples/DaoHeartSystem';
+import { vfxDirector } from '../../vfx/VfxDirector';
 import { POTION_IDS } from '../../modules/disciples/DiscipleEntity';
-import { createCombatState, dispatchCombatAction, stepEnemyTurn, type CombatAction } from '../../modules/combat/CombatEngine';
-import { syncCombatOutcomeToExpedition } from '../../modules/expedition/NodeEventResolver';
+import { createCombatState, dispatchCombatAction, stepEnemyTurn, stepSingleEnemyTurn, type CombatAction } from '../../modules/combat/CombatEngine';
+import { syncCombatOutcomeWithLoot } from '../../modules/expedition/NodeEventResolver';
+import { addItemToBackpack, resolveMaxSlots } from '../../modules/items/BackpackManager';
+import { OUTER_BOSS_NODE_ID } from '../../data/levels/outer.level';
+import type { SettlementTraitGain } from '../../modules/sect/SettlementService';
 
 export interface SettlementSummary {
   outcome: 'victory' | 'retreat' | 'wipe';
@@ -12,23 +19,58 @@ export interface SettlementSummary {
   gained: number;
   turnCount: number;
   loot: string[];
+  traitGains: SettlementTraitGain[];
+  objectiveCompleted?: boolean;
+  objectiveBonusStones?: number;
+  /** 凯旋时兑现的当轮固定通关灵石（不随悬赏/回收混算） */
+  clearRewardStones?: number;
+  /** 凯旋时兑现的指定通关法宝 ID */
+  clearRewardTreasureId?: string;
+  /** battle_hardened 达标时的悬赏经验加成百分比 */
+  objectiveExpBonusPct?: number;
+  /** slay_miniboss 达标时发放的悬赏法宝 */
+  objectiveRewardTreasureId?: string;
+  /** 达标无损返宗 / 撤回标记 */
+  penaltyFreeRetreat?: boolean;
+}
+
+export interface PendingLootItem {
+  key: string;
+  itemId: string;
+  kind: 'relic' | 'treasure';
+  quantity: number;
+  status: 'pending' | 'claimed' | 'discarded';
+}
+
+export interface PendingLootModalState {
+  source: 'battle' | 'chest';
+  title: string;
+  spiritStones: number;
+  daoHeartChange?: number;
+  stepDaoHeartChange?: number;
+  ambush?: boolean;
+  items: PendingLootItem[];
 }
 
 export interface CombatSlice {
   combat: CombatState | null;
   combatRng: number;
   selectedSkillId: string | null;
+  hoveredSkillId: string | null;
   swapMode: boolean;
   logOpen: boolean;
   resolving: boolean;
   settlement: SettlementSummary | null;
+  pendingLoot: PendingLootModalState | null;
 
-  startCombat: (kind: 'normal' | 'elite') => void;
+  startCombat: (kind: EncounterKind) => void;
   selectSkill: (skillId: string | null) => void;
+  setHoveredSkill: (skillId: string | null) => void;
   toggleSwapMode: () => void;
   setLogOpen: (open: boolean) => void;
   castSkill: (skillId: string, targetUnitId?: string) => void;
   usePotion: (itemId: string, targetUnitId: string) => void;
+  useWardOrbInCombat: () => void;
   swapWith: (targetUnitId: string) => void;
   endTurn: () => void;
   fleeBattle: () => void;
@@ -36,12 +78,19 @@ export interface CombatSlice {
   settleRunWithOverlay: (outcome: 'victory' | 'retreat' | 'wipe') => void;
   closeSettlement: () => void;
   legalTargetsFor: (skillId: string) => CombatUnit[];
+  openPendingLoot: (state: PendingLootModalState) => void;
+  claimPendingLoot: (key: string) => boolean;
+  discardPendingLoot: (key: string) => void;
+  claimAllPendingLoot: () => void;
+  closePendingLoot: () => void;
+  debugApplyCombatDaoHeart: (unitId: string, targetDaoHeart: number) => void;
 }
 
 function autoTarget(state: CombatState, caster: CombatUnit, skillId: string): string | undefined {
   const skill = SKILLS[skillId];
   if (!skill) return undefined;
-  if (skill.targetKind === 'self' || skill.targetKind === 'all_allies' || skill.targetKind === 'all_enemies') return undefined;
+  if (isAoeSkill(skill)) return undefined;
+  if (skill.targetKind === 'self') return caster.unitId;
   const wantedFaction = skill.targetKind === 'ally' ? caster.faction : caster.faction === 'player' ? 'enemy' : 'player';
   const pool = state.units.filter(
     (unit) => unit.faction === wantedFaction && (unit.hp > 0 || unit.isAtDeathsDoor) && skill.targetSlots.includes(unit.position as PositionSlot),
@@ -57,6 +106,12 @@ function legalTargets(state: CombatState, caster: CombatUnit, skillId: string): 
     const faction = skill.targetKind === 'all_allies' ? caster.faction : caster.faction === 'player' ? 'enemy' : 'player';
     return state.units.filter((unit) => unit.faction === faction && (unit.hp > 0 || unit.isAtDeathsDoor));
   }
+  if (skill.targetKind === 'enemies_in_slots') {
+    const faction = caster.faction === 'player' ? 'enemy' : 'player';
+    return state.units.filter(
+      (unit) => unit.faction === faction && (unit.hp > 0 || unit.isAtDeathsDoor) && skill.targetSlots.includes(unit.position as PositionSlot),
+    );
+  }
   const faction = skill.targetKind === 'ally' ? caster.faction : caster.faction === 'player' ? 'enemy' : 'player';
   return state.units.filter(
     (unit) => unit.faction === faction && (unit.hp > 0 || unit.isAtDeathsDoor) && skill.targetSlots.includes(unit.position as PositionSlot),
@@ -67,12 +122,39 @@ function activeUnitOf(state: CombatState): CombatUnit | undefined {
   return state.units.find((unit) => unit.unitId === state.activeUnitId);
 }
 
-/** 连续推进敌方（含失控）回合，直到轮到玩家或战斗结束 */
-function resolveEnemyTurns(state: CombatState, rngState: number, events: import('../../core/types/common.types').GameEvent[]): { state: CombatState; rngState: number } {
+const isTestEnv = import.meta.env.MODE === 'test';
+const activeTimers = new Set<ReturnType<typeof setTimeout>>();
+const ENEMY_FIRST_STEP_DELAY_MS = 1850;
+const ENEMY_CONSECUTIVE_STEP_DELAY_MS = 2750;
+const ENEMY_TO_PLAYER_SETTLE_MS = 1450;
+/** Boss 满包溢出直入宝库、未进背包的法宝，供结算展示补充进 settlement.loot */
+let pendingOverflowLoot: string[] = [];
+/** 非终局战斗悬赏刚达标时，等待战利品拾取弹窗关闭后再弹出 BountyCompleteModal */
+let pendingBountyPrompt = false;
+
+function countInBackpack(backpack: { itemId: string; quantity: number }[], itemId: string): number {
+  return backpack.filter((slot) => slot.itemId === itemId).reduce((sum, slot) => sum + slot.quantity, 0);
+}
+
+function clearCombatTimers(): void {
+  for (const timer of activeTimers) clearTimeout(timer);
+  activeTimers.clear();
+}
+
+function scheduleCombatTimer(ms: number, action: () => void): void {
+  const timer = setTimeout(() => {
+    activeTimers.delete(timer);
+    action();
+  }, ms);
+  activeTimers.add(timer);
+}
+
+/** 测试环境同步连续推进敌方（含失控）回合，直到轮到玩家或战斗结束 */
+function resolveEnemyTurns(state: CombatState, rngState: number, events: GameEvent[]): { state: CombatState; rngState: number } {
   let next = state;
   let rng = rngState;
   let guard = 0;
-  while (next.outcome === 'ongoing' && guard < 8) {
+  while (next.outcome === 'ongoing' && guard < 16) {
     const active = activeUnitOf(next);
     if (!active || active.faction === 'player') break;
     guard += 1;
@@ -84,42 +166,146 @@ function resolveEnemyTurns(state: CombatState, rngState: number, events: import(
   return { state: next, rngState: rng };
 }
 
-export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => ({
+export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
+  const scheduleCombatPlayback = (delayOverrideMs?: number): void => {
+    if (isTestEnv) return;
+    const combat = get().combat;
+    if (!combat) {
+      set({ resolving: false });
+      return;
+    }
+    const speed = Math.max(0.5, get().settings.battleSpeed);
+    if (combat.outcome !== 'ongoing') {
+      set({ resolving: true });
+      scheduleCombatTimer(Math.round(1750 / speed), () => {
+        set({ resolving: false });
+        get().finishCombat();
+      });
+      return;
+    }
+    const active = activeUnitOf(combat);
+    if (!active || active.faction !== 'player') {
+      set({ resolving: true });
+      const waitMs = delayOverrideMs ?? ENEMY_FIRST_STEP_DELAY_MS;
+      scheduleCombatTimer(Math.round(waitMs / speed), () => {
+        if (vfxDirector.hasActiveCutIn()) {
+          scheduleCombatTimer(Math.round(260 / speed), () => { scheduleCombatPlayback(600); });
+          return;
+        }
+        const current = get().combat;
+        let enemyActed = false;
+        if (current && current.outcome === 'ongoing') {
+          const prevActive = current.activeUnitId;
+          const prevRound = current.round;
+          const stepped = stepSingleEnemyTurn(current, get().combatRng);
+          enemyActed = stepped.events.some((event) => event.type === 'SKILL_CAST');
+          set({ combat: stepped.nextState, combatRng: stepped.rngState });
+          gameBus.emitAll(stepped.events);
+          if (stepped.nextState.outcome === 'ongoing' && stepped.nextState.activeUnitId === prevActive && stepped.nextState.round === prevRound) {
+            set({ resolving: false });
+            return;
+          }
+        }
+        const after = get().combat;
+        const nextActive = after ? activeUnitOf(after) : undefined;
+        if (enemyActed && after && after.outcome === 'ongoing' && nextActive?.faction === 'enemy') {
+          scheduleCombatPlayback(ENEMY_CONSECUTIVE_STEP_DELAY_MS);
+          return;
+        }
+        if (enemyActed && after && after.outcome === 'ongoing' && nextActive?.faction === 'player') {
+          scheduleCombatTimer(Math.round(ENEMY_TO_PLAYER_SETTLE_MS / speed), () => {
+            scheduleCombatPlayback();
+          });
+          return;
+        }
+        scheduleCombatPlayback();
+      });
+      return;
+    }
+    set({ resolving: false });
+  };
+
+  /** 玩家出招/服药后短暂锁定操作，保护双人特写与战后掉血动画完整播完 */
+  const lockPlayerClash = (state: CombatState): void => {
+    if (isTestEnv) return;
+    const active = activeUnitOf(state);
+    if (state.outcome !== 'ongoing' || !active || active.faction !== 'player') return;
+    const speed = Math.max(0.5, get().settings.battleSpeed);
+    set({ resolving: true });
+    const tryUnlock = (): void => {
+      if (vfxDirector.hasActiveCutIn()) {
+        scheduleCombatTimer(Math.round(260 / speed), tryUnlock);
+        return;
+      }
+      const current = get().combat;
+      if (current && current.outcome === 'ongoing' && current.activeUnitId === state.activeUnitId) {
+        set({ resolving: false });
+      }
+    };
+    scheduleCombatTimer(Math.round(1650 / speed), tryUnlock);
+  };
+
+  return {
   combat: null,
   combatRng: 1,
   selectedSkillId: null,
+  hoveredSkillId: null,
   swapMode: false,
   logOpen: false,
   resolving: false,
   settlement: null,
+  pendingLoot: null,
 
   startCombat: (kind) => {
+    clearCombatTimers();
+    set({ resolving: false, pendingLoot: null });
     const save = get().save;
     if (!save?.activeExpedition) return;
     const expedition = save.activeExpedition;
-    const party: Disciple[] = expedition.partyOrder
+    const alivePartyOrder = expedition.partyOrder.filter((id) => {
+      const member = save.disciples[id];
+      return Boolean(member) && member.status !== 'dead';
+    });
+    const party: Disciple[] = alivePartyOrder
       .map((id) => save.disciples[id])
-      .filter((disciple): disciple is Disciple => Boolean(disciple));
+      .filter((disciple): disciple is Disciple => Boolean(disciple) && disciple.status !== 'dead');
     if (party.length === 0) {
       get().pushToast('编队为空，无法接战', 'warn');
       return;
     }
-    const created = createCombatState(party, expedition.partyOrder, kind, expedition.miasma, save.rngSeed, expedition.backpack);
-    const resolved = resolveEnemyTurns(created.nextState, created.rngState, created.events);
+    const created = createCombatState(party, alivePartyOrder, kind, expedition.miasma, save.rngSeed, expedition.backpack, expedition.tier);
+    const resolved = isTestEnv ? resolveEnemyTurns(created.nextState, created.rngState, created.events) : { state: created.nextState, rngState: created.rngState };
     set({
       combat: resolved.state,
       combatRng: resolved.rngState,
       selectedSkillId: null,
+      hoveredSkillId: null,
       swapMode: false,
       scene: 'combat',
+      resolving: false,
     });
     gameBus.emitAll(created.events);
-    if (resolved.state.outcome !== created.nextState.outcome) get().finishCombat();
+    if (isTestEnv) {
+      if (resolved.state.outcome !== created.nextState.outcome) get().finishCombat();
+    } else {
+      scheduleCombatPlayback();
+    }
   },
 
-  selectSkill: (skillId) => set({ selectedSkillId: skillId, swapMode: false }),
+  selectSkill: (skillId) => {
+    if (get().resolving) return;
+    set({ selectedSkillId: skillId, hoveredSkillId: null, swapMode: false });
+  },
 
-  toggleSwapMode: () => set({ swapMode: !get().swapMode, selectedSkillId: null }),
+  setHoveredSkill: (skillId) => {
+    if (get().hoveredSkillId === skillId) return;
+    set({ hoveredSkillId: skillId });
+  },
+
+  toggleSwapMode: () => {
+    if (get().resolving) return;
+    set({ swapMode: !get().swapMode, selectedSkillId: null, hoveredSkillId: null });
+  },
 
   setLogOpen: (open) => set({ logOpen: open }),
 
@@ -132,6 +318,7 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => ({
   },
 
   castSkill: (skillId, targetUnitId) => {
+    if (get().resolving) return;
     const combat = get().combat;
     if (!combat || combat.outcome !== 'ongoing') return;
     const active = activeUnitOf(combat);
@@ -140,16 +327,24 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => ({
     const action: CombatAction = { type: 'USE_SKILL', unitId: active.unitId, skillId, targetUnitId: target };
     const result = dispatchCombatAction(combat, action, get().combatRng);
     const events = result.events;
-    const afterEnemy = resolveEnemyTurns(result.nextState, result.rngState, events);
-    set({ combat: afterEnemy.state, combatRng: afterEnemy.rngState, selectedSkillId: null });
-    gameBus.emitAll(events);
-    if (afterEnemy.state.outcome !== 'ongoing') {
-      set({ scene: afterEnemy.state.outcome === 'defeat' ? 'combat' : get().scene });
-      get().finishCombat();
+    if (isTestEnv) {
+      const afterEnemy = resolveEnemyTurns(result.nextState, result.rngState, events);
+      set({ combat: afterEnemy.state, combatRng: afterEnemy.rngState, selectedSkillId: null, hoveredSkillId: null });
+      gameBus.emitAll(events);
+      if (afterEnemy.state.outcome !== 'ongoing') {
+        set({ scene: afterEnemy.state.outcome === 'defeat' ? 'combat' : get().scene });
+        get().finishCombat();
+      }
+      return;
     }
+    set({ combat: result.nextState, combatRng: result.rngState, selectedSkillId: null, hoveredSkillId: null, resolving: false });
+    gameBus.emitAll(events);
+    scheduleCombatPlayback();
+    lockPlayerClash(result.nextState);
   },
 
   usePotion: (itemId, targetUnitId) => {
+    if (get().resolving) return;
     const combat = get().combat;
     if (!combat || combat.outcome !== 'ongoing') return;
     if (!POTION_IDS.includes(itemId as (typeof POTION_IDS)[number])) return;
@@ -157,13 +352,21 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => ({
     if (!active || active.faction !== 'player') return;
     const result = dispatchCombatAction(combat, { type: 'USE_POTION', unitId: active.unitId, itemId, targetUnitId }, get().combatRng);
     const events = result.events;
-    const afterEnemy = resolveEnemyTurns(result.nextState, result.rngState, events);
-    set({ combat: afterEnemy.state, combatRng: afterEnemy.rngState });
+    if (isTestEnv) {
+      const afterEnemy = resolveEnemyTurns(result.nextState, result.rngState, events);
+      set({ combat: afterEnemy.state, combatRng: afterEnemy.rngState });
+      gameBus.emitAll(events);
+      if (afterEnemy.state.outcome !== 'ongoing') get().finishCombat();
+      return;
+    }
+    set({ combat: result.nextState, combatRng: result.rngState, resolving: false });
     gameBus.emitAll(events);
-    if (afterEnemy.state.outcome !== 'ongoing') get().finishCombat();
+    scheduleCombatPlayback();
+    lockPlayerClash(result.nextState);
   },
 
   swapWith: (targetUnitId) => {
+    if (get().resolving) return;
     const combat = get().combat;
     if (!combat) return;
     const active = activeUnitOf(combat);
@@ -171,22 +374,64 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => ({
     const result = dispatchCombatAction(combat, { type: 'SWAP_POSITION', unitId: active.unitId, targetUnitId }, get().combatRng);
     set({ combat: result.nextState, combatRng: result.rngState, swapMode: false });
     gameBus.emitAll(result.events);
+    if (!isTestEnv) scheduleCombatPlayback();
+  },
+
+  useWardOrbInCombat: () => {
+    if (get().resolving) return;
+    const combat = get().combat;
+    if (!combat || combat.outcome !== 'ongoing') return;
+    const active = activeUnitOf(combat);
+    if (!active || active.faction !== 'player') return;
+    const backpack = combat.backpack ?? [];
+    if (countInBackpack(backpack, 'ward_orb') <= 0) {
+      get().pushToast('行囊中已无破障珠', 'warn');
+      return;
+    }
+    if (combat.miasma <= 0) {
+      get().pushToast('当前迷障已清朗，无需使用破障珠', 'warn');
+      return;
+    }
+    const result = dispatchCombatAction(combat, { type: 'USE_WARD_ORB', unitId: active.unitId }, get().combatRng);
+    set({ combat: result.nextState, combatRng: result.rngState });
+    const save = get().save;
+    if (save?.activeExpedition) {
+      get().adoptSave({
+        ...save,
+        activeExpedition: {
+          ...save.activeExpedition,
+          miasma: result.nextState.miasma,
+          backpack: (result.nextState.backpack ?? []).map((slot) => ({ ...slot })),
+        },
+      });
+    }
+    gameBus.emitAll(result.events);
+    get().pushToast(`已使用破障珠，迷障降至 ${result.nextState.miasma}/100`);
   },
 
   endTurn: () => {
+    if (get().resolving) return;
     const combat = get().combat;
     if (!combat || combat.outcome !== 'ongoing') return;
     const active = activeUnitOf(combat);
     if (!active || active.faction !== 'player') return;
     const result = dispatchCombatAction(combat, { type: 'END_TURN', unitId: active.unitId }, get().combatRng);
     const events = result.events;
-    const afterEnemy = resolveEnemyTurns(result.nextState, result.rngState, events);
-    set({ combat: afterEnemy.state, combatRng: afterEnemy.rngState, selectedSkillId: null, swapMode: false });
+    if (isTestEnv) {
+      const afterEnemy = resolveEnemyTurns(result.nextState, result.rngState, events);
+      set({ combat: afterEnemy.state, combatRng: afterEnemy.rngState, selectedSkillId: null, hoveredSkillId: null, swapMode: false });
+      gameBus.emitAll(events);
+      if (afterEnemy.state.outcome !== 'ongoing') get().finishCombat();
+      return;
+    }
+    set({ combat: result.nextState, combatRng: result.rngState, selectedSkillId: null, hoveredSkillId: null, swapMode: false, resolving: false });
     gameBus.emitAll(events);
-    if (afterEnemy.state.outcome !== 'ongoing') get().finishCombat();
+    scheduleCombatPlayback();
   },
 
   fleeBattle: () => {
+    clearCombatTimers();
+    set({ resolving: false });
     const combat = get().combat;
     if (!combat) return;
     const active = activeUnitOf(combat);
@@ -198,30 +443,135 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => ({
   },
 
   finishCombat: () => {
+    clearCombatTimers();
+    set({ resolving: false });
+    pendingOverflowLoot = [];
+    pendingBountyPrompt = false;
     const combat = get().combat;
     const save = get().save;
     if (!combat || !save) return;
-    const synced = syncCombatOutcomeToExpedition(save, combat);
-    get().adoptSave(synced);
+    const backpackBefore = combat.backpack ?? save.activeExpedition?.backpack ?? [];
+    const willBeBossVictory = combat.outcome === 'victory'
+      && (combat.encounterKind === 'elite'
+        || save.activeExpedition?.nodes[save.activeExpedition.currentNodeId]?.type === 'elite'
+        || save.activeExpedition?.currentNodeId === OUTER_BOSS_NODE_ID);
+    // 普通战掉落交由全局拾取弹窗决定收入或丢弃；Boss 战仍直接自动入库
+    const synced = syncCombatOutcomeWithLoot(save, combat, get().combatRng, { autoStoreItems: willBeBossVictory });
+    get().adoptSave(synced.nextSave);
+    set({ combatRng: synced.rngState });
+    if (synced.objectiveJustCompleted && combat.outcome === 'victory') {
+      gameBus.emit({ type: 'OBJECTIVE_COMPLETED', label: synced.nextSave.activeExpedition?.objectiveType });
+    }
+    const selectedId = get().selectedDiscipleId;
+    if (selectedId && synced.nextSave.disciples[selectedId]?.status === 'dead') set({ selectedDiscipleId: null });
 
     if (combat.outcome === 'defeat') {
       get().settleRunWithOverlay('wipe');
       return;
     }
+    // 击败最终 Boss 后直接进入返程结算并回宗门
+    if (combat.outcome === 'victory' && synced.isFinalBossVictory) {
+      const loot = synced.loot;
+      const nextBackpack = synced.nextSave.activeExpedition?.backpack ?? [];
+      if (loot?.treasureId
+        && countInBackpack(nextBackpack, loot.treasureId) === countInBackpack(backpackBefore, loot.treasureId)
+        && synced.nextSave.inventoryTreasureIds.includes(loot.treasureId)) {
+        pendingOverflowLoot = [loot.treasureId];
+      }
+      get().settleRunWithOverlay('victory');
+      return;
+    }
+    const expeditionAfter = synced.nextSave.activeExpedition;
+    const shouldPromptBounty = combat.outcome === 'victory'
+      && synced.objectiveJustCompleted
+      && Boolean(expeditionAfter)
+      && !expeditionAfter?.bountyPromptShown;
+    if (shouldPromptBounty && expeditionAfter) {
+      get().adoptSave({
+        ...synced.nextSave,
+        activeExpedition: { ...expeditionAfter, bountyPromptShown: true },
+      });
+    }
     set({ combat: null, scene: combat.outcome === 'fled' ? 'expedition_map' : 'expedition_map' });
-    if (combat.outcome === 'victory') get().pushToast('敌人已溃，继续探路');
+    if (combat.outcome === 'victory') {
+      const loot = synced.loot;
+      if (loot) {
+        const items: PendingLootItem[] = [];
+        loot.relicIds.forEach((relicId, index) => {
+          items.push({ key: `relic:${index}:${relicId}`, itemId: relicId, kind: 'relic', quantity: 1, status: 'pending' });
+        });
+        if (loot.treasureId) {
+          items.push({ key: `treasure:${loot.treasureId}`, itemId: loot.treasureId, kind: 'treasure', quantity: 1, status: 'pending' });
+        }
+        if (items.length > 0) {
+          if (shouldPromptBounty) pendingBountyPrompt = true;
+          set({
+            pendingLoot: {
+              source: 'battle',
+              title: '击溃敌人 · 战利品',
+              spiritStones: loot.spiritStones,
+              items,
+            },
+          });
+        } else {
+          if (shouldPromptBounty) set({ bountyPromptOpen: true });
+          get().pushToast(`击溃敌人！获得 灵石 +${loot.spiritStones}`);
+        }
+      } else {
+        if (shouldPromptBounty) set({ bountyPromptOpen: true });
+        get().pushToast('敌人已溃，继续探路');
+      }
+    }
     if (combat.outcome === 'fled') get().pushToast('已撤离战场，道心受损', 'warn');
   },
 
   settleRunWithOverlay: (outcome) => {
+    clearCombatTimers();
+    set({ resolving: false });
+    pendingBountyPrompt = false;
+    const extraLoot = pendingOverflowLoot;
+    pendingOverflowLoot = [];
     const before = get().save;
     if (!before) return;
     const beforeStones = before.spiritStones;
-    const loot = (before.activeExpedition?.backpack ?? [])
-      .filter((slot) => slot.kind === 'relic' || slot.kind === 'treasure')
-      .map((slot) => slot.itemId);
-    get().settleRun(outcome);
+    const beforeInventory = new Set(before.inventoryTreasureIds);
+    const expBefore = before.activeExpedition;
+    const backpackLoot = outcome === 'wipe'
+      ? []
+      : (expBefore?.backpack ?? [])
+        .filter((slot) => slot.kind === 'relic' || slot.kind === 'treasure')
+        .map((slot) => slot.itemId);
+    const loot = backpackLoot.slice();
+    if (outcome !== 'wipe') {
+      for (const id of extraLoot) {
+        if (!loot.includes(id)) loot.push(id);
+      }
+    }
+    const traitGains = get().settleRun(outcome);
     const after = get().save;
+    // 结算时将行囊法宝转入宝库等新增入库法宝也一并体现在结算战利品展示中（团灭没收不展示）
+    const newInventoryIds: string[] = [];
+    if (outcome !== 'wipe') {
+      for (const id of after?.inventoryTreasureIds ?? []) {
+        if (!beforeInventory.has(id)) {
+          newInventoryIds.push(id);
+          if (!loot.includes(id)) loot.push(id);
+        }
+      }
+    }
+    const objectiveCompleted = Boolean(expBefore?.objectiveCompleted) && outcome !== 'wipe';
+    const objectiveBonusStones = objectiveCompleted && expBefore
+      ? getObjectiveBonusStones(expBefore.tier, expBefore.objectiveType)
+      : 0;
+    const penaltyFreeRetreat = outcome === 'retreat' && Boolean(expBefore?.objectiveCompleted);
+    const objectiveExpBonusPct = objectiveCompleted && expBefore?.objectiveType === 'battle_hardened' ? 35 : undefined;
+    let objectiveRewardTreasureId: string | undefined;
+    if (objectiveCompleted && expBefore?.objectiveType === 'slay_miniboss') {
+      objectiveRewardTreasureId = expBefore.objectiveRewardTreasureId
+        ?? newInventoryIds[newInventoryIds.length - 1];
+    }
+    const clearRewardStones = outcome === 'victory' ? expBefore?.clearRewardStones : undefined;
+    const clearRewardTreasureId = outcome === 'victory' ? expBefore?.clearRewardTreasureId : undefined;
     set({
       settlement: {
         outcome,
@@ -229,11 +579,118 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => ({
         gained: (after?.spiritStones ?? beforeStones) - beforeStones,
         turnCount: after?.turnCount ?? before.turnCount + 1,
         loot,
+        traitGains,
+        objectiveCompleted,
+        objectiveBonusStones,
+        clearRewardStones,
+        clearRewardTreasureId,
+        objectiveExpBonusPct,
+        objectiveRewardTreasureId,
+        penaltyFreeRetreat,
       },
       combat: null,
+      pendingLoot: null,
+      bountyPromptOpen: false,
       scene: 'sect',
+      resolving: false,
     });
   },
 
   closeSettlement: () => set({ settlement: null }),
-});
+
+  openPendingLoot: (state) => set({ pendingLoot: state }),
+
+  claimPendingLoot: (key) => {
+    const pending = get().pendingLoot;
+    const save = get().save;
+    const item = pending?.items.find((candidate) => candidate.key === key);
+    if (!pending || !save?.activeExpedition || !item || item.status !== 'pending') return false;
+    const maxSlots = resolveMaxSlots(save.activeExpedition.partyOrder.map((id) => save.disciples[id]?.treasureIds ?? []));
+    const added = addItemToBackpack(save.activeExpedition.backpack, maxSlots, item.itemId, item.quantity);
+    if (added.overflow > 0) {
+      get().pushToast('行囊已满，可先丢弃旧物腾格', 'warn');
+      return false;
+    }
+    get().adoptSave({
+      ...save,
+      activeExpedition: { ...save.activeExpedition, backpack: added.backpack },
+    });
+    set({
+      pendingLoot: {
+        ...pending,
+        items: pending.items.map((candidate) => (
+          candidate.key === key ? { ...candidate, status: 'claimed' as const } : candidate
+        )),
+      },
+    });
+    gameBus.emit({ type: 'ITEM_ADDED', label: item.itemId, value: item.quantity });
+    return true;
+  },
+
+  discardPendingLoot: (key) => {
+    const pending = get().pendingLoot;
+    if (!pending) return;
+    const item = pending.items.find((candidate) => candidate.key === key);
+    if (!item || item.status !== 'pending') return;
+    set({
+      pendingLoot: {
+        ...pending,
+        items: pending.items.map((candidate) => (
+          candidate.key === key ? { ...candidate, status: 'discarded' as const } : candidate
+        )),
+      },
+    });
+  },
+
+  claimAllPendingLoot: () => {
+    const pending = get().pendingLoot;
+    if (!pending) return;
+    for (const item of pending.items) {
+      if (item.status !== 'pending') continue;
+      if (!get().claimPendingLoot(item.key)) break;
+    }
+  },
+
+  closePendingLoot: () => {
+    const pending = get().pendingLoot;
+    set({ pendingLoot: null });
+    if (pendingBountyPrompt) {
+      pendingBountyPrompt = false;
+      set({ bountyPromptOpen: true });
+    }
+    if (pending?.ambush) get().startCombat('normal');
+  },
+
+  debugApplyCombatDaoHeart: (unitId, targetDaoHeart) => {
+    const combat = get().combat;
+    if (!combat) return;
+    const unit = combat.units.find((candidate) => candidate.unitId === unitId);
+    if (!unit) return;
+    const otherPlayers = combat.units.filter(
+      (candidate) => candidate.unitId !== unitId && candidate.faction === 'player'
+        && (candidate.hp > 0 || candidate.isAtDeathsDoor),
+    );
+    const result = applyDaoHeartChange(unit, targetDaoHeart - unit.daoHeart, otherPlayers, get().combatRng);
+    const events = [...result.events];
+    const updatedById = new Map<string, CombatUnit>();
+    for (const ally of result.updatedAllies) updatedById.set(ally.unitId, ally);
+    let updatedUnit = result.updatedUnit;
+    let units = combat.units.map((candidate) => {
+      if (candidate.unitId === unitId) return updatedUnit;
+      return updatedById.get(candidate.unitId) ?? candidate;
+    });
+    const participants = units.filter(
+      (candidate) => candidate.originalFaction === 'player' && (candidate.hp > 0 || candidate.isAtDeathsDoor),
+    );
+    const allBerserk = participants.length > 0 && participants.every((candidate) => candidate.daoHeart <= BROKEN_THRESHOLD);
+    if (updatedUnit.faction === 'player' && updatedUnit.daoHeart <= BROKEN_THRESHOLD && !allBerserk) {
+      updatedUnit = { ...updatedUnit, faction: 'enemy' };
+      units = units.map((candidate) => (candidate.unitId === unitId ? updatedUnit : candidate));
+      events.push({ type: 'BERSERK_CONVERTED', data: { unitIds: [unitId] } });
+    }
+    set({ combat: { ...combat, units }, combatRng: result.rngState });
+    gameBus.emitAll(events);
+    scheduleCombatPlayback();
+  },
+  };
+};

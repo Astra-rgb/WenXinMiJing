@@ -1,19 +1,40 @@
 import type { GameSave } from '../../core/types/save.types';
+import type {
+  CourtyardUpgradeTrackId,
+  DisciplineActivityId,
+  DisciplineUpgradeTrackId,
+  ForgeAttrId,
+  ForgeUpgradeTrackId,
+  LibraryUpgradeTrackId,
+  MeditationActivityId,
+} from '../../core/types/common.types';
 import { SKILL_MAX_LEVEL } from '../../core/constants/combat.constants';
 import {
   BUILDINGS,
-  DISCIPLINE_COURTYARDS,
-  DISCIPLINE_LOCK_COSTS,
-  DISCIPLINE_REMOVE_COSTS,
-  FORGE_COSTS,
-  MEDITATION_BASE_COST,
-  MEDITATION_CUSHIONS,
-  SKILL_LEARN_COST,
-  SKILL_UPGRADE_COSTS,
+  COURTYARD_UPGRADE_TRACK_ORDER,
+  DISCIPLINE_UPGRADE_TRACK_ORDER,
+  FORGE_UPGRADE_TRACK_ORDER,
+  LIBRARY_UPGRADE_TRACK_ORDER,
+  MEDITATION_ACTIVITY_ORDER,
+  disciplineActionToActivity,
+  getCourtyardNextUpgradeCost,
+  getDisciplineCost,
+  getDisciplineNextUpgradeCost,
+  getDisciplineUnlockExpandLevel,
+  getDisciplineUnlockedCushions,
+  getForgeCost,
+  getForgeNextUpgradeCost,
+  getLibraryLearnCost,
+  getLibraryNextUpgradeCost,
+  getLibraryUpgradeCost,
+  getMeditationCost,
+  getMeditationNextUpgradeCost,
+  getMeditationUnlockedCushions,
   type BuildingId,
 } from '../../data/tables/buildings.table';
 import { SKILLS } from '../../data/tables/skills.table';
 import { getTrait, type TraitPolarity } from '../../data/tables/traits.table';
+import { syncDisciplePanel } from '../stats/AttributeAggregator';
 
 export interface BuildingResult {
   nextSave: GameSave;
@@ -27,10 +48,65 @@ function cloneSave(save: GameSave): GameSave {
     ...save,
     buildings: { ...save.buildings },
     completedRunsByTier: { ...save.completedRunsByTier },
+    meditationUpgrades: normalizeMeditationUpgrades(save),
+    disciplineUpgrades: normalizeDisciplineUpgrades(save),
+    forgeUpgrades: normalizeForgeUpgrades(save),
+    libraryUpgrades: normalizeLibraryUpgrades(save),
+    courtyardUpgrades: normalizeCourtyardUpgrades(save),
     disciples: Object.fromEntries(Object.entries(save.disciples).map(([id, disciple]) => [id, { ...disciple }])),
     recruitPool: save.recruitPool.slice(),
     inventoryTreasureIds: save.inventoryTreasureIds.slice(),
   };
+}
+
+/** 旧存档缺失三动作等级时按 0 兜底，返回新对象避免共享引用 */
+export function normalizeMeditationUpgrades(save: GameSave): Record<MeditationActivityId, number> {
+  const defaults = { sit: 0, tea: 0, inquire: 0 } as Record<MeditationActivityId, number>;
+  for (const activity of MEDITATION_ACTIVITY_ORDER) {
+    const raw = save.meditationUpgrades?.[activity];
+    if (typeof raw === 'number' && Number.isFinite(raw)) defaults[activity] = Math.min(6, Math.max(0, Math.floor(raw)));
+  }
+  return defaults;
+}
+
+/** 旧存档缺失戒律院路线等级时按 0 兜底，返回新对象避免共享引用 */
+export function normalizeDisciplineUpgrades(save: GameSave): Record<DisciplineUpgradeTrackId, number> {
+  const defaults = { selfDiscount: 0, abstainDiscount: 0, expand: 0 } as Record<DisciplineUpgradeTrackId, number>;
+  for (const track of DISCIPLINE_UPGRADE_TRACK_ORDER) {
+    const raw = save.disciplineUpgrades?.[track];
+    if (typeof raw === 'number' && Number.isFinite(raw)) defaults[track] = Math.min(4, Math.max(0, Math.floor(raw)));
+  }
+  return defaults;
+}
+
+/** 旧存档缺失炼器坊路线等级时按 0 兜底 */
+export function normalizeForgeUpgrades(save: GameSave): Record<ForgeUpgradeTrackId, number> {
+  const defaults = { spiritDiscount: 0, hpDiscount: 0 } as Record<ForgeUpgradeTrackId, number>;
+  for (const track of FORGE_UPGRADE_TRACK_ORDER) {
+    const raw = save.forgeUpgrades?.[track];
+    if (typeof raw === 'number' && Number.isFinite(raw)) defaults[track] = Math.min(4, Math.max(0, Math.floor(raw)));
+  }
+  return defaults;
+}
+
+/** 旧存档缺失藏经阁路线等级时按 0 兜底 */
+export function normalizeLibraryUpgrades(save: GameSave): Record<LibraryUpgradeTrackId, number> {
+  const defaults = { learnDiscount: 0, upgradeDiscount: 0 } as Record<LibraryUpgradeTrackId, number>;
+  for (const track of LIBRARY_UPGRADE_TRACK_ORDER) {
+    const raw = save.libraryUpgrades?.[track];
+    if (typeof raw === 'number' && Number.isFinite(raw)) defaults[track] = Math.min(4, Math.max(0, Math.floor(raw)));
+  }
+  return defaults;
+}
+
+/** 旧存档缺失弟子前院路线等级时按 0 兜底 */
+export function normalizeCourtyardUpgrades(save: GameSave): Record<CourtyardUpgradeTrackId, number> {
+  const defaults = { refreshCount: 0, rosterCap: 0, highTierRate: 0 } as Record<CourtyardUpgradeTrackId, number>;
+  for (const track of COURTYARD_UPGRADE_TRACK_ORDER) {
+    const raw = save.courtyardUpgrades?.[track];
+    if (typeof raw === 'number' && Number.isFinite(raw)) defaults[track] = Math.min(4, Math.max(0, Math.floor(raw)));
+  }
+  return defaults;
 }
 
 export function upgradeBuilding(save: GameSave, buildingId: BuildingId): BuildingResult {
@@ -46,65 +122,182 @@ export function upgradeBuilding(save: GameSave, buildingId: BuildingId): Buildin
   return { nextSave, ok: true, cost };
 }
 
-export function forgeDisciple(save: GameSave, discipleId: string): BuildingResult {
-  const disciple = save.disciples[discipleId];
-  if (!disciple) return { nextSave: save, ok: false, reason: '弟子不存在' };
-  if (disciple.forgeTier >= 5 || disciple.forgeTier >= disciple.level) {
-    return { nextSave: save, ok: false, reason: '受弟子等级限制或已满阶' };
-  }
-  const discount = BUILDINGS.forge.discountByLevel[save.buildings.forge - 1];
-  const cost = Math.round(FORGE_COSTS[disciple.forgeTier] * (1 - discount));
+export function upgradeForgeTrack(save: GameSave, track: ForgeUpgradeTrackId): BuildingResult {
+  const level = normalizeForgeUpgrades(save)[track];
+  if (level >= 4) return { nextSave: save, ok: false, reason: '该路线已满级' };
+  const cost = getForgeNextUpgradeCost(track, level);
+  if (cost === null) return { nextSave: save, ok: false, reason: '该路线已满级' };
   if (save.spiritStones < cost) return { nextSave: save, ok: false, reason: '灵石不足', cost };
   const nextSave = cloneSave(save);
   nextSave.spiritStones -= cost;
-  nextSave.disciples[discipleId].forgeTier += 1;
+  nextSave.forgeUpgrades[track] = level + 1;
+  return { nextSave, ok: true, cost };
+}
+
+export function upgradeLibraryTrack(save: GameSave, track: LibraryUpgradeTrackId): BuildingResult {
+  const level = normalizeLibraryUpgrades(save)[track];
+  if (level >= 4) return { nextSave: save, ok: false, reason: '该路线已满级' };
+  const cost = getLibraryNextUpgradeCost(track, level);
+  if (cost === null) return { nextSave: save, ok: false, reason: '该路线已满级' };
+  if (save.spiritStones < cost) return { nextSave: save, ok: false, reason: '灵石不足', cost };
+  const nextSave = cloneSave(save);
+  nextSave.spiritStones -= cost;
+  nextSave.libraryUpgrades[track] = level + 1;
+  return { nextSave, ok: true, cost };
+}
+
+export function upgradeCourtyardTrack(save: GameSave, track: CourtyardUpgradeTrackId): BuildingResult {
+  const level = normalizeCourtyardUpgrades(save)[track];
+  if (level >= 4) return { nextSave: save, ok: false, reason: '该路线已满级' };
+  const cost = getCourtyardNextUpgradeCost(track, level);
+  if (cost === null) return { nextSave: save, ok: false, reason: '该路线已满级' };
+  if (save.spiritStones < cost) return { nextSave: save, ok: false, reason: '灵石不足', cost };
+  const nextSave = cloneSave(save);
+  nextSave.spiritStones -= cost;
+  nextSave.courtyardUpgrades[track] = level + 1;
+  return { nextSave, ok: true, cost };
+}
+
+export function forgeDisciple(save: GameSave, discipleId: string, attr: ForgeAttrId = 'spirit'): BuildingResult {
+  const disciple = save.disciples[discipleId];
+  if (!disciple) return { nextSave: save, ok: false, reason: '弟子不存在' };
+  if (disciple.status !== 'idle') return { nextSave: save, ok: false, reason: '该弟子正在疗养或受戒' };
+  const spiritTier = disciple.spiritForgeTier ?? disciple.forgeTier;
+  const hpTier = disciple.hpForgeTier ?? disciple.forgeTier;
+  const currentTier = attr === 'spirit' ? spiritTier : hpTier;
+  if (currentTier >= 5 || currentTier >= disciple.level) {
+    return { nextSave: save, ok: false, reason: '受弟子等级限制或已满阶' };
+  }
+  const upgrades = normalizeForgeUpgrades(save);
+  const discountLevel = attr === 'spirit' ? upgrades.spiritDiscount : upgrades.hpDiscount;
+  const cost = getForgeCost(currentTier, discountLevel);
+  if (save.spiritStones < cost) return { nextSave: save, ok: false, reason: '灵石不足', cost };
+
+  const nextSave = cloneSave(save);
+  nextSave.spiritStones -= cost;
+  const nextDisciple = nextSave.disciples[discipleId];
+  const nextSpirit = attr === 'spirit' ? spiritTier + 1 : spiritTier;
+  const nextHp = attr === 'hp' ? hpTier + 1 : hpTier;
+  nextDisciple.spiritForgeTier = nextSpirit;
+  nextDisciple.hpForgeTier = nextHp;
+  nextDisciple.forgeTier = Math.max(nextSpirit, nextHp);
+  nextSave.disciples[discipleId] = syncDisciplePanel(nextDisciple, { healByMaxHpDelta: true });
   return { nextSave, ok: true, cost };
 }
 
 export function learnSkill(save: GameSave, discipleId: string, skillId: string): BuildingResult {
   const disciple = save.disciples[discipleId];
   if (!disciple || !SKILLS[skillId]) return { nextSave: save, ok: false, reason: '弟子或技能不存在' };
+  if (disciple.status !== 'idle') return { nextSave: save, ok: false, reason: '该弟子正在疗养或受戒' };
   if (disciple.learnedSkillIds.includes(skillId)) return { nextSave: save, ok: false, reason: '已学会该技能' };
   if (disciple.learnedSkillIds.length >= 6) return { nextSave: save, ok: false, reason: '技能栏已满' };
   if (SKILLS[skillId].element !== disciple.element) return { nextSave: save, ok: false, reason: '只能学习本系技能' };
-  const cost = Math.round(SKILL_LEARN_COST * (1 - BUILDINGS.library.discountByLevel[save.buildings.library - 1] * 0.5));
+  const cost = getLibraryLearnCost(normalizeLibraryUpgrades(save).learnDiscount);
   if (save.spiritStones < cost) return { nextSave: save, ok: false, reason: '灵石不足', cost };
   const nextSave = cloneSave(save);
   nextSave.spiritStones -= cost;
-  nextSave.disciples[discipleId].learnedSkillIds.push(skillId);
-  nextSave.disciples[discipleId].skillLevels[skillId] = 1;
+  nextSave.disciples[discipleId] = {
+    ...nextSave.disciples[discipleId],
+    learnedSkillIds: [...nextSave.disciples[discipleId].learnedSkillIds, skillId],
+    skillLevels: { ...nextSave.disciples[discipleId].skillLevels, [skillId]: 1 },
+  };
   return { nextSave, ok: true, cost };
 }
 
 export function upgradeSkill(save: GameSave, discipleId: string, skillId: string): BuildingResult {
   const disciple = save.disciples[discipleId];
   if (!disciple?.learnedSkillIds.includes(skillId)) return { nextSave: save, ok: false, reason: '尚未学会该技能' };
+  if (disciple.status !== 'idle') return { nextSave: save, ok: false, reason: '该弟子正在疗养或受戒' };
   const level = disciple.skillLevels[skillId] ?? 1;
   if (level >= SKILL_MAX_LEVEL) return { nextSave: save, ok: false, reason: '技能已满级' };
-  const cost = Math.round(SKILL_UPGRADE_COSTS[level - 1] * (1 - BUILDINGS.library.discountByLevel[save.buildings.library - 1]));
+  const cost = getLibraryUpgradeCost(level, normalizeLibraryUpgrades(save).upgradeDiscount);
   if (save.spiritStones < cost) return { nextSave: save, ok: false, reason: '灵石不足', cost };
   const nextSave = cloneSave(save);
   nextSave.spiritStones -= cost;
-  nextSave.disciples[discipleId].skillLevels[skillId] = level + 1;
+  nextSave.disciples[discipleId] = {
+    ...nextSave.disciples[discipleId],
+    skillLevels: { ...nextSave.disciples[discipleId].skillLevels, [skillId]: level + 1 },
+  };
   return { nextSave, ok: true, cost };
 }
 
-function levelIndex(buildingLevel: number, table: readonly unknown[]): number {
-  return Math.min(Math.max(0, buildingLevel - 1), table.length - 1);
+/** 戒律院已占用槽位集合：带 disciplineSlotIndex 者按槽位计，旧存档无槽位者按顺序顺延占位 */
+function occupiedDisciplineSlots(save: GameSave, activity: DisciplineActivityId): Set<number> {
+  const occupied = new Set<number>();
+  let legacyCount = 0;
+  for (const disciple of Object.values(save.disciples)) {
+    if (disciple.status !== 'disciplining') continue;
+    if ((disciple.disciplineActivity ?? 'abstain') !== activity) continue;
+    if (typeof disciple.disciplineSlotIndex === 'number') occupied.add(disciple.disciplineSlotIndex);
+    else legacyCount += 1;
+  }
+  for (let index = 0; index < legacyCount; index += 1) {
+    const free = [0, 1, 2].find((candidate) => !occupied.has(candidate));
+    if (free === undefined) break;
+    occupied.add(free);
+  }
+  return occupied;
 }
 
-function countStatus(save: GameSave, status: 'meditating' | 'disciplining'): number {
-  return Object.values(save.disciples).filter((disciple) => disciple.status === status).length;
+/** 已占用槽位集合：带 meditationSlotIndex 的按槽位计，旧存档无槽位者按顺序顺延占位 */
+function occupiedMeditationSlots(save: GameSave, activity: MeditationActivityId): Set<number> {
+  const occupied = new Set<number>();
+  let legacyCount = 0;
+  for (const disciple of Object.values(save.disciples)) {
+    if (disciple.status !== 'meditating') continue;
+    if ((disciple.meditationActivity ?? 'sit') !== activity) continue;
+    if (typeof disciple.meditationSlotIndex === 'number') occupied.add(disciple.meditationSlotIndex);
+    else legacyCount += 1;
+  }
+  for (let index = 0; index < legacyCount; index += 1) {
+    const free = [0, 1, 2].find((candidate) => !occupied.has(candidate));
+    if (free === undefined) break;
+    occupied.add(free);
+  }
+  return occupied;
 }
 
-/** 静心观：放入蒲团，标记 meditating，次轮结算完成，回复值见 MEDITATION_RECOVERY */
-export function assignMeditation(save: GameSave, discipleId: string): BuildingResult {
+/** 静心观三动作独立升级：每动作 0→6 级，顺序为 加恢复 → 减花费 → 增蒲团 → 加恢复 → 减花费 → 增蒲团 */
+export function upgradeMeditationActivity(save: GameSave, activity: MeditationActivityId): BuildingResult {
+  const level = normalizeMeditationUpgrades(save)[activity];
+  if (level >= 6) return { nextSave: save, ok: false, reason: '该动作已满级' };
+  const cost = getMeditationNextUpgradeCost(activity, level);
+  if (cost === null) return { nextSave: save, ok: false, reason: '该动作已满级' };
+  if (save.spiritStones < cost) return { nextSave: save, ok: false, reason: '灵石不足', cost };
+  const nextSave = cloneSave(save);
+  nextSave.spiritStones -= cost;
+  nextSave.meditationUpgrades[activity] = level + 1;
+  return { nextSave, ok: true, cost };
+}
+
+/** 静心观：按动作与蒲团槽位入座，标记 meditating，返程结算时按该动作等级恢复道心 */
+export function assignMeditation(
+  save: GameSave,
+  discipleId: string,
+  activity: MeditationActivityId = 'sit',
+  slotIndex?: 0 | 1 | 2,
+): BuildingResult {
   const disciple = save.disciples[discipleId];
   if (!disciple) return { nextSave: save, ok: false, reason: '弟子不存在' };
   if (disciple.status !== 'idle') return { nextSave: save, ok: false, reason: '该弟子正在疗养或受戒' };
-  const cap = MEDITATION_CUSHIONS[levelIndex(save.buildings.meditation, MEDITATION_CUSHIONS)];
-  if (countStatus(save, 'meditating') >= cap) return { nextSave: save, ok: false, reason: '蒲团已满' };
-  const cost = Math.round(MEDITATION_BASE_COST * (1 - BUILDINGS.meditation.discountByLevel[levelIndex(save.buildings.meditation, BUILDINGS.meditation.discountByLevel)]));
+  const level = normalizeMeditationUpgrades(save)[activity];
+  const unlocked = getMeditationUnlockedCushions(level);
+  const occupied = occupiedMeditationSlots(save, activity);
+  let targetSlot: 0 | 1 | 2;
+
+  if (typeof slotIndex === 'number') {
+    if (slotIndex >= unlocked) {
+      return { nextSave: save, ok: false, reason: `该蒲团需 ${slotIndex >= 2 ? 6 : 3} 级解锁` };
+    }
+    if (occupied.has(slotIndex)) return { nextSave: save, ok: false, reason: '该蒲团已有弟子' };
+    targetSlot = slotIndex;
+  } else {
+    const free = ([0, 1, 2] as const).find((candidate) => candidate < unlocked && !occupied.has(candidate));
+    if (free === undefined) return { nextSave: save, ok: false, reason: '蒲团已满' };
+    targetSlot = free;
+  }
+
+  const cost = getMeditationCost(activity, level);
   if (save.spiritStones < cost) return { nextSave: save, ok: false, reason: '灵石不足', cost };
   const nextSave = cloneSave(save);
   nextSave.spiritStones -= cost;
@@ -112,17 +305,33 @@ export function assignMeditation(save: GameSave, discipleId: string): BuildingRe
     ...nextSave.disciples[discipleId],
     status: 'meditating',
     recoveryTurnsLeft: 1,
+    meditationActivity: activity,
+    meditationSlotIndex: targetSlot,
   };
   return { nextSave, ok: true, cost };
 }
 
-/** 戒律院：消除（remove）或固化（lock）指定性格，标记 disciplining，次轮结算完成 */
+/** 戒律院三条独立路线升级：自律减费 / 戒断减费 / 扩建，各 0→4 级 */
+export function upgradeDisciplineTrack(save: GameSave, track: DisciplineUpgradeTrackId): BuildingResult {
+  const level = normalizeDisciplineUpgrades(save)[track];
+  if (level >= 4) return { nextSave: save, ok: false, reason: '该路线已满级' };
+  const cost = getDisciplineNextUpgradeCost(track, level);
+  if (cost === null) return { nextSave: save, ok: false, reason: '该路线已满级' };
+  if (save.spiritStones < cost) return { nextSave: save, ok: false, reason: '灵石不足', cost };
+  const nextSave = cloneSave(save);
+  nextSave.spiritStones -= cost;
+  nextSave.disciplineUpgrades[track] = level + 1;
+  return { nextSave, ok: true, cost };
+}
+
+/** 戒律院：消除（remove→abstain）或固化（lock→self）指定性格并占用对应蒲团，次轮返程结算释放 */
 export function assignDiscipline(
   save: GameSave,
   discipleId: string,
   action: 'remove' | 'lock',
   traitKind: TraitPolarity,
   traitId: string,
+  slotIndex?: 0 | 1 | 2,
 ): BuildingResult {
   const disciple = save.disciples[discipleId];
   if (!disciple) return { nextSave: save, ok: false, reason: '弟子不存在' };
@@ -136,12 +345,32 @@ export function assignDiscipline(
   if (action === 'lock' && slot.locked) return { nextSave: save, ok: false, reason: '该性格已固化' };
   if (action === 'remove' && slot.locked) return { nextSave: save, ok: false, reason: '已固化性格不可消除，请先解除固化' };
 
-  const courtyardCap = DISCIPLINE_COURTYARDS[levelIndex(save.buildings.discipline, DISCIPLINE_COURTYARDS)];
-  if (countStatus(save, 'disciplining') >= courtyardCap) return { nextSave: save, ok: false, reason: '戒律院院落已满' };
+  const activity = disciplineActionToActivity(action);
+  const upgrades = normalizeDisciplineUpgrades(save);
+  const unlocked = getDisciplineUnlockedCushions(activity, upgrades.expand);
+  const occupied = occupiedDisciplineSlots(save, activity);
+  let targetSlot: 0 | 1 | 2;
 
-  const discount = BUILDINGS.discipline.discountByLevel[levelIndex(save.buildings.discipline, BUILDINGS.discipline.discountByLevel)];
-  const base = (action === 'remove' ? DISCIPLINE_REMOVE_COSTS : DISCIPLINE_LOCK_COSTS)[trait.tier - 1];
-  const cost = Math.round(base * (1 - discount));
+  if (typeof slotIndex === 'number') {
+    if (slotIndex < 0 || slotIndex > 2) {
+      return { nextSave: save, ok: false, reason: '蒲团槽位无效' };
+    }
+    if (slotIndex >= unlocked) {
+      const req = getDisciplineUnlockExpandLevel(activity, slotIndex);
+      return { nextSave: save, ok: false, reason: `该蒲团需扩建 ${req} 级解锁` };
+    }
+    if (occupied.has(slotIndex)) return { nextSave: save, ok: false, reason: '该蒲团已有弟子' };
+    targetSlot = slotIndex;
+  } else {
+    const free = ([0, 1, 2] as const).find((candidate) => candidate < unlocked && !occupied.has(candidate));
+    if (free === undefined) {
+      return { nextSave: save, ok: false, reason: `${activity === 'self' ? '自律' : '戒断'}室蒲团已满` };
+    }
+    targetSlot = free;
+  }
+
+  const discountLevel = activity === 'self' ? upgrades.selfDiscount : upgrades.abstainDiscount;
+  const cost = getDisciplineCost(activity, trait.tier, discountLevel);
   if (save.spiritStones < cost) return { nextSave: save, ok: false, reason: '灵石不足', cost };
 
   const nextSave = cloneSave(save);
@@ -155,6 +384,9 @@ export function assignDiscipline(
   else nextDisciple.negativeTraits = nextSlots;
   nextDisciple.status = 'disciplining';
   nextDisciple.recoveryTurnsLeft = 1;
+  nextDisciple.disciplineActivity = activity;
+  nextDisciple.disciplineSlotIndex = targetSlot;
+  nextSave.disciples[discipleId] = syncDisciplePanel(nextDisciple);
   return { nextSave, ok: true, cost };
 }
 

@@ -1,6 +1,7 @@
 import type { GameSave } from '../../core/types/save.types';
 import { canEquipTreasure } from '../../core/utils/validator';
 import { TREASURE_TIER_BY_ID, TREASURES } from '../../data/tables/treasures.table';
+import { syncDisciplePanel } from '../stats/AttributeAggregator';
 
 export interface EquipResult {
   nextSave: GameSave;
@@ -36,7 +37,8 @@ export function equipTreasure(
   if (!disciple) return { nextSave: save, ok: false, reason: '弟子不存在' };
   if (treasureId !== null && !TREASURES[treasureId]) return { nextSave: save, ok: false, reason: '法宝不存在' };
 
-  const check = canEquipTreasure(disciple.treasureIds, treasureId, treasureId ? TREASURE_TIER_BY_ID[treasureId] : undefined, TREASURE_TIER_BY_ID);
+  const checkSlots = disciple.treasureIds.map((id, idx) => (idx === slotIndex ? null : id));
+  const check = canEquipTreasure(checkSlots, treasureId, treasureId ? TREASURE_TIER_BY_ID[treasureId] : undefined, TREASURE_TIER_BY_ID);
   if (!check.ok) return { nextSave: save, ok: false, reason: check.reason };
 
   if (treasureId !== null && !save.inventoryTreasureIds.includes(treasureId)) {
@@ -50,9 +52,13 @@ export function equipTreasure(
     nextSave.inventoryTreasureIds.push(previous);
   }
   if (treasureId) {
-    nextSave.inventoryTreasureIds = nextSave.inventoryTreasureIds.filter((id) => id !== treasureId);
+    const removeIdx = nextSave.inventoryTreasureIds.indexOf(treasureId);
+    if (removeIdx >= 0) {
+      nextSave.inventoryTreasureIds.splice(removeIdx, 1);
+    }
   }
   nextDisciple.treasureIds[slotIndex] = treasureId;
+  nextSave.disciples[discipleId] = syncDisciplePanel(nextDisciple);
   return { nextSave, ok: true };
 }
 
@@ -62,6 +68,6 @@ export function returnTreasuresToInventory(save: GameSave, discipleId: string): 
   const nextSave = cloneSave(save);
   const returned = disciple.treasureIds.filter((id): id is string => id !== null);
   nextSave.inventoryTreasureIds.push(...returned);
-  nextSave.disciples[discipleId].treasureIds = [null, null, null];
+  nextSave.disciples[discipleId] = syncDisciplePanel({ ...nextSave.disciples[discipleId], treasureIds: [null, null, null] });
   return { nextSave, returnedTreasures: returned };
 }

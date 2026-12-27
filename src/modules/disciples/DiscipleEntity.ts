@@ -15,16 +15,23 @@ export class DiscipleEntity extends BaseEntity {
   }
 
   getStats() {
-    const stats = computeDiscipleStats(this.data, { position: this.position, hpRatio: this.data.maxHp > 0 ? this.data.hp / this.data.maxHp : 1 });
+    const stats = computeDiscipleStats(this.data);
+    const bare = computeDiscipleStats({
+      ...this.data,
+      treasureIds: [null, null, null],
+      positiveTraits: [],
+      negativeTraits: [],
+    });
+    const merged = { ...stats };
+    const panelKeys = ['maxHp', 'atk', 'critRate', 'hitRate', 'evasion', 'speed', 'deathDoorResist'] as const;
+    for (const key of panelKeys) {
+      // 旧存档或未同步面板的弟子仍停在裸值，自愈到聚合结果；已同步或单测手工 mock 的值原样保留
+      merged[key] = stats[key] !== bare[key] && Math.abs(this.data[key] - bare[key]) < 0.05
+        ? stats[key]
+        : this.data[key];
+    }
     return {
-      ...stats,
-      maxHp: this.data.maxHp,
-      atk: this.data.atk,
-      critRate: this.data.critRate,
-      hitRate: this.data.hitRate,
-      evasion: this.data.evasion,
-      speed: this.data.speed,
-      deathDoorResist: this.data.deathDoorResist,
+      ...merged,
       hasScarecrow: hasTreasureFlag(this.data.treasureIds, 'scarecrow'),
       backpackBonus: this.data.treasureIds.includes('treasure_028') ? 2 : 0,
       treasureIds: this.data.treasureIds,

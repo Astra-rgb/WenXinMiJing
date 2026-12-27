@@ -1,48 +1,54 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import {
-  OBJECTIVE_TEXT,
-  foodCheckCountdown,
+  formatObjectiveProgress,
   itemSlotLabel,
-  nextMiasmaTierPreview,
   expeditionMiasmaTier,
   spiritRootLabelOf,
 } from '../../store/selectors';
 import { gameBus } from '../../core/events/EventBus';
-import type { GameEvent, MapNode } from '../../core/types/common.types';
-import { MIASMA_PER_NEW_NODE } from '../../core/constants/economy.constants';
+import type { Disciple, GameEvent, MapNode } from '../../core/types/common.types';
+import { resolveMaxSlots } from '../../modules/items/BackpackManager';
 import { resolveAsset } from '../../data/manifests/assetRegistry';
+import type { AssetKey } from '../../core/types/asset.types';
 import { BrushProgressBar } from '../../ui/primitives/BrushProgressBar';
+import { InkAssetImage } from '../../ui/primitives/InkAssetImage';
 import { VermilionSealButton } from '../../ui/primitives/VermilionSealButton';
 import { Tooltip } from '../../ui/primitives/Tooltip';
 import { BackpackGrid } from '../../ui/widgets/BackpackGrid';
-import { ChestModal } from './modals/ChestModal';
+import { DisciplePanel } from '../sect/DisciplePanel';
 import { CampModal } from './modals/CampModal';
 import { ShopModal } from './modals/ShopModal';
+import { ChestModal } from './modals/ChestModal';
+import { BountyCompleteModal } from './modals/BountyCompleteModal';
 import { FoodCheckModal } from './modals/FoodCheckModal';
 import { BackpackFullModal } from './modals/BackpackFullModal';
 import { SCENE_IDS } from '../../core/constants/scene.constants';
+import { MiasmaOverlay } from '../../vfx/MiasmaOverlay';
+import { BgmControl } from '../../ui/widgets/BgmControl';
 
 type SceneModal =
-  | { kind: 'chest'; spiritStones: number; relicId: string | null; ambush: boolean }
   | { kind: 'camp' }
   | { kind: 'shop' }
+  | { kind: 'chest' }
   | { kind: 'food'; starved: boolean; required: number }
   | { kind: 'backpackFull'; itemId: string | null; overflow: number }
   | null;
 
 const NODE_ICON: Record<MapNode['type'], string> = {
   start: '宗',
-  battle: '⚔',
+  battle: '战',
+  miniboss: '煞',
   elite: '猿',
-  chest: '📦',
+  chest: '宝',
   camp: '营',
-  shop: '店',
+  shop: '肆',
 };
 
 const NODE_LABEL: Record<MapNode['type'], string> = {
   start: '入山口',
   battle: '战斗',
+  miniboss: '强敌',
   elite: '精英·碎石魔猿',
   chest: '宝箱',
   camp: '营地',
@@ -61,10 +67,166 @@ export function ExpeditionScene(): JSX.Element {
   const setPaused = useGameStore((state) => state.setPaused);
   const setScene = useGameStore((state) => state.setScene);
   const retreatToSect = useGameStore((state) => state.retreatToSect);
-  const [modal, setModal] = useState<SceneModal>(null);
+  const selectedDiscipleId = useGameStore((state) => state.selectedDiscipleId);
+  const openDisciplePanel = useGameStore((state) => state.openDisciplePanel);
+  const bountyPromptOpen = useGameStore((state) => state.bountyPromptOpen);
+  const pendingLoot = useGameStore((state) => state.pendingLoot);
+  const [modalQueue, setModalQueue] = useState<Exclude<SceneModal, null>[]>([]);
+  const modal = modalQueue[0] ?? null;
   const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const dragSuppressRef = useRef(false);
+  const mapRef = useRef<HTMLDivElement | null>(null);
+  const [edges, setEdges] = useState<{ key: string; fromId: string; toId: string; path: string }[]>([]);
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
 
   const expedition = save?.activeExpedition;
+
+  /** 按 1600×900 舞台缩放倍率把 getBoundingClientRect 还原回逻辑像素坐标 */
+  const measureEdges = useCallback(() => {
+    const container = mapRef.current;
+    if (!container || !expedition) {
+      setEdges([]);
+      return;
+    }
+    const baseRect = container.getBoundingClientRect();
+    const scaleX = container.offsetWidth > 0 ? baseRect.width / container.offsetWidth : 1;
+    const scaleY = container.offsetHeight > 0 ? baseRect.height / container.offsetHeight : 1;
+    const posById = new Map<string, { x: number; y: number; w: number; h: number }>();
+    container.querySelectorAll<HTMLElement>('[data-node-id]').forEach((el) => {
+      const id = el.dataset.nodeId;
+      if (!id) return;
+      const r = el.getBoundingClientRect();
+      posById.set(id, {
+        x: (r.left - baseRect.left + r.width / 2) / scaleX,
+        y: (r.top - baseRect.top + r.height / 2) / scaleY,
+        w: r.width / scaleX,
+        h: r.height / scaleY,
+      });
+    });
+    const nextEdges: { key: string; fromId: string; toId: string; path: string }[] = [];
+    for (const node of Object.values(expedition.nodes)) {
+      const from = posById.get(node.id);
+      if (!from) continue;
+      for (const targetId of node.nextIds) {
+        const to = posById.get(targetId);
+        if (!to) continue;
+        const forward = to.x > from.x + 8;
+        const x1 = forward ? from.x + from.w / 2 : from.x;
+        const y1 = from.y;
+        const x2 = forward ? to.x - to.w / 2 : to.x;
+        const y2 = to.y;
+        const midX = (x1 + x2) / 2;
+        const path = forward
+          ? `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${midX.toFixed(1)} ${y1.toFixed(1)}, ${midX.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`
+          : `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+        nextEdges.push({ key: `${node.id}->${targetId}`, fromId: node.id, toId: targetId, path });
+      }
+    }
+    setEdges(nextEdges);
+  }, [expedition]);
+
+  useLayoutEffect(() => {
+    measureEdges();
+    const container = mapRef.current;
+    let rafId = 0;
+    // 舞台缩放由父级 ViewportStage 在 resize 时更新，故延迟一帧再校准一次
+    const onResize = (): void => {
+      measureEdges();
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        measureEdges();
+      });
+    };
+    window.addEventListener('resize', onResize);
+    const visualViewport = window.visualViewport;
+    visualViewport?.addEventListener('resize', onResize);
+    if (!container || typeof ResizeObserver === 'undefined') {
+      return () => {
+        window.removeEventListener('resize', onResize);
+        visualViewport?.removeEventListener('resize', onResize);
+        if (rafId) cancelAnimationFrame(rafId);
+      };
+    }
+    const ro = new ResizeObserver(() => measureEdges());
+    ro.observe(container);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', onResize);
+      visualViewport?.removeEventListener('resize', onResize);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [measureEdges]);
+  const { nextReachableSet, futureReachableSet, previewNodeSet, previewEdgeSet } = useMemo(() => {
+    const empty = {
+      nextReachableSet: new Set<string>(),
+      futureReachableSet: new Set<string>(),
+      previewNodeSet: new Set<string>(),
+      previewEdgeSet: new Set<string>(),
+    };
+    if (!expedition) return empty;
+    const nodes = expedition.nodes;
+    const curId = expedition.currentNodeId;
+    const cur = nodes[curId];
+    if (!cur) return empty;
+
+    const nextSet = new Set(cur.nextIds);
+    const futureSet = new Set<string>();
+    const q: string[] = [curId];
+    while (q.length > 0) {
+      const id = q.shift()!;
+      if (futureSet.has(id)) continue;
+      futureSet.add(id);
+      for (const nextId of nodes[id]?.nextIds ?? []) q.push(nextId);
+    }
+
+    const pNodes = new Set<string>();
+    const pEdges = new Set<string>();
+    if (hoveredNodeId && hoveredNodeId !== curId && futureSet.has(hoveredNodeId)) {
+      const revParents = new Map<string, string[]>();
+      for (const id of futureSet) {
+        for (const nextId of nodes[id]?.nextIds ?? []) {
+          if (!futureSet.has(nextId)) continue;
+          const list = revParents.get(nextId) ?? [];
+          list.push(id);
+          revParents.set(nextId, list);
+        }
+      }
+      const toHover = new Set<string>();
+      const rq = [hoveredNodeId];
+      while (rq.length > 0) {
+        const id = rq.shift()!;
+        if (toHover.has(id)) continue;
+        toHover.add(id);
+        for (const pid of revParents.get(id) ?? []) rq.push(pid);
+      }
+      const fromHover = new Set<string>();
+      const fq = [hoveredNodeId];
+      while (fq.length > 0) {
+        const id = fq.shift()!;
+        if (fromHover.has(id)) continue;
+        fromHover.add(id);
+        for (const nid of nodes[id]?.nextIds ?? []) fq.push(nid);
+      }
+      for (const id of toHover) pNodes.add(id);
+      for (const id of fromHover) pNodes.add(id);
+      for (const id of pNodes) {
+        for (const nid of nodes[id]?.nextIds ?? []) {
+          if ((toHover.has(id) && toHover.has(nid)) || (fromHover.has(id) && fromHover.has(nid))) {
+            pEdges.add(`${id}->${nid}`);
+          }
+        }
+      }
+    }
+
+    return {
+      nextReachableSet: nextSet,
+      futureReachableSet: futureSet,
+      previewNodeSet: pNodes,
+      previewEdgeSet: pEdges,
+    };
+  }, [expedition, hoveredNodeId]);
+
   if (!save || !expedition) {
     return (
       <div className="wxmj-scene" style={{ display: 'grid', placeItems: 'center' }}>
@@ -79,60 +241,67 @@ export function ExpeditionScene(): JSX.Element {
   const tier = expeditionMiasmaTier(store);
   const currentNode = expedition.nodes[expedition.currentNodeId];
   const layers = Array.from(new Set(Object.values(expedition.nodes).map((node) => node.layer))).sort((a, b) => a - b);
-  const foodCountdown = foodCheckCountdown(store);
   const backpack = expedition.backpack;
+  const maxSlots = resolveMaxSlots(expedition.partyOrder.map((id) => save.disciples[id]?.treasureIds ?? []));
+  const aliveEntries = expedition.partyOrder
+    .map((discipleId, index) => ({ index, disciple: save.disciples[discipleId] as Disciple | undefined }))
+    .filter((entry): entry is { index: number; disciple: Disciple } => entry.disciple !== undefined && entry.disciple.status !== 'dead');
 
   const handleMove = (node: MapNode): void => {
-    if (node.visited) return;
-    if (!currentNode?.nextIds.includes(node.id) && !node.unlocked) return;
-    const historyBefore = gameBus.getHistory().length;
-    moveToNode(node.id);
-    const events: GameEvent[] = gameBus.getHistory().slice(historyBefore);
-    const chestEvent = events.find((event) => event.type === 'CHEST_OPENED');
-    const foodEvent = events.find((event) => event.type === 'FOOD_CHECK');
-    const overflowEvent = events.find((event) => event.type === 'ITEM_ADDED' && (event.data?.overflow as number) > 0);
+    if (node.id === expedition.currentNodeId) return;
+    // 杀戮尖塔式单向推进：只可前往当前节点直连的前方节点
+    if (!currentNode?.nextIds.includes(node.id)) return;
+    const commitMove = (): void => {
+      const historyBefore = gameBus.getHistory().length;
+      moveToNode(node.id);
+      const events: GameEvent[] = gameBus.getHistory().slice(historyBefore);
+      const foodEvent = events.find((event) => event.type === 'FOOD_CHECK');
+      const overflowEvent = events.find((event) => event.type === 'ITEM_ADDED' && (event.data?.overflow as number) > 0);
 
-    if (node.type === 'chest' && chestEvent) {
-      setModal({
-        kind: 'chest',
-        spiritStones: chestEvent.value ?? 0,
-        relicId: (chestEvent.data?.relicId as string | null) ?? null,
-        ambush: events.some((event) => event.type === 'ENCOUNTER'),
-      });
-    } else if (node.type === 'camp') {
-      setModal({ kind: 'camp' });
-    } else if (node.type === 'shop') {
-      setModal({ kind: 'shop' });
-    }
-    if (foodEvent) {
-      setModal({ kind: 'food', starved: foodEvent.label === 'starved', required: foodEvent.value ?? 0 });
-    }
-    if (overflowEvent) {
-      setModal({ kind: 'backpackFull', itemId: overflowEvent.label ?? null, overflow: (overflowEvent.data?.overflow as number) ?? 0 });
-    }
+      // FIFO 入队：节点事件 → 干粮 → 背包满，关闭队首自动出队，避免覆盖
+      // 宝箱改为二选一弹窗（稳妥启箱 / 深探秘匣），由全局 LootPickModal 承接后续拾取
+      const enqueue: Exclude<SceneModal, null>[] = [];
+      if (node.type === 'camp') {
+        const latestCamp = useGameStore.getState().save?.activeExpedition?.nodes[node.id];
+        if (!latestCamp?.cleared) enqueue.push({ kind: 'camp' });
+      } else if (node.type === 'shop') {
+        enqueue.push({ kind: 'shop' });
+      } else if (node.type === 'chest') {
+        const latestChest = useGameStore.getState().save?.activeExpedition?.nodes[node.id];
+        if (!latestChest?.cleared) enqueue.push({ kind: 'chest' });
+      }
+      if (foodEvent) {
+        enqueue.push({ kind: 'food', starved: foodEvent.label === 'starved', required: foodEvent.value ?? 0 });
+      }
+      if (overflowEvent) {
+        enqueue.push({ kind: 'backpackFull', itemId: overflowEvent.label ?? null, overflow: (overflowEvent.data?.overflow as number) ?? 0 });
+      }
+      if (enqueue.length > 0) setModalQueue((queue) => [...queue, ...enqueue]);
+    };
+    commitMove();
   };
+
+  const closeModal = (): void => setModalQueue((queue) => queue.slice(1));
+
+  const mapBgSrc = resolveAsset('scene.expedition_map').src;
 
   return (
     <div className="wxmj-scene">
+      {mapBgSrc && (
+        <div className="wxmj-scene-bg is-art-soft">
+          <InkAssetImage assetKey="scene.expedition_map" fit="cover" transparent hideLabel />
+        </div>
+      )}
       <div className="wxmj-scene-body">
-        <div className="ink-topbar">
-          <span className="ink-topbar-title">
-            目标：{OBJECTIVE_TEXT[expedition.objectiveType]}
+        <div className="ink-topbar expedition-topbar">
+          <span className="ink-topbar-title expedition-topbar-goal">
+            目标：{formatObjectiveProgress(expedition)}
             {expedition.objectiveCompleted ? '（已达成）' : ''}
           </span>
-          <span className="ink-topbar-spacer" />
-          <div className="ink-row" style={{ gap: 8 }}>
+          <div className="expedition-topbar-miasma">
             <Tooltip
               title={`迷障 ${expedition.miasma}/100 · ${tier.label}`}
-              content={
-                <>
-                  <div>{tier.effectText}</div>
-                  <div style={{ marginTop: 4 }}>
-                    下一档阈值：{nextMiasmaTierPreview(expedition.miasma).threshold}，新增节点 +{MIASMA_PER_NEW_NODE}
-                  </div>
-                  <div>距下次干粮判定 {foodCountdown} 步</div>
-                </>
-              }
+              content={tier.effectText}
             >
               <span className={`ink-badge miasma${expedition.miasma >= 46 ? ' danger' : ''}`}>
                 {resolveAsset('ui.mist_cloud_badge').src && (
@@ -144,113 +313,175 @@ export function ExpeditionScene(): JSX.Element {
             <div style={{ width: 140 }}>
               <BrushProgressBar value={expedition.miasma} max={100} tone="miasma" height={8} />
             </div>
+          </div>
+          <div className="expedition-topbar-actions">
             <button type="button" className="ink-btn" onClick={useWardOrbNow} title="破障珠：迷障 -25">
               破障珠(-25) ×{backpack.filter((slot) => slot.itemId === 'ward_orb').reduce((sum, slot) => sum + slot.quantity, 0)}
             </button>
+            <button
+              type="button"
+              className="ink-btn"
+              onClick={() =>
+                requestConfirm({
+                  title: '撤回宗门',
+                  body: expedition.objectiveCompleted
+                    ? '悬赏已达成：撤回不扣道心、保留 100% 经验与悬赏奖励（放弃终局 Boss 通关奖励）。'
+                    : '未达成悬赏：撤回全队道心 -50 且经验折损至 40%，按 40% 回收未用完补给。',
+                  confirmLabel: '确认撤回',
+                  cancelLabel: '继续探索',
+                  onConfirm: retreatToSect,
+                })
+              }
+            >
+              撤回
+            </button>
+            <button type="button" className="ink-btn" onClick={() => setPaused(true)}>
+              设置
+            </button>
+            <BgmControl buttonClassName="ink-btn" popoverPlacement="bottom" />
           </div>
-          <button
-            type="button"
-            className="ink-btn"
-            onClick={() =>
-              requestConfirm({
-                title: '撤回宗门',
-                body: '撤回将按 40% 回收未用完补给并推进 1 轮，已探进度保留至返程结算。',
-                confirmLabel: '确认撤回',
-                cancelLabel: '继续探索',
-                onConfirm: retreatToSect,
-              })
-            }
-          >
-            撤回
-          </button>
-          <button type="button" className="ink-btn" onClick={() => setPaused(true)}>
-            设置
-          </button>
         </div>
 
-        <div className="ink-map">
-          {layers.map((layer) => (
-            <div key={layer} className="ink-map-layer">
-              {Object.values(expedition.nodes)
-                .filter((node) => node.layer === layer)
-                .map((node) => {
+        <div
+          ref={mapRef}
+          className="ink-map"
+          data-miasma-tier={tier.id}
+          style={mapBgSrc ? { backgroundImage: `url(${mapBgSrc})` } : undefined}
+        >
+          <div className="ink-map-scrim" />
+          <MiasmaOverlay miasma={expedition.miasma} variant="map" />
+          <svg
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 1 }}
+            aria-hidden="true"
+          >
+            {edges.map((edge) => {
+              const fromNode = expedition.nodes[edge.fromId];
+              const toNode = expedition.nodes[edge.toId];
+              const traveled = Boolean(fromNode?.visited && toNode?.visited);
+              const previewed = previewEdgeSet.has(edge.key);
+              const nextStep = edge.fromId === expedition.currentNodeId;
+              const future = futureReachableSet.has(edge.fromId) && futureReachableSet.has(edge.toId);
+              const stroke = previewed
+                ? 'rgba(196, 62, 42, 0.94)'
+                : traveled
+                  ? 'rgba(179, 58, 46, 0.82)'
+                  : nextStep
+                    ? 'rgba(179, 58, 46, 0.65)'
+                    : future
+                      ? 'rgba(72, 62, 50, 0.42)'
+                      : 'rgba(92, 86, 78, 0.16)';
+              const strokeWidth = previewed ? 2.8 : traveled ? 2.5 : nextStep ? 2.0 : future ? 1.5 : 1.1;
+              const strokeDasharray = traveled || previewed ? undefined : nextStep ? '6 4' : '4 4';
+              return (
+                <path
+                  key={edge.key}
+                  d={edge.path}
+                  fill="none"
+                  stroke={stroke}
+                  strokeWidth={strokeWidth}
+                  strokeDasharray={strokeDasharray}
+                />
+              );
+            })}
+          </svg>
+          {layers.map((layer) => {
+            const layerNodes = Object.values(expedition.nodes)
+              .filter((node) => node.layer === layer)
+              .sort((a, b) => (a.lane ?? 0) - (b.lane ?? 0));
+            const isTerminal = layer === 0 || layer === 9;
+            return (
+              <div key={layer} className={`ink-map-layer${isTerminal ? ' is-terminal' : ''}`}>
+                {layerNodes.map((node, idx) => {
                   const isCurrent = node.id === expedition.currentNodeId;
-                  const reachable = !node.visited && (currentNode?.nextIds.includes(node.id) || node.unlocked);
-                  const visible = node.visited || isCurrent || reachable;
-                  const className = `ink-node${isCurrent ? ' current' : ''}${node.visited && !isCurrent ? ' visited' : ''}${reachable ? ' reachable' : ''}${!visible ? ' fog' : ''}`;
-                  const content = (
-                    <>
-                      <span className="ink-node-type">{visible ? NODE_ICON[node.type] : '？'}</span>
-                      <span>{visible ? NODE_LABEL[node.type] : '墨雾'}</span>
-                      <span className="ink-small">{node.id}</span>
-                    </>
-                  );
-                  if (!visible) {
-                    return (
-                      <span key={node.id} className={className}>
-                        {content}
-                      </span>
-                    );
-                  }
+                  const isNext = !isCurrent && nextReachableSet.has(node.id);
+                  const isFuture = !isCurrent && !isNext && futureReachableSet.has(node.id);
+                  const isAbandoned = !isCurrent && !node.visited && !futureReachableSet.has(node.id);
+                  const isPreviewed = previewNodeSet.has(node.id);
+                  const className = [
+                    'ink-node',
+                    isCurrent ? 'current' : '',
+                    node.visited && !isCurrent ? 'visited' : '',
+                    isNext ? 'reachable' : '',
+                    isFuture ? 'future' : '',
+                    isAbandoned ? 'abandoned' : '',
+                    isPreviewed ? 'previewed' : '',
+                    node.type === 'miniboss' ? 'is-miniboss' : '',
+                  ].filter(Boolean).join(' ');
+                  const canPreview = isNext || isFuture;
                   return (
-                    <Tooltip
+                    <button
                       key={node.id}
-                      placement="top"
-                      title={NODE_LABEL[node.type]}
-                      content={
-                        reachable
-                          ? `踏入后迷障 +${MIASMA_PER_NEW_NODE} → ${nextMiasmaTierPreview(expedition.miasma).tier.label}；距下次干粮判定 ${foodCountdown} 步`
-                          : node.cleared
-                            ? '已清理'
-                            : '已探路径'
-                      }
+                      type="button"
+                      data-node-id={node.id}
+                      className={className}
+                      style={isTerminal ? undefined : { gridRow: (node.lane ?? idx) + 1 }}
+                      onClick={() => handleMove(node)}
+                      onMouseEnter={() => { if (canPreview) setHoveredNodeId(node.id); }}
+                      onMouseLeave={() => { setHoveredNodeId((prev) => (prev === node.id ? null : prev)); }}
+                      aria-disabled={!isNext}
                     >
-                      <button type="button" className={className} onClick={() => handleMove(node)} disabled={!reachable}>
-                        {content}
-                      </button>
-                    </Tooltip>
+                      <span className="ink-node-seal">{NODE_ICON[node.type]}</span>
+                      <span className="ink-strong" style={{ fontSize: 13 }}>{NODE_LABEL[node.type]}</span>
+                    </button>
                   );
                 })}
-            </div>
-          ))}
-          <div className="ink-muted" style={{ textAlign: 'center' }}>
-            局部战争迷雾：仅显已访节点与相邻可踏节点，悬停可预判迷障与粮食
-          </div>
+              </div>
+            );
+          })}
         </div>
 
-        <div className="ink-row" style={{ alignItems: 'flex-start', gap: 14 }}>
+        <div className="ink-row expedition-bottom-row">
           <div className="ink-grow">
             <div className="ink-panel">
               <header className="ink-panel-head">
-                <span>{expedition.partyOrder.length} 人小队（拖拽调换 1–4 站位）</span>
+                <span>出征小队（{aliveEntries.length}/4）</span>
               </header>
               <div className="ink-panel-body">
                 <div className="ink-party-row">
-                  {expedition.partyOrder.map((discipleId, index) => {
-                    const disciple = save.disciples[discipleId];
-                    if (!disciple) return null;
+                  {[...aliveEntries].reverse().map(({ index, disciple }) => {
+                    const discipleId = expedition.partyOrder[index];
                     return (
                       <div
                         key={discipleId}
-                        className={`ink-slot-card filled${dragIndex === index ? ' active' : ''}`}
+                        className={`ink-slot-card filled is-clickable${dragIndex === index ? ' active' : ''}`}
                         draggable
-                        onDragStart={() => setDragIndex(index)}
+                        onDragStart={() => {
+                          dragSuppressRef.current = true;
+                          setDragIndex(index);
+                        }}
+                        onDragEnd={() => {
+                          setDragIndex(null);
+                          window.setTimeout(() => { dragSuppressRef.current = false; }, 0);
+                        }}
                         onDragOver={(event) => event.preventDefault()}
                         onDrop={(event) => {
                           event.preventDefault();
                           if (dragIndex !== null) swapRoster(dragIndex, index);
                           setDragIndex(null);
                         }}
+                        onClick={() => {
+                          if (dragSuppressRef.current) {
+                            dragSuppressRef.current = false;
+                            return;
+                          }
+                          openDisciplePanel(discipleId);
+                        }}
                       >
-                        <div className="ink-small">{4 - index} 号位</div>
-                        <div className="ink-strong">{disciple.name}</div>
+                        <div className="ink-small">{index + 1} 号位</div>
+                        <div className="ink-slot-thumb">
+                          <InkAssetImage assetKey={`disciple.${disciple.element}.portrait` as AssetKey} fit="cover" hideLabel />
+                        </div>
+                        <div className="ink-strong" style={{ fontSize: 14 }}>{disciple.name}</div>
                         <div className="ink-small">
                           {spiritRootLabelOf(disciple)} · Lv.{disciple.level}
+                        </div>
+                        <div className="ink-hpbar" style={{ height: 5 }}>
+                          <span style={{ width: `${disciple.maxHp > 0 ? Math.max(0, Math.min(100, (disciple.hp / disciple.maxHp) * 100)) : 0}%` }} />
                         </div>
                         <div className="ink-small">
                           血 {disciple.hp}/{disciple.maxHp}
                         </div>
-                        <div className="ink-small" style={{ color: disciple.daoHeart <= -100 ? '#8f3229' : '#8a8478' }}>
+                        <div className="ink-small" style={{ color: disciple.daoHeart <= -100 ? 'var(--ink-cinnabar)' : 'var(--ink-text-muted)' }}>
                           道心 {disciple.daoHeart}
                         </div>
                       </div>
@@ -260,16 +491,16 @@ export function ExpeditionScene(): JSX.Element {
               </div>
             </div>
           </div>
-          <div className="ink-grow">
-            <div className="ink-panel">
+          <div className="expedition-backpack-col">
+            <div className="ink-panel ink-bag-panel">
               <header className="ink-panel-head">
-                <span>行囊（{backpack.length} / 12 格）</span>
-                <span className="ink-panel-sub">点击丢弃</span>
+                <span>行囊（{backpack.length} / {maxSlots}）</span>
               </header>
-              <div className="ink-panel-body">
+              <div className="ink-panel-body ink-bag-panel-body">
                 <BackpackGrid
                   slots={backpack}
-                  maxSlots={12}
+                  maxSlots={maxSlots}
+                  interactive
                   onDiscard={(index) => {
                     const slot = backpack[index];
                     if (!slot) return;
@@ -287,24 +518,21 @@ export function ExpeditionScene(): JSX.Element {
                     discardSlot(index);
                   }}
                 />
-                <div className="ink-muted" style={{ marginTop: 6 }}>
-                  宝物与法宝各自独立占格；满格时需先取舍（估值见悬停）。
-                </div>
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      {modal?.kind === 'chest' && (
-        <ChestModal spiritStones={modal.spiritStones} relicId={modal.relicId} ambush={modal.ambush} onClose={() => setModal(null)} />
-      )}
-      {modal?.kind === 'camp' && <CampModal onClose={() => setModal(null)} />}
-      {modal?.kind === 'shop' && <ShopModal onClose={() => setModal(null)} />}
-      {modal?.kind === 'food' && <FoodCheckModal starved={modal.starved} required={modal.required} onClose={() => setModal(null)} />}
+      {modal?.kind === 'camp' && <CampModal onClose={closeModal} />}
+      {modal?.kind === 'shop' && <ShopModal onClose={closeModal} />}
+      {modal?.kind === 'chest' && <ChestModal onClose={closeModal} />}
+      {modal?.kind === 'food' && <FoodCheckModal starved={modal.starved} required={modal.required} onClose={closeModal} />}
       {modal?.kind === 'backpackFull' && (
-        <BackpackFullModal itemId={modal.itemId} overflow={modal.overflow} onClose={() => setModal(null)} />
+        <BackpackFullModal itemId={modal.itemId} overflow={modal.overflow} onClose={closeModal} />
       )}
+      {bountyPromptOpen && !pendingLoot && <BountyCompleteModal />}
+      {selectedDiscipleId && <DisciplePanel discipleId={selectedDiscipleId} />}
     </div>
   );
 }

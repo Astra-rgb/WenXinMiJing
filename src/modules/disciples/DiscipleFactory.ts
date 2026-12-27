@@ -1,6 +1,5 @@
 import { ELEMENTS } from '../../core/constants/combat.constants';
 import {
-  ELEMENT_LABELS,
   SPIRIT_ROOT_RANGES,
   SPIRIT_ROOT_WEIGHTS,
   TRAIT_TIER_WEIGHTS_RECRUIT,
@@ -14,8 +13,36 @@ import { computeDiscipleStats } from '../stats/AttributeAggregator';
 
 const TIERS: QualityTier[] = ['huang', 'xuan', 'di', 'tian'];
 
+/** 修仙姓氏池：经典克制，与五行无关 */
+const CULTIVATOR_SURNAMES: readonly string[] = [
+  '沈', '陆', '苏', '林', '顾', '谢', '云', '温', '萧', '叶', '楚', '裴', '江', '白', '慕', '秦',
+];
+
+/** 五行意象双字名池：每系 12 个雅名 */
+const CULTIVATOR_GIVEN_NAMES: Record<ElementType, readonly string[]> = {
+  metal: ['清霜', '玄策', '鸣金', '锐锋', '素刃', '霜华', '秋水', '玉衡', '长庚', '断岳', '铮鸣', '寒锋'],
+  wood: ['青崖', '苍梧', '栖梧', '扶疏', '松风', '竹影', '青蘅', '长荣', '春深', '木樨', '云栖', '疏桐'],
+  water: ['沧澜', '听澜', '清漪', '溯洄', '寒江', '碧落', '雪汀', '沐尘', '涵秋', '泛舟', '涟漪', '澄波'],
+  fire: ['赤霞', '丹枫', '照野', '燎原', '炎煌', '灼华', '流朱', '炽羽', '烟岚', '红绡', '星灿', '焚霜'],
+  earth: ['镇岳', '厚德', '承安', '坤元', '磐石', '安澜', '嵩起', '岑岚', '岩溪', '陇云', '敦厚', '泰和'],
+};
+
+/** 确定性生成三字修仙姓名（姓 + 按五行意象取的双字名），严禁使用 Math.random */
+export function generateCultivatorName(
+  element: ElementType,
+  rngState: number,
+): { name: string; rngState: number } {
+  const givenPool = CULTIVATOR_GIVEN_NAMES[element] ?? CULTIVATOR_GIVEN_NAMES.metal;
+  const surnameRoll = randomPick(rngState, CULTIVATOR_SURNAMES);
+  const givenRoll = randomPick(surnameRoll.rngState, givenPool);
+  const surname = surnameRoll.value ?? CULTIVATOR_SURNAMES[0];
+  const given = givenRoll.value ?? givenPool[0];
+  return { name: `${surname}${given}`, rngState: givenRoll.rngState };
+}
+
 export interface CreateDiscipleOptions {
   minSpiritRoot?: number;
+  tierWeights?: Record<QualityTier, number>;
 }
 
 export function createDisciple(
@@ -26,7 +53,8 @@ export function createDisciple(
   const events: GameEvent[] = [];
   let rng = rngState;
 
-  const tierRoll = weightedPick(rng, TIERS.map((tier) => ({ value: tier, weight: SPIRIT_ROOT_WEIGHTS[tier] })));
+  const weights = options.tierWeights ?? SPIRIT_ROOT_WEIGHTS;
+  const tierRoll = weightedPick(rng, TIERS.map((tier) => ({ value: tier, weight: weights[tier] })));
   rng = tierRoll.rngState;
   const tier = tierRoll.value ?? 'huang';
   const range = SPIRIT_ROOT_RANGES[tier];
@@ -67,12 +95,14 @@ export function createDisciple(
 
   const nameRoll = randomInt(rng, 1000, 9999);
   rng = nameRoll.rngState;
+  const cultivatorName = generateCultivatorName(element, rng);
+  rng = cultivatorName.rngState;
   const avatarRoll = randomInt(rng, 1, 4);
   rng = avatarRoll.rngState;
 
   const disciple: Disciple = {
     id: `disciple_${element}_${nameRoll.value}`,
-    name: `${ELEMENT_LABELS[element]}修·${String(nameRoll.value).slice(-2)}`,
+    name: cultivatorName.name,
     avatarVariant: avatarRoll.value,
     element,
     spiritRootValue,
@@ -88,6 +118,8 @@ export function createDisciple(
     resistances: { metal: 0, wood: 0, water: 0, fire: 0, earth: 0 },
     deathDoorResist: 65,
     forgeTier: 0,
+    spiritForgeTier: 0,
+    hpForgeTier: 0,
     learnedSkillIds,
     equippedSkillIds: learnedSkillIds.slice(0, 4),
     skillLevels: Object.fromEntries(learnedSkillIds.map((id) => [id, 1])),

@@ -1,6 +1,8 @@
+import type { AssetKey } from '../../core/types/asset.types';
 import type { SceneId } from '../../core/constants/scene.constants';
 import { SCENE_IDS } from '../../core/constants/scene.constants';
 import type { StoreSlice } from '../useGameStore';
+import { audioManager } from '../../services/AudioManager';
 
 export type ToastTone = 'ink' | 'seal' | 'warn';
 
@@ -11,6 +13,7 @@ export interface ToastItem {
 }
 
 export interface AppSettings {
+  bgmEnabled: boolean;
   bgmVolume: number;
   sfxVolume: number;
   battleSpeed: 1 | 1.5 | 2;
@@ -31,6 +34,7 @@ export interface ConfirmRequest {
   body: string;
   confirmLabel: string;
   cancelLabel: string;
+  bannerKey?: AssetKey;
   onConfirm: () => void;
 }
 
@@ -42,9 +46,13 @@ export interface AppSlice {
   toasts: ToastItem[];
   confirm: ConfirmRequest | null;
   bootReady: boolean;
+  glossaryOpen: boolean;
+  debugOpen: boolean;
 
   setScene: (scene: SceneId) => void;
   setBootReady: (ready: boolean) => void;
+  setGlossaryOpen: (open: boolean) => void;
+  setDebugOpen: (open: boolean) => void;
   startLoading: (target: SceneId) => void;
   reportLoading: (progress: { loaded: number; total: number; label?: string }) => void;
   finishLoading: () => void;
@@ -71,16 +79,23 @@ export const createAppSlice: StoreSlice<AppSlice> = (set, get) => ({
   scene: SCENE_IDS.boot,
   loading: { ...DEFAULT_LOADING },
   paused: false,
-  settings: { bgmVolume: 0.4, sfxVolume: 0.7, battleSpeed: 1, cutInSimple: false },
+  settings: { bgmEnabled: true, bgmVolume: 0.4, sfxVolume: 0.7, battleSpeed: 1, cutInSimple: false },
   toasts: [],
   confirm: null,
   bootReady: false,
+  glossaryOpen: false,
+  debugOpen: false,
 
-  setScene: (scene) => set({ scene }),
+  setScene: (scene) => set({ scene, selectedDiscipleId: null, selectedBuilding: null, vaultOpen: false }),
   setBootReady: (ready) => set({ bootReady: ready }),
+  setGlossaryOpen: (glossaryOpen) => set({ glossaryOpen }),
+  setDebugOpen: (debugOpen) => set({ debugOpen }),
 
   startLoading: (target) =>
     set({
+      selectedDiscipleId: null,
+      selectedBuilding: null,
+      vaultOpen: false,
       loading: { active: true, progress: 0, loaded: 0, total: 0, label: '展卷', targetScene: target },
       scene: SCENE_IDS.loading,
     }),
@@ -103,9 +118,15 @@ export const createAppSlice: StoreSlice<AppSlice> = (set, get) => ({
 
   setPaused: (paused) => set({ paused }),
 
-  updateSettings: (patch) => set({ settings: { ...get().settings, ...patch } }),
+  updateSettings: (patch) => {
+    const current = get().settings;
+    // 旧存档 / 持久化设置缺失 bgmEnabled 时按 true 兜底
+    const bgmEnabled = typeof current.bgmEnabled === 'boolean' ? current.bgmEnabled : true;
+    set({ settings: { ...current, bgmEnabled, ...patch } });
+  },
 
   pushToast: (text, tone = 'ink') => {
+    if (tone === 'warn') audioManager.play('ui_error');
     toastSequence += 1;
     const toast: ToastItem = { id: toastSequence, text, tone };
     set({ toasts: [...get().toasts.slice(-3), toast] });

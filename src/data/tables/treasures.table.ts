@@ -40,6 +40,7 @@ export const TREASURE_LIST: readonly TreasureDef[] = [
   { id: 'treasure_033', name: '翠玉生机枝', tier: 'di', element: 'wood', modifiers: { hpPct: 0.12 }, flags: ['regen_duration_plus1'] },
   { id: 'treasure_037', name: '离火琉璃盏', tier: 'di', element: 'fire', modifiers: { hitRate: 12 } },
   { id: 'treasure_039', name: '玄武重盾', tier: 'di', element: 'earth', modifiers: { resistPct: 0.2 }, flags: ['battle_start_shield_20'] },
+  { id: 'treasure_041', name: '太虚八卦镜', tier: 'tian', modifiers: { atkPct: 0.16, critRate: 12, resistPct: 0.12, apBonus: 1 } },
 ];
 
 export const TREASURES: Record<string, TreasureDef> = Object.fromEntries(

@@ -1,20 +1,31 @@
+import { useSyncExternalStore } from 'react';
 import { useGameStore } from '../../store/useGameStore';
-import { activeUnit, battleMiasmaTier, monsterNameOf } from '../../store/selectors';
-import { SKILLS, getSkillAtLevel } from '../../data/tables/skills.table';
-import { resolveAsset } from '../../data/manifests/assetRegistry';
+import { activeUnit, monsterNameOf } from '../../store/selectors';
+import { SKILLS, isAoeSkill, sortSkillIdsByApCost } from '../../data/tables/skills.table';
+import { describeSkillEffects, formatLiveCooldown } from '../../data/skillPresenter';
+import { describeTreasure } from '../../data/treasurePresenter';
+import { SkillSlotDiagram } from '../../ui/widgets/SkillSlotDiagram';
+import { getSkillAssetKey, getTreasureAssetKey } from '../../data/manifests/assetRegistry';
+import { InkAssetImage } from '../../ui/primitives/InkAssetImage';
 import { SWAP_AP_COST } from '../../core/constants/combat.constants';
+import { ENLIGHTENMENTS } from '../../data/tables/enlightenment.table';
+import { getDaoHeartPhase, isEnlightenmentActive } from '../../modules/disciples/DaoHeartSystem';
+import { resolveMaxSlots } from '../../modules/items/BackpackManager';
 import { ActionTimeline } from '../../ui/widgets/ActionTimeline';
 import { ApOrbs } from '../../ui/widgets/ApOrbs';
 import { BackpackGrid } from '../../ui/widgets/BackpackGrid';
-import { BrushProgressBar } from '../../ui/primitives/BrushProgressBar';
 import { Tooltip } from '../../ui/primitives/Tooltip';
 import { TREASURES } from '../../data/tables/treasures.table';
-import { TIER_LABELS } from '../../core/constants/taxonomy.constants';
-import { ELEMENT_LABELS } from '../../core/constants/taxonomy.constants';
-import { useSyncExternalStore } from 'react';
+import { TIER_LABELS, ELEMENT_LABELS } from '../../core/constants/taxonomy.constants';
+import { ElementIcon, StatIcon } from '../../ui/widgets/AttributeIcons';
+import { applyStatuses } from '../../modules/stats/AttributeAggregator';
 import { vfxDirector } from '../../vfx/VfxDirector';
+import { BgmControl } from '../../ui/widgets/BgmControl';
+import type { AssetKey } from '../../core/types/asset.types';
 import type { CombatUnit, ElementType } from '../../core/types/common.types';
 import type { GameSave } from '../../core/types/save.types';
+
+const SPEED_CYCLE: readonly (1 | 1.5 | 2)[] = [1, 1.5, 2];
 
 function nameOfUnit(unit: CombatUnit, rosterNames: Record<string, string>): string {
   if (unit.faction === 'enemy' && unit.originalFaction === 'enemy') return monsterNameOf(unit.sourceId);
@@ -25,26 +36,77 @@ function rosterNamesOf(save: GameSave): Record<string, string> {
   return Object.fromEntries(Object.values(save.disciples).map((disciple) => [disciple.id, disciple.name]));
 }
 
-/** 顶栏：大回合 / 行动轴 / 迷障悬停 / 战斗日志（日志以浮层展开，不挤压战场） */
+interface DaoPhaseBadge {
+  phase: 'enlightened' | 'dusty' | 'broken';
+  label: string;
+  title: string;
+  content: string;
+}
+
+function daoPhaseBadgeOf(unit: CombatUnit): DaoPhaseBadge | null {
+  if (unit.originalFaction !== 'player') return null;
+  const phase = getDaoHeartPhase(unit.daoHeart);
+  if (phase === 'clear') return null;
+  if (phase === 'enlightened') {
+    const enlightenment = unit.lockedEnlightenmentId ? ENLIGHTENMENTS[unit.lockedEnlightenmentId] : undefined;
+    return {
+      phase,
+      label: '通明',
+      title: enlightenment ? `道心通明 · ${enlightenment.name}` : '道心通明 · 增益',
+      content: enlightenment ? enlightenment.effect : '道心处于通明区间（≥ +100）',
+    };
+  }
+  if (phase === 'dusty') {
+    return {
+      phase,
+      label: '蒙尘',
+      title: '道心蒙尘 · 减益',
+      content: '命中 -10%、灵力 -10%，施法有 25% 概率触发心魔反噬（道心 -10、损失 5% 气血）',
+    };
+  }
+  return {
+    phase,
+    label: '破碎',
+    title: '道心破碎 · 魔化',
+    content: '道心破碎陷入魔化并转入敌阵，可由队友击至濒死打醒',
+  };
+}
+
+/** 顶栏：大回合 / 行动轴 / 迷障悬停 / 倍速 / 逃跑 / 战斗日志 */
 export function CombatTopBar(): JSX.Element | null {
   const combat = useGameStore((state) => state.combat);
   const save = useGameStore((state) => state.save);
+  const settings = useGameStore((state) => state.settings);
+  const updateSettings = useGameStore((state) => state.updateSettings);
+  const requestConfirm = useGameStore((state) => state.requestConfirm);
+  const fleeBattle = useGameStore((state) => state.fleeBattle);
   const logOpen = useGameStore((state) => state.logOpen);
   const setLogOpen = useGameStore((state) => state.setLogOpen);
   const vfx = useSyncExternalStore(vfxDirector.subscribe, vfxDirector.getSnapshot, vfxDirector.getSnapshot);
 
   if (!combat || !save) return null;
 
-  const tier = battleMiasmaTier(useGameStore.getState());
   const rosterNames = rosterNamesOf(save);
+  const avatarOf = (unitId: string): AssetKey | null => {
+    const unit = combat.units.find((candidate) => candidate.unitId === unitId);
+    if (!unit) return null;
+    if (unit.originalFaction === 'player') return `disciple.${unit.element}.portrait` as AssetKey;
+    return `monster.${unit.sourceId.replace(/^monster_/, '')}.idle` as AssetKey;
+  };
+  const cycleSpeed = (): void => {
+    const index = SPEED_CYCLE.indexOf(settings.battleSpeed);
+    updateSettings({ battleSpeed: SPEED_CYCLE[(index + 1) % SPEED_CYCLE.length] });
+  };
 
   return (
-    <div className="ink-topbar" style={{ position: 'relative', zIndex: 20 }}>
+    <div className="ink-topbar combat-topbar" style={{ position: 'relative', zIndex: 20 }}>
       <span className="ink-topbar-title">大回合 {combat.round}</span>
       <ActionTimeline
         units={combat.units}
         turnOrder={combat.turnOrder}
-        activeUnitId={combat.activeUnitId}
+        activeUnitId={vfx.clash ? vfx.clash.attackerId : combat.activeUnitId}
+        positionBadge
+        avatarOf={avatarOf}
         nameOf={(unitId) => {
           const unit = combat.units.find((candidate) => candidate.unitId === unitId);
           if (!unit) return '无名弟子';
@@ -52,19 +114,28 @@ export function CombatTopBar(): JSX.Element | null {
         }}
       />
       <span className="ink-topbar-spacer" />
-      <Tooltip title={`迷障 ${combat.miasma}/100 · ${tier.label}`} content={tier.effectText}>
-        <span className={`ink-badge miasma${combat.miasma >= 46 ? ' danger' : ''}`}>
-          {resolveAsset('ui.mist_cloud_badge').src && (
-            <img src={resolveAsset('ui.mist_cloud_badge').src!} alt="" className="ink-mist-icon" draggable={false} />
-          )}
-          <span>迷障：{tier.label}</span>
-        </span>
-      </Tooltip>
-      <div style={{ width: 96 }}>
-        <BrushProgressBar value={combat.miasma} max={100} tone="miasma" height={7} />
-      </div>
+      <button type="button" className="ink-btn combat-speed-btn" onClick={cycleSpeed} title="按 1x / 1.5x / 2x 循环切换战斗倍速">
+        倍速 {settings.battleSpeed}x
+      </button>
+      <BgmControl buttonClassName="ink-btn" popoverPlacement="bottom" />
       <button type="button" className="ink-btn" onClick={() => setLogOpen(!logOpen)}>
         {logOpen ? '收起日志' : '战斗日志'}
+      </button>
+      <button
+        type="button"
+        className="ink-btn"
+        onClick={() =>
+          requestConfirm({
+            title: '撤离战斗',
+            body: '逃跑将全队道心 -40，并返回舆图（本次战斗奖励放弃）。',
+            confirmLabel: '确认逃跑',
+            cancelLabel: '继续战斗',
+            bannerKey: 'ui.banner.flee',
+            onConfirm: fleeBattle,
+          })
+        }
+      >
+        逃跑
       </button>
 
       {logOpen && (
@@ -91,7 +162,7 @@ export interface CombatBottomBarProps {
   onSelectPotion: (itemId: string | null) => void;
 }
 
-/** 底栏：技能 + 换位 + 结束回合、当前行动属性与装备、右下 12 格行囊 */
+/** 紧凑均衡三栏底栏：左实时状态 / 中灵技主台 / 右 4×3 大格行囊 */
 export function CombatBottomBar({ pendingPotion, onSelectPotion }: CombatBottomBarProps): JSX.Element | null {
   const combat = useGameStore((state) => state.combat);
   const save = useGameStore((state) => state.save);
@@ -100,27 +171,59 @@ export function CombatBottomBar({ pendingPotion, onSelectPotion }: CombatBottomB
   const selectSkill = useGameStore((state) => state.selectSkill);
   const toggleSwapMode = useGameStore((state) => state.toggleSwapMode);
   const endTurn = useGameStore((state) => state.endTurn);
+  const useWardOrbInCombat = useGameStore((state) => state.useWardOrbInCombat);
   const castSkill = useGameStore((state) => state.castSkill);
   const legalTargetsFor = useGameStore((state) => state.legalTargetsFor);
   const pushToast = useGameStore((state) => state.pushToast);
+  const resolving = useGameStore((state) => state.resolving);
+  const openDisciplePanel = useGameStore((state) => state.openDisciplePanel);
+  const hoveredSkillId = useGameStore((state) => state.hoveredSkillId);
+  const setHoveredSkill = useGameStore((state) => state.setHoveredSkill);
 
   const active = useGameStore(activeUnit);
   if (!combat || !save || !active) return null;
 
   const isPlayerTurn = active.faction === 'player';
+  const daoPhaseBadge = daoPhaseBadgeOf(active);
   const rosterNames = rosterNamesOf(save);
-  const skillIds = Object.keys(active.skillCooldowns).filter((id) => SKILLS[id]).slice(0, 4);
-  const swapBlocked = active.ap < SWAP_AP_COST || active.statuses.some((status) => status.kind === 'root');
+  const skillIds = sortSkillIdsByApCost(
+    Object.keys(active.skillCooldowns).filter((id) => SKILLS[id]),
+    combat.skillLevelsByUnit?.[active.unitId] ?? save.disciples[active.sourceId]?.skillLevels,
+  ).slice(0, 4);
+  const freeSwap = isEnlightenmentActive(active)
+    && (ENLIGHTENMENTS[active.lockedEnlightenmentId ?? '']?.flags ?? []).includes('free_swap');
+  const extraSwapCost = combat.stats[active.unitId]?.traitFlags?.includes('swap_extra_ap') ? 1 : 0;
+  const swapCost = freeSwap ? 0 : SWAP_AP_COST + extraSwapCost;
+  const swapBlocked = active.ap < swapCost || active.statuses.some((status) => status.kind === 'root');
+  const pendingSkillId = hoveredSkillId || selectedSkillId;
+  const pendingAp = pendingSkillId && SKILLS[pendingSkillId]
+    ? describeSkillEffects(SKILLS[pendingSkillId], save.disciples[active.sourceId]?.skillLevels[pendingSkillId] ?? 1).ap
+    : 0;
 
   const disciple = save.disciples[active.sourceId];
   const equipment = disciple?.treasureIds.filter((id): id is string => id !== null) ?? [];
+  const maxSlots = resolveMaxSlots(
+    save.activeExpedition
+      ? save.activeExpedition.partyOrder.map((id) => save.disciples[id]?.treasureIds ?? [])
+      : Object.values(save.disciples).map((member) => member.treasureIds),
+  );
+  const liveStats = applyStatuses(combat.stats[active.unitId] ?? {
+    maxHp: active.maxHp, atk: 0, critRate: 0, hitRate: 0, evasion: 0, speed: 0,
+    resistances: { metal: 0, wood: 0, water: 0, fire: 0, earth: 0 },
+    deathDoorResist: active.deathDoorResist, skillMultiplier: 1, daoHeartTakenMultiplier: 1, apBonus: 0, apMax: 0,
+  }, active.statuses);
 
   const handleSkill = (skillId: string): void => {
+    if (resolving) return;
     const skill = SKILLS[skillId];
     if (!skill) return;
     const legal = legalTargetsFor(skillId);
     if (legal.length === 0) {
       pushToast('此刻没有可选目标', 'warn');
+      return;
+    }
+    if (isAoeSkill(skill) || skill.targetKind === 'self') {
+      castSkill(skillId, undefined);
       return;
     }
     const needsChoice = skill.targetKind === 'enemy' || skill.targetKind === 'ally';
@@ -132,120 +235,188 @@ export function CombatBottomBar({ pendingPotion, onSelectPotion }: CombatBottomB
   };
 
   return (
-    <div className="ink-row" style={{ alignItems: 'stretch', gap: 12 }}>
-      <div className="ink-grow ink-col" style={{ gap: 8 }}>
-        <div className="ink-panel">
-          <div className="ink-panel-body ink-col" style={{ gap: 8 }}>
-            <div className="ink-skill-row">
-              {skillIds.map((skillId, index) => {
-                const skill = SKILLS[skillId];
-                const level = disciple?.skillLevels[skillId] ?? 1;
-                const effective = getSkillAtLevel(skill, level);
-                const cooldown = active.skillCooldowns[skillId] ?? 0;
-                const slotOk = skill.castSlots.includes(active.position);
-                const disabled = !isPlayerTurn || cooldown > 0 || active.ap < effective.ap || !slotOk;
+    <div className="combat-bottom-dock">
+      <div className="ink-panel combat-stats-col combat-dock-secondary">
+        <header className="ink-panel-head">
+          <span className="combat-stats-head-name">{disciple?.name ?? nameOfUnit(active, rosterNames)}</span>
+          <span className="ink-panel-sub ink-row" style={{ gap: 6 }}>
+            {daoPhaseBadge && (
+              <Tooltip placement="top" title={daoPhaseBadge.title} content={daoPhaseBadge.content}>
+                <span className={`combat-dao-phase-badge is-dao-${daoPhaseBadge.phase}`}>{daoPhaseBadge.label}</span>
+              </Tooltip>
+            )}
+            <span style={{ whiteSpace: 'nowrap' }}>{active.position}号位·{ELEMENT_LABELS[active.element]}</span>
+            {disciple && (
+              <button
+                type="button"
+                className="combat-inspect-btn"
+                onClick={() => openDisciplePanel(active.sourceId)}
+              >
+                详情
+              </button>
+            )}
+          </span>
+        </header>
+        <div className="ink-panel-body ink-col" style={{ gap: 4 }}>
+          <div className="combat-stats-grid">
+            <span className="combat-stat-cell"><em className="combat-stat-label"><StatIcon kind="atk" size={14} /><span>灵力</span></em><strong>{Math.round(liveStats.atk)}</strong></span>
+            <span className="combat-stat-cell"><em className="combat-stat-label"><StatIcon kind="speed" size={14} /><span>速度</span></em><strong>{Math.round(liveStats.speed)}</strong></span>
+            <span className="combat-stat-cell"><em className="combat-stat-label"><StatIcon kind="crit" size={14} /><span>暴击</span></em><strong>{Math.round(liveStats.critRate)}%</strong></span>
+            <span className="combat-stat-cell"><em className="combat-stat-label"><StatIcon kind="hit" size={14} /><span>命中</span></em><strong>{Math.round(liveStats.hitRate)}%</strong></span>
+            <span className="combat-stat-cell"><em className="combat-stat-label"><StatIcon kind="evasion" size={14} /><span>闪避</span></em><strong>{Math.round(liveStats.evasion)}%</strong></span>
+            <span className="combat-stat-cell"><em className="combat-stat-label"><StatIcon kind="deathDoorResist" size={14} /><span>濒死抗性</span></em><strong>{active.deathDoorResist}%</strong></span>
+          </div>
+          <div className="combat-resist-grid" aria-label="五行抗性">
+            {(Object.keys(ELEMENT_LABELS) as ElementType[]).map((element) => (
+              <span key={element} className={`combat-resist-item el-${element}`}>
+                <span className="combat-resist-el">
+                  <ElementIcon element={element} size={13} />
+                  <span>{ELEMENT_LABELS[element]}</span>
+                </span>
+                <strong>{Math.round(liveStats.resistances[element])}%</strong>
+              </span>
+            ))}
+          </div>
+          <div className="combat-equip-row">
+            <span className="ink-muted">法宝（{equipment.length}/3）</span>
+            <div className="ink-row wrap" style={{ gap: 4 }}>
+              {equipment.map((id) => {
+                const iconKey = getTreasureAssetKey(id);
+                const treasure = TREASURES[id];
+                const pres = treasure ? describeTreasure(treasure) : null;
                 return (
                   <Tooltip
-                    key={skillId}
-                    placement="top"
-                    title={`${index + 1}. ${skill.name} Lv.${level}`}
-                    content={`AP ${effective.ap} · CD ${effective.cd} · 倍率 ×${effective.power.toFixed(2)}${cooldown > 0 ? ` · 冷却 ${cooldown}` : ''}${slotOk ? '' : ' · 站位不可用'}`}
+                    key={id}
+                    title={pres ? `${pres.title} · ${pres.tierLabel}` : id}
+                    content={pres ? pres.summary : `${TIER_LABELS[treasure?.tier ?? 'huang']} · 装备中`}
                   >
-                    <button
-                      type="button"
-                      className={`ink-skill-btn${selectedSkillId === skillId ? ' selected' : ''}`}
-                      disabled={disabled}
-                      onClick={() => handleSkill(skillId)}
-                    >
-                      <span>
-                        {index + 1}. {skill.name}
-                      </span>
-                      <span className="ink-skill-meta">
-                        AP {effective.ap} · CD {cooldown > 0 ? cooldown : effective.cd}
-                      </span>
-                    </button>
+                    <span className="ink-trait equipment-chip">
+                      {iconKey && <InkAssetImage assetKey={iconKey} fit="cover" transparent hideLabel size="sm" className="equipment-icon" />}
+                      {treasure?.name ?? id}
+                    </span>
                   </Tooltip>
                 );
               })}
-            </div>
-            <div className="ink-row" style={{ gap: 6 }}>
-              <button
-                type="button"
-                className={`ink-btn${swapMode ? ' active' : ''}`}
-                disabled={!isPlayerTurn || swapBlocked}
-                onClick={toggleSwapMode}
-                title={swapBlocked ? 'AP 不足或被定身' : '点击后选择相邻队友'}
-              >
-                换位 (1AP)
-              </button>
-              <button type="button" className="ink-btn" disabled={!isPlayerTurn} onClick={endTurn}>
-                结束回合
-              </button>
-              {selectedSkillId && <span className="ink-muted">已选技：舞台亮起的合法目标可点击</span>}
-              {swapMode && <span className="ink-muted">换位模式：仅相邻队友脚下亮起朱砂圈</span>}
-              {pendingPotion && <span className="ink-muted">已取丹药：点击友方目标服用</span>}
-            </div>
-          </div>
-        </div>
-
-        <div className="ink-panel">
-          <header className="ink-panel-head">
-            <span>当前行动：{disciple?.name ?? nameOfUnit(active, rosterNames)}</span>
-            <span className="ink-panel-sub">
-              <ApOrbs ap={active.ap} maxAp={active.maxAp} />
-            </span>
-          </header>
-          <div className="ink-panel-body ink-row" style={{ alignItems: 'flex-start', gap: 14 }}>
-            <div className="ink-kv" style={{ minWidth: 210 }}>
-              <span>生命</span>
-              <strong>
-                {active.hp}/{active.maxHp}
-                {active.shield > 0 ? `（盾 ${active.shield}）` : ''}
-              </strong>
-              <span>道心</span>
-              <strong style={{ color: active.daoHeart <= -100 ? '#8f3229' : undefined }}>{active.daoHeart}</strong>
-              <span>濒死抗性</span>
-              <strong>{active.deathDoorResist}%</strong>
-              <span>五行抗性</span>
-              <strong>
-                {(Object.keys(ELEMENT_LABELS) as ElementType[])
-                  .map((element) => `${ELEMENT_LABELS[element]}${combat.stats[active.unitId]?.resistances[element] ?? 0}`)
-                  .join(' / ')}
-              </strong>
-            </div>
-            <div className="ink-col tight" style={{ flex: 1 }}>
-              <span className="ink-muted">装备法宝（{equipment.length}/3）</span>
-              <div className="ink-row wrap" style={{ gap: 6 }}>
-                {equipment.map((id) => (
-                  <Tooltip key={id} title={TREASURES[id]?.name ?? id} content={`${TIER_LABELS[TREASURES[id]?.tier ?? 'huang']} · 装备中`}>
-                    <span className="ink-trait">{TREASURES[id]?.name ?? id}</span>
-                  </Tooltip>
-                ))}
-                {equipment.length === 0 && <span className="ink-muted">无</span>}
-              </div>
-              <span className="ink-muted">丹药各自独立 1 CD，点击行囊中的丹药即可服用</span>
+              {equipment.length === 0 && <span className="ink-muted">无</span>}
             </div>
           </div>
         </div>
       </div>
 
-      <div style={{ width: 380 }}>
-        <div className="ink-panel">
+      <div className="ink-panel combat-skill-col combat-dock-primary">
+        <header className="ink-panel-head">
+          <span>灵技施放</span>
+          <span className="ink-panel-sub">
+            <ApOrbs ap={active.ap} maxAp={active.maxAp} pending={pendingAp} />
+          </span>
+        </header>
+        <div className="ink-panel-body ink-col" style={{ gap: 4 }}>
+          <div className="ink-skill-row is-tactical-grid">
+            {skillIds.map((skillId, index) => {
+              const skill = SKILLS[skillId];
+              const level = disciple?.skillLevels[skillId] ?? 1;
+              const presentation = describeSkillEffects(skill, level, { atk: liveStats.atk, skillMultiplier: liveStats.skillMultiplier });
+              const cooldown = active.skillCooldowns[skillId] ?? 0;
+              const slotOk = skill.castSlots.includes(active.position);
+              const apOk = active.ap >= presentation.ap;
+              const disabled = resolving || !isPlayerTurn || cooldown > 0 || !apOk || !slotOk;
+              const liveCdText = formatLiveCooldown(cooldown, false);
+              const iconKey = getSkillAssetKey(skillId);
+              const reason = cooldown > 0 ? `冷却 ${cooldown}` : !slotOk ? '站位不符' : !apOk ? `缺 ${presentation.ap - active.ap} 灵气` : '';
+
+              const tooltipContent = (
+                <div className="ink-skill-tooltip-list">
+                  <div>
+                    {ELEMENT_LABELS[skill.element]}系 · 行动点 {presentation.ap} · {presentation.cdText}
+                  </div>
+                  <div className="ink-skill-tooltip-pos">
+                    <SkillSlotDiagram skill={skill} currentPosition={active.position} showText />
+                  </div>
+                  {presentation.fullLines.map((line) => (
+                    <div key={line}>{line}</div>
+                  ))}
+                  {liveCdText && <div className="ink-skill-tooltip-warn">{liveCdText}</div>}
+                  {!slotOk && <div className="ink-skill-tooltip-warn">当前站位 {active.position} 号位不可施放</div>}
+                  {slotOk && cooldown === 0 && !apOk && <div className="ink-skill-tooltip-warn">行动点不足（需 {presentation.ap}）</div>}
+                </div>
+              );
+
+              return (
+                <Tooltip
+                  key={skillId}
+                  placement="top"
+                  title={`${index + 1}. ${skill.name} · Lv.${level}`}
+                  content={tooltipContent}
+                >
+                  <button
+                    type="button"
+                    className={`ink-skill-card-btn${selectedSkillId === skillId ? ' selected' : ''}${cooldown > 0 ? ' is-cooling' : ''}${!slotOk ? ' is-slot-mismatch' : ''}`}
+                    disabled={disabled}
+                    aria-label={`${index + 1}. ${skill.name} Lv.${level}`}
+                    onMouseEnter={() => {
+                      if (!disabled) setHoveredSkill(skillId);
+                    }}
+                    onMouseLeave={() => setHoveredSkill(null)}
+                    onClick={() => handleSkill(skillId)}
+                  >
+                    <span className="ink-skill-card-head">
+                      <span className="ink-skill-card-name">{skill.name}</span>
+                      <span className="ink-skill-ap-badge">{presentation.ap} 灵气</span>
+                    </span>
+                    <span className="ink-skill-card-icon">
+                      {iconKey && <InkAssetImage assetKey={iconKey} fit="cover" transparent hideLabel className="skill-icon-img" />}
+                      <span className="combat-skill-hotkey">{index + 1}</span>
+                      {cooldown > 0 && <span className="combat-skill-cd-veil">{cooldown}</span>}
+                    </span>
+                    <span className="ink-skill-card-positions">
+                      <SkillSlotDiagram skill={skill} currentPosition={active.position} compact showSideLabels />
+                    </span>
+                    {reason && <span className="ink-skill-card-reason">{reason}</span>}
+                  </button>
+                </Tooltip>
+              );
+            })}
+          </div>
+          <div className="combat-action-row">
+            <button
+              type="button"
+              className={`ink-btn${swapMode ? ' active' : ''}`}
+              disabled={resolving || !isPlayerTurn || swapBlocked}
+              onClick={toggleSwapMode}
+              title={swapBlocked ? '行动点不足或被定身' : '点击后选择相邻队友'}
+            >
+              换位 ({swapCost}灵气 · W)
+            </button>
+            <button type="button" className="ink-btn active" disabled={resolving || !isPlayerTurn} onClick={endTurn}>
+              结束回合 (Space)
+            </button>
+            {resolving && <span className="ink-badge danger">{isPlayerTurn ? '招式演出中…' : '敌方行动中…'}</span>}
+            {selectedSkillId && <span className="ink-badge danger">已选技：请点击舞台亮起目标</span>}
+            {swapMode && <span className="ink-badge danger">换位模式：请点击亮起朱砂圈队友</span>}
+            {pendingPotion && <span className="ink-badge danger">已取丹药：请点击友方目标服用</span>}
+          </div>
+        </div>
+      </div>
+
+      <div className="combat-backpack-col">
+        <div className="ink-panel ink-bag-panel combat-dock-secondary">
           <header className="ink-panel-head">
-            <span>行囊（{(combat.backpack ?? []).length} / 12 格）</span>
-            <span className="ink-panel-sub">丹药可点击</span>
+            <span>行囊（{(combat.backpack ?? []).length} / {maxSlots}）</span>
           </header>
-          <div className="ink-panel-body">
+          <div className="ink-panel-body ink-bag-panel-body">
             <BackpackGrid
               slots={combat.backpack ?? []}
-              maxSlots={12}
-              interactive
+              maxSlots={maxSlots}
+              columns={4}
+              interactive={!resolving && isPlayerTurn}
+              activeAp={active.ap}
               potionCooldowns={active.potionCooldowns}
-              onUsePotion={(itemId) => onSelectPotion(pendingPotion === itemId ? null : itemId)}
+              onUseWardOrb={useWardOrbInCombat}
+              onUsePotion={(itemId) => {
+                if (resolving) return;
+                onSelectPotion(pendingPotion === itemId ? null : itemId);
+              }}
             />
-            <div className="ink-muted" style={{ marginTop: 6 }}>
-              回血丹 / 清心丹 / 净厄丹各自独立 1 CD；食物、破障珠与宝物灰显只读。
-            </div>
           </div>
         </div>
       </div>

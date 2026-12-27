@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import { useGameStore } from '../../store/useGameStore';
-import { hasSave } from '../../services/SaveService';
 import { preloadAssets } from '../../services/AssetLoader';
 import { BOOT_MANIFEST } from '../../data/manifests/boot.manifest';
 
@@ -8,8 +7,6 @@ import { BOOT_MANIFEST } from '../../data/manifests/boot.manifest';
 export function BootScene(): JSX.Element {
   const startLoading = useGameStore((state) => state.startLoading);
   const setBootReady = useGameStore((state) => state.setBootReady);
-  const bootReady = useGameStore((state) => state.bootReady);
-  const canResume = hasSave();
 
   useEffect(() => {
     let cancelled = false;
@@ -27,26 +24,37 @@ export function BootScene(): JSX.Element {
 
   return (
     <div className="wxmj-scene" style={{ display: 'grid', placeItems: 'center' }}>
-      <div className="ink-col ink-center" style={{ gap: 18 }}>
+      <div className="ink-col ink-center" style={{ gap: 20 }}>
         <div
           style={{
-            width: 88,
-            height: 88,
+            position: 'relative',
+            width: 108,
+            height: 108,
             display: 'grid',
             placeItems: 'center',
-            border: '2px solid #8f3229',
-            color: '#8f3229',
-            fontSize: 30,
-            letterSpacing: '0.1em',
-            transform: 'rotate(-3deg)',
-            animation: 'ink-toast-in 0.9s ease',
+            borderRadius: '50%',
+            border: '1px solid var(--ink-line)',
+            background: 'radial-gradient(circle, rgba(250,247,240,0.95) 0%, rgba(239,233,220,0.5) 100%)',
+            boxShadow: '0 10px 28px rgba(140, 42, 33, 0.14)',
+            animation: 'ink-toast-in 0.85s var(--ink-ease)',
           }}
         >
-          问心
-        </div>
-        <div className="ink-title-sub">水墨问心 · 秘境长卷</div>
-        <div className="ink-muted">
-          {bootReady ? '资产清单已校验' : '正在校验资产清单…'} · {canResume ? '检测到本地存档' : '未发现本地存档'}
+          <div
+            className="ink-boot-seal"
+            style={{
+              width: 78,
+              height: 78,
+              display: 'grid',
+              placeItems: 'center',
+              border: '2px solid var(--ink-cinnabar)',
+              borderRadius: 4,
+              color: 'var(--ink-cinnabar)',
+              background: 'rgba(179, 58, 46, 0.06)',
+              transform: 'rotate(-3deg)',
+            }}
+          >
+            问心
+          </div>
         </div>
       </div>
     </div>

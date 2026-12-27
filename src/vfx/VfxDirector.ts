@@ -1,14 +1,82 @@
 import type { AssetKey } from '../core/types/asset.types';
 import type { GameEvent } from '../core/events/GameEvents';
 import type { EventBus } from '../core/events/EventBus';
+import type { ElementType, StatusInstance } from '../core/types/common.types';
+import { SKILL_LIST } from '../data/tables/skills.table';
 
 export type FloatTone = 'damage' | 'heal' | 'dao' | 'crit' | 'shield' | 'info';
+export type TransientPose = 'attack' | 'hit' | 'heal' | 'shield';
+export type StageShake = 'light' | 'heavy';
+
+export type CombatEffectKind =
+  | 'slash_metal' | 'vine_wood' | 'tide_water' | 'flame_fire' | 'quake_earth' | 'claw_dark'
+  | 'cast_aura' | 'impact_ring' | 'evade_whoosh' | 'debuff_hex'
+  | 'hit_burst' | 'crit_burst' | 'shield_break'
+  | 'heal_lotus' | 'shield_ward' | 'dao_bless' | 'buff_surge';
+
+export interface UnitEffectInstance {
+  id: number;
+  unitId: string;
+  kind: CombatEffectKind;
+}
+
+export interface UnitVfxMeta {
+  name: string;
+  element: ElementType | 'none';
+  faction: 'player' | 'enemy';
+  originalFaction: 'player' | 'enemy';
+  sourceId: string;
+}
+
+export interface ActionClashTarget {
+  unitId: string;
+  name: string;
+  faction: 'player' | 'enemy';
+  artKey: AssetKey;
+  valueText?: string;
+  missed?: boolean;
+  berserk?: boolean;
+  debuffed?: boolean;
+  statusKinds?: StatusInstance['kind'][];
+  daoHeartText?: string;
+}
+
+export interface ActionClashState {
+  id: number;
+  kind: 'attack' | 'support';
+  attackerId: string;
+  attackerName: string;
+  attackerFaction: 'player' | 'enemy';
+  attackerArtKey: AssetKey;
+  attackerElement: ElementType | 'none';
+  skillName: string;
+  targetId?: string;
+  targetName?: string;
+  targetFaction?: 'player' | 'enemy';
+  targetArtKey?: AssetKey;
+  damageText?: string;
+  isCrit?: boolean;
+  supportText?: string;
+  effectKind: CombatEffectKind;
+  targets?: ActionClashTarget[];
+  attackerBerserk?: boolean;
+  targetBerserk?: boolean;
+  supportStatusKinds?: StatusInstance['kind'][];
+}
 
 export interface FloatingText {
   id: number;
   text: string;
   tone: FloatTone;
   unitId?: string;
+  stackIndex: number;
+}
+
+export interface UnitBark {
+  id: number;
+  unitId: string;
+  text: string;
+  tone: 'heroic' | 'crisis' | 'corrupt' | 'evade';
 }
 
 export interface CutInState {
@@ -17,49 +85,175 @@ export interface CutInState {
   unitName: string;
   kind: 'enlightened' | 'dusty' | 'broken';
   assetKey: AssetKey;
+  bgAssetKey: AssetKey;
   label: string;
 }
 
 export interface VfxSnapshot {
   cutIn: CutInState | null;
   floats: FloatingText[];
+  barks: UnitBark[];
   log: string[];
+  unitPoses: Record<string, TransientPose>;
+  stageShake: StageShake | null;
+  clash: ActionClashState | null;
+  unitEffects: UnitEffectInstance[];
 }
 
-const CUT_IN_LIFETIME = 1200;
+export const CUT_IN_LIFETIME = 2800;
 const FLOAT_LIFETIME = 1100;
+const BARK_LIFETIME = 2100;
+const POSE_DURATION: Record<TransientPose, number> = { attack: 720, hit: 620, heal: 640, shield: 640 };
+const SHAKE_DURATION: Record<StageShake, number> = { light: 240, heavy: 340 };
+const CLASH_ATTACK_DURATION = 1050;
+const CLASH_CRIT_DURATION = 1300;
+const CLASH_SUPPORT_DURATION = 1150;
 const MAX_LOG = 80;
 
-const CUT_IN_ASSETS: Record<CutInState['kind'], AssetKey> = {
-  enlightened: 'disciple.metal.cutin_enlightened',
-  dusty: 'disciple.metal.cutin_dusty',
-  broken: 'disciple.metal.cutin_broken',
+const CUT_IN_BG_ASSETS: Record<CutInState['kind'], AssetKey> = {
+  enlightened: 'scene.cutin_bg.enlightened',
+  dusty: 'scene.cutin_bg.dusty',
+  broken: 'scene.cutin_bg.broken',
 };
 
-const EVENT_TEXT: Partial<Record<GameEvent['type'], (event: GameEvent) => { text: string; tone: FloatTone } | null>> = {
+const ELEMENT_EFFECT: Record<ElementType, CombatEffectKind> = {
+  metal: 'slash_metal',
+  wood: 'vine_wood',
+  water: 'tide_water',
+  fire: 'flame_fire',
+  earth: 'quake_earth',
+};
+
+const ELEMENTS: ElementType[] = ['metal', 'wood', 'water', 'fire', 'earth'];
+
+const ALLY_SUPPORT_SKILL_NAMES = new Set(
+  SKILL_LIST.filter((skill) => skill.targetKind === 'ally' || skill.targetKind === 'all_allies').map((skill) => skill.name),
+);
+
+const EVENT_TEXT: Partial<Record<GameEvent['type'], (event: GameEvent) => { text: string; tone: FloatTone; unitId?: string } | null>> = {
   DAMAGE: (event) => (event.value ? { text: `-${Math.round(event.value)}`, tone: 'damage' } : null),
   HEAL: (event) => (event.value ? { text: `+${Math.round(event.value)}`, tone: 'heal' } : null),
   SHIELD_GAINED: (event) => (event.value ? { text: `盾 +${Math.round(event.value)}`, tone: 'shield' } : null),
+  SHIELD_BREAK: () => ({ text: '破盾', tone: 'shield' }),
   CRIT: () => ({ text: '暴击', tone: 'crit' }),
-  MISS: () => ({ text: '闪避', tone: 'info' }),
+  MISS: (event) => ({ text: '闪避', tone: 'info', unitId: event.targetId ?? event.unitId }),
   DAOHART_SHIFT: (event) => (event.value ? { text: `道心 ${event.value > 0 ? '+' : ''}${Math.round(event.value)}`, tone: 'dao' } : null),
   DEATH_DOOR: () => ({ text: '濒死', tone: 'dao' }),
+  DEATH_DOOR_SAVE: (event) => ({ text: event.label || '稳住', tone: 'heal' }),
   DEATH: () => ({ text: '阵亡', tone: 'dao' }),
+  STATUS_TICK: (event) => {
+    if (event.label === 'burn') return event.value ? { text: `-${Math.round(event.value)}`, tone: 'damage' } : null;
+    if (event.label === 'regen') return event.value ? { text: `+${Math.round(event.value)}`, tone: 'heal' } : null;
+    if (event.label === 'stun') return { text: '眩晕', tone: 'info' };
+    return null;
+  },
+  POSITION_SWAP: () => ({ text: '换位', tone: 'info' }),
+  FORCED_MOVE: () => ({ text: '位移', tone: 'info' }),
+  BERSERK_CLEARED: () => ({ text: '清醒', tone: 'heal' }),
+  CORRUPTION_CHAIN: () => ({ text: '道心震荡', tone: 'dao' }),
+  BERSERK_CHAIN: () => ({ text: '入魔连锁', tone: 'dao' }),
   FOOD_CHECK: (event) => ({ text: event.label === 'starved' ? '断粮' : '分粮', tone: event.label === 'starved' ? 'dao' : 'heal' }),
   MIASMA_CHANGED: (event) => (event.value !== undefined ? { text: `迷障 ${Math.round(event.value)}`, tone: 'info' } : null),
 };
 
+/** 正向状态 / 增益事件到中文角标的映射（供友方特写与攻击特写共用） */
+const BUFF_LABELS: Record<string, string> = {
+  regen: '回春',
+  crit_up: '暴击↑',
+  resist_up: '全抗↑',
+  taunt: '嘲讽',
+  guard: '护持',
+  pierce: '破甲',
+  cleanse: '净化',
+  atk_up: '灵盛',
+  hit_up: '命中↑',
+  evasion_up: '身法↑',
+  stun_resist: '抗晕',
+  shield_thorns: '盾刺',
+  next_damage_up: '蓄势',
+};
+
+/** 可作为 statusKinds 落入特写状态胶囊的正向状态（cleanse / ap_gain 仅保留在文案中） */
+const STATUS_KIND_SET = new Set<string>([
+  'regen', 'crit_up', 'resist_up', 'taunt', 'guard', 'pierce',
+  'atk_up', 'hit_up', 'evasion_up', 'stun_resist', 'shield_thorns', 'next_damage_up',
+]);
+
+/** 负面状态事件到中文角标的映射（供 debuff_hex 特效与攻击特写标记） */
+const DEBUFF_LABELS: Record<string, string> = {
+  burn: '灼烧',
+  slow: '迟缓',
+  root: '定身',
+  stun: '眩晕',
+  resist_down: '破抗',
+  atk_down: '灵衰',
+  evasion_down: '身法↓',
+  damage_taken_up: '易伤',
+};
+
+function isDebuffEvent(event: GameEvent): boolean {
+  return event.type === 'STATUS_APPLIED' && Boolean(DEBUFF_LABELS[event.label ?? '']);
+}
+
+function isBuffEvent(event: GameEvent): boolean {
+  if (event.type === 'STATUS_APPLIED') return Boolean(BUFF_LABELS[event.label ?? '']);
+  if (event.type === 'AP_GAINED') return event.label === 'ap_gain';
+  return false;
+}
+
+interface PendingBatch {
+  cast?: GameEvent;
+  potion?: GameEvent;
+  damages: GameEvent[];
+  misses: GameEvent[];
+  shieldBreaks: GameEvent[];
+  crit: boolean;
+  heals: GameEvent[];
+  shields: GameEvent[];
+  daohartShifts: GameEvent[];
+  buffs: GameEvent[];
+  debuffs: GameEvent[];
+  forcedMoves: GameEvent[];
+  eventOrder: Map<GameEvent, number>;
+  orderSeq: number;
+}
+
+function emptyBatch(): PendingBatch {
+  return {
+    damages: [], misses: [], shieldBreaks: [], crit: false,
+    heals: [], shields: [], daohartShifts: [], buffs: [], debuffs: [], forcedMoves: [],
+    eventOrder: new Map(), orderSeq: 0,
+  };
+}
+
 /** 单例演出调度：只做数据与计时，具体绘制交给 React 层 */
 export class VfxDirector {
-  private snapshot: VfxSnapshot = { cutIn: null, floats: [], log: [] };
+  private snapshot: VfxSnapshot = {
+    cutIn: null, floats: [], barks: [], log: [], unitPoses: {}, stageShake: null, clash: null, unitEffects: [],
+  };
   private readonly listeners = new Set<() => void>();
+  private readonly poseTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private shakeTimer: ReturnType<typeof setTimeout> | null = null;
   private sequence = 0;
   private timers = new Set<ReturnType<typeof setTimeout>>();
   private resolveUnitName: (unitId: string) => string = (unitId) => unitId;
+  private resolveUnitElement: (unitId: string) => ElementType | undefined = () => undefined;
+  private resolveUnitMeta: (unitId: string) => UnitVfxMeta | undefined = () => undefined;
   private speed = 1;
+  private pendingBatch: PendingBatch = emptyBatch();
+  private batchScheduled = false;
+  private cutInQueue: Array<{ kind: CutInState['kind']; unitId: string; label?: string }> = [];
 
   setUnitNameResolver(resolver: (unitId: string) => string): void {
     this.resolveUnitName = resolver;
+  }
+
+  setUnitElementResolver(resolver: (unitId: string) => ElementType | undefined): void {
+    this.resolveUnitElement = resolver;
+  }
+
+  setUnitMetaResolver(resolver: (unitId: string) => UnitVfxMeta | undefined): void {
+    this.resolveUnitMeta = resolver;
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -92,9 +286,19 @@ export class VfxDirector {
 
   pushFloat(text: string, tone: FloatTone, unitId?: string): void {
     const id = (this.sequence += 1);
-    this.patch({ floats: [...this.snapshot.floats.slice(-14), { id, text, tone, unitId }] });
+    const stackIndex = unitId ? this.snapshot.floats.filter((item) => item.unitId === unitId).length % 4 : 0;
+    this.patch({ floats: [...this.snapshot.floats.slice(-14), { id, text, tone, unitId, stackIndex }] });
     this.after(FLOAT_LIFETIME, () => {
       this.patch({ floats: this.snapshot.floats.filter((item) => item.id !== id) });
+    });
+  }
+
+  pushBark(unitId: string, text: string, tone: UnitBark['tone']): void {
+    const id = (this.sequence += 1);
+    const rest = this.snapshot.barks.filter((item) => item.unitId !== unitId);
+    this.patch({ barks: [...rest.slice(-5), { id, unitId, text, tone }] });
+    this.after(BARK_LIFETIME, () => {
+      this.patch({ barks: this.snapshot.barks.filter((item) => item.id !== id) });
     });
   }
 
@@ -107,36 +311,535 @@ export class VfxDirector {
     this.patch({ log: [] });
   }
 
+  triggerPose(unitId: string, pose: TransientPose, durationMs?: number): void {
+    const previous = this.poseTimers.get(unitId);
+    if (previous) {
+      clearTimeout(previous);
+      this.timers.delete(previous);
+      this.poseTimers.delete(unitId);
+    }
+    this.patch({ unitPoses: { ...this.snapshot.unitPoses, [unitId]: pose } });
+    const timer = setTimeout(() => {
+      this.timers.delete(timer);
+      this.poseTimers.delete(unitId);
+      const rest = { ...this.snapshot.unitPoses };
+      delete rest[unitId];
+      this.patch({ unitPoses: rest });
+    }, (durationMs ?? POSE_DURATION[pose]) / this.speed);
+    this.timers.add(timer);
+    this.poseTimers.set(unitId, timer);
+  }
+
+  private clearPose(unitId: string): void {
+    const timer = this.poseTimers.get(unitId);
+    if (timer) {
+      clearTimeout(timer);
+      this.timers.delete(timer);
+      this.poseTimers.delete(unitId);
+    }
+    if (this.snapshot.unitPoses[unitId]) {
+      const rest = { ...this.snapshot.unitPoses };
+      delete rest[unitId];
+      this.patch({ unitPoses: rest });
+    }
+  }
+
+  triggerShake(level: StageShake): void {
+    if (this.shakeTimer) {
+      clearTimeout(this.shakeTimer);
+      this.timers.delete(this.shakeTimer);
+    }
+    this.patch({ stageShake: level });
+    this.shakeTimer = setTimeout(() => {
+      this.timers.delete(this.shakeTimer as ReturnType<typeof setTimeout>);
+      this.shakeTimer = null;
+      this.patch({ stageShake: null });
+    }, SHAKE_DURATION[level] / this.speed);
+    this.timers.add(this.shakeTimer);
+  }
+
+  triggerUnitEffect(unitId: string, kind: CombatEffectKind, durationMs?: number): void {
+    const id = (this.sequence += 1);
+    this.patch({ unitEffects: [...this.snapshot.unitEffects.slice(-24), { id, unitId, kind }] });
+    this.after(durationMs ?? 720, () => {
+      this.patch({ unitEffects: this.snapshot.unitEffects.filter((item) => item.id !== id) });
+    });
+  }
+
+  showActionClash(clash: Omit<ActionClashState, 'id'>, durationMs?: number): void {
+    const id = (this.sequence += 1);
+    this.patch({ clash: { ...clash, id } });
+    this.after(durationMs ?? CLASH_ATTACK_DURATION, () => {
+      if (this.snapshot.clash?.id === id) this.patch({ clash: null });
+    });
+  }
+
+  private metaOf(unitId: string): UnitVfxMeta {
+    const resolved = this.resolveUnitMeta(unitId);
+    if (resolved) return resolved;
+    const body = unitId.replace(/^(player|enemy):/, '').replace(/:\d+$/, '');
+    const faction: 'player' | 'enemy' = unitId.startsWith('enemy:') ? 'enemy' : 'player';
+    return { name: unitId, element: this.resolveUnitElement(unitId) ?? 'none', faction, originalFaction: faction, sourceId: body };
+  }
+
+  private elementOf(unitId: string, meta: UnitVfxMeta): ElementType {
+    if (meta.element !== 'none') return meta.element;
+    const resolved = this.resolveUnitElement(unitId);
+    if (resolved) return resolved;
+    const text = `${meta.sourceId} ${unitId}`;
+    return ELEMENTS.find((element) => text.includes(element)) ?? 'metal';
+  }
+
+  private artKeyOf(unitId: string, meta: UnitVfxMeta, pose: 'attack' | 'hit' | 'idle'): AssetKey {
+    if (meta.originalFaction === 'player') {
+      return `disciple.${this.elementOf(unitId, meta)}.${pose}` as AssetKey;
+    }
+    const monster = meta.sourceId.replace(/^monster_/, '').replace(/:\d+$/, '') || 'rotten_wood_puppet';
+    return `monster.${monster}.${pose}` as AssetKey;
+  }
+
+  /** 将同帧事件批队列同步结算；dispatch 会自动在微任务中调用，单测可直接调用断言 */
+  flushPendingBatch(): void {
+    const batch = this.pendingBatch;
+    this.pendingBatch = emptyBatch();
+    this.batchScheduled = false;
+
+    for (const event of batch.heals) {
+      if (event.unitId) this.triggerUnitEffect(event.unitId, 'heal_lotus', 820);
+    }
+    for (const event of batch.shields) {
+      if (event.unitId) this.triggerUnitEffect(event.unitId, 'shield_ward', 820);
+    }
+    for (const event of batch.shieldBreaks) {
+      if (event.unitId) this.triggerUnitEffect(event.unitId, 'shield_break', 680);
+    }
+    for (const event of batch.daohartShifts) {
+      if (event.unitId && (event.value ?? 0) > 0) this.triggerUnitEffect(event.unitId, 'dao_bless', 780);
+    }
+
+    if (batch.cast?.unitId && (batch.damages.length > 0 || batch.misses.length > 0)) {
+      const attackerId = batch.cast.unitId;
+      const attackerMeta = this.metaOf(attackerId);
+      const effectKind: CombatEffectKind = attackerMeta.originalFaction === 'enemy'
+        ? 'claw_dark'
+        : ELEMENT_EFFECT[this.elementOf(attackerId, attackerMeta)];
+      const isCrit = batch.crit;
+      const totalDamage = batch.damages.reduce((sum, event) => sum + (event.value ?? 0), 0);
+      const ordered = [...batch.damages, ...batch.misses]
+        .sort((a, b) => (batch.eventOrder.get(a) ?? 0) - (batch.eventOrder.get(b) ?? 0));
+      const debuffIds = new Set(batch.debuffs.map((event) => event.unitId).filter((id): id is string => Boolean(id)));
+      const daoLossByUnit = new Map<string, number>();
+      for (const event of batch.daohartShifts) {
+        if (event.unitId && (event.value ?? 0) < 0) {
+          daoLossByUnit.set(event.unitId, (daoLossByUnit.get(event.unitId) ?? 0) + (event.value ?? 0));
+        }
+      }
+      const targets: ActionClashTarget[] = [];
+      const indexById = new Map<string, number>();
+      for (const event of ordered) {
+        const unitId = event.type === 'MISS' ? (event.targetId ?? event.unitId) : event.unitId;
+        if (!unitId) continue;
+        const meta = this.metaOf(unitId);
+        const isMiss = event.type === 'MISS';
+        const value = event.value ?? 0;
+        const name = meta.name === unitId ? this.resolveUnitName(unitId) : meta.name;
+        const daoLoss = daoLossByUnit.get(unitId) ?? 0;
+        const daoHeartText = daoLoss < 0 ? `道心 ${Math.round(daoLoss)}` : undefined;
+        const index = indexById.get(unitId);
+        if (index === undefined) {
+          indexById.set(unitId, targets.length);
+          targets.push({
+            unitId,
+            name,
+            faction: meta.faction,
+            artKey: this.artKeyOf(unitId, meta, isMiss ? 'idle' : 'hit'),
+            valueText: isMiss ? '闪避' : value > 0 ? `-${Math.round(value)}` : undefined,
+            missed: isMiss ? true : undefined,
+            berserk: this.isBerserkMeta(meta) || undefined,
+            debuffed: debuffIds.has(unitId) || undefined,
+            daoHeartText,
+          });
+        } else {
+          const existing = targets[index];
+          if (isMiss) {
+            existing.missed = true;
+            if (!existing.valueText) existing.valueText = '闪避';
+            existing.artKey = this.artKeyOf(unitId, meta, 'idle');
+          } else if (value > 0) {
+            const prev = existing.valueText?.startsWith('-') ? Math.abs(Number(existing.valueText.slice(1))) : 0;
+            existing.valueText = `-${Math.round(prev + value)}`;
+            existing.missed = undefined;
+            existing.artKey = this.artKeyOf(unitId, meta, 'hit');
+          }
+          if (debuffIds.has(unitId)) existing.debuffed = true;
+          if (daoHeartText) existing.daoHeartText = daoHeartText;
+        }
+      }
+      const first = targets[0];
+      const targetMeta = first ? this.metaOf(first.unitId) : undefined;
+      this.showActionClash({
+        kind: 'attack',
+        attackerId,
+        attackerName: attackerMeta.name === attackerId ? this.resolveUnitName(attackerId) : attackerMeta.name,
+        attackerFaction: attackerMeta.faction,
+        attackerArtKey: this.artKeyOf(attackerId, attackerMeta, 'attack'),
+        attackerElement: attackerMeta.element,
+        skillName: batch.cast.label ?? '灵技',
+        targetId: first?.unitId,
+        targetName: first?.name,
+        targetFaction: first?.faction,
+        targetArtKey: first?.artKey,
+        damageText: totalDamage > 0 ? `-${Math.round(totalDamage)}` : batch.misses.length > 0 ? '闪避' : undefined,
+        isCrit,
+        effectKind,
+        targets,
+        attackerBerserk: this.isBerserkMeta(attackerMeta) || undefined,
+        targetBerserk: targetMeta ? this.isBerserkMeta(targetMeta) || undefined : undefined,
+      }, isCrit ? CLASH_CRIT_DURATION : CLASH_ATTACK_DURATION);
+      this.triggerUnitEffect(attackerId, 'cast_aura', 920);
+      for (const damage of batch.damages) {
+        if (!damage.unitId) continue;
+        this.triggerUnitEffect(damage.unitId, effectKind, 1120);
+        this.triggerUnitEffect(damage.unitId, 'impact_ring', 960);
+        this.triggerUnitEffect(damage.unitId, isCrit ? 'crit_burst' : 'hit_burst', 1020);
+      }
+      for (const miss of batch.misses) {
+        const targetId = miss.targetId ?? miss.unitId;
+        if (targetId) this.triggerUnitEffect(targetId, 'evade_whoosh', 920);
+      }
+      for (const debuff of batch.debuffs) {
+        if (debuff.unitId) this.triggerUnitEffect(debuff.unitId, 'debuff_hex', 980);
+      }
+      return;
+    }
+
+    for (const debuff of batch.debuffs) {
+      if (debuff.unitId) this.triggerUnitEffect(debuff.unitId, 'debuff_hex', 980);
+    }
+
+    const source = batch.cast ?? batch.potion;
+    const positiveDao = batch.daohartShifts.filter((event) => (event.value ?? 0) > 0);
+    const supportSource = batch.heals[0]
+      ?? batch.shields[0]
+      ?? positiveDao[0]
+      ?? batch.buffs[0];
+    const hasSupport = batch.heals.length > 0
+      || batch.shields.length > 0
+      || positiveDao.length > 0
+      || batch.buffs.length > 0;
+    if (source?.unitId && batch.damages.length === 0 && hasSupport && supportSource) {
+      const attackerId = source.unitId;
+      const attackerMeta = this.metaOf(attackerId);
+      const healValue = batch.heals.reduce((sum, event) => sum + (event.value ?? 0), 0);
+      const shieldValue = batch.shields.reduce((sum, event) => sum + (event.value ?? 0), 0);
+      const daoValue = batch.daohartShifts.reduce((sum, event) => sum + Math.max(0, event.value ?? 0), 0);
+      const buffSummary: string[] = [];
+      let anyApGain = false;
+      for (const event of batch.buffs) {
+        if (event.type === 'STATUS_APPLIED') {
+          const label = BUFF_LABELS[event.label ?? ''];
+          if (label && !buffSummary.includes(label)) buffSummary.push(label);
+        } else if (event.type === 'AP_GAINED') {
+          anyApGain = true;
+        }
+      }
+      if (anyApGain) buffSummary.push('灵气 +1');
+      const supportText = healValue > 0
+        ? `+${Math.round(healValue)} 气血`
+        : shieldValue > 0
+          ? `盾 +${Math.round(shieldValue)}`
+          : daoValue > 0
+            ? `道心 +${Math.round(daoValue)}`
+            : buffSummary.length > 0
+              ? buffSummary.join(' · ')
+              : batch.heals.length > 0
+                ? '气血充盈'
+                : batch.shields.length > 0
+                  ? '护盾已满'
+                  : '灵气充盈';
+      const buffLabels = new Set(batch.buffs
+        .filter((event) => event.type === 'STATUS_APPLIED')
+        .map((event) => event.label ?? ''));
+      const hasBuffLabel = (...labels: string[]): boolean => labels.some((label) => buffLabels.has(label));
+      const effectKind: CombatEffectKind = batch.heals.length > 0 || hasBuffLabel('regen')
+        ? 'heal_lotus'
+        : batch.shields.length > 0 || hasBuffLabel('guard', 'taunt', 'resist_up', 'stun_resist', 'shield_thorns')
+          ? 'shield_ward'
+          : positiveDao.length > 0
+            ? 'dao_bless'
+            : 'buff_surge';
+      const perUnit = new Map<string, {
+        heal: number; shield: number; dao: number; buffs: string[]; ap: number;
+        healApplied: boolean; shieldApplied: boolean; statusKinds: StatusInstance['kind'][];
+      }>();
+      const order: string[] = [];
+      const supportEvents = [...batch.heals, ...batch.shields, ...positiveDao, ...batch.buffs]
+        .sort((a, b) => (batch.eventOrder.get(a) ?? 0) - (batch.eventOrder.get(b) ?? 0));
+      for (const event of supportEvents) {
+        const unitId = event.unitId;
+        if (!unitId) continue;
+        let entry = perUnit.get(unitId);
+        if (!entry) {
+          entry = { heal: 0, shield: 0, dao: 0, buffs: [], ap: 0, healApplied: false, shieldApplied: false, statusKinds: [] };
+          perUnit.set(unitId, entry);
+          order.push(unitId);
+        }
+        const value = event.value ?? 0;
+        if (event.type === 'HEAL') {
+          entry.heal += value;
+          entry.healApplied = true;
+        } else if (event.type === 'SHIELD_GAINED') {
+          entry.shield += value;
+          entry.shieldApplied = true;
+        } else if (event.type === 'DAOHART_SHIFT') entry.dao += Math.max(0, value);
+        else if (event.type === 'STATUS_APPLIED') {
+          const rawLabel = event.label ?? '';
+          const label = BUFF_LABELS[rawLabel];
+          if (label && !entry.buffs.includes(label)) entry.buffs.push(label);
+          if (STATUS_KIND_SET.has(rawLabel)) {
+            const kind = rawLabel as StatusInstance['kind'];
+            if (!entry.statusKinds.includes(kind)) entry.statusKinds.push(kind);
+          }
+        } else if (event.type === 'AP_GAINED') {
+          entry.ap += value;
+        }
+      }
+      const targets: ActionClashTarget[] = order.map((unitId) => {
+        const meta = this.metaOf(unitId);
+        const entry = perUnit.get(unitId)!;
+        const buffParts = [...entry.buffs, ...(entry.ap > 0 ? [`灵气 +${entry.ap}`] : [])].join(' · ');
+        const valueText = entry.heal > 0
+          ? `+${Math.round(entry.heal)} 气血`
+          : entry.shield > 0
+            ? `盾 +${Math.round(entry.shield)}`
+            : entry.dao > 0
+              ? `道心 +${Math.round(entry.dao)}`
+              : buffParts
+                || (entry.healApplied ? '气血充盈' : entry.shieldApplied ? '护盾已满' : undefined);
+        return {
+          unitId,
+          name: meta.name === unitId ? this.resolveUnitName(unitId) : meta.name,
+          faction: meta.faction,
+          artKey: this.artKeyOf(unitId, meta, 'idle'),
+          valueText,
+          berserk: this.isBerserkMeta(meta) || undefined,
+          statusKinds: entry.statusKinds.length > 0 ? entry.statusKinds : undefined,
+        };
+      });
+      const first = targets[0];
+      const targetId = first?.unitId ?? supportSource.unitId ?? attackerId;
+      const targetMeta = this.metaOf(targetId);
+      const supportStatusKinds: StatusInstance['kind'][] = [];
+      for (const target of targets) {
+        for (const kind of target.statusKinds ?? []) {
+          if (!supportStatusKinds.includes(kind)) supportStatusKinds.push(kind);
+        }
+      }
+      this.showActionClash({
+        kind: 'support',
+        attackerId,
+        attackerName: attackerMeta.name === attackerId ? this.resolveUnitName(attackerId) : attackerMeta.name,
+        attackerFaction: attackerMeta.faction,
+        attackerArtKey: this.artKeyOf(attackerId, attackerMeta, 'idle'),
+        attackerElement: attackerMeta.element,
+        skillName: source.label ?? (source.type === 'POTION_USED' ? '丹药援护' : '灵技'),
+        targetId,
+        targetName: first?.name ?? (targetMeta.name === targetId ? this.resolveUnitName(targetId) : targetMeta.name),
+        targetFaction: first?.faction ?? targetMeta.faction,
+        targetArtKey: first?.artKey ?? this.artKeyOf(targetId, targetMeta, 'idle'),
+        supportText,
+        effectKind,
+        targets,
+        attackerBerserk: this.isBerserkMeta(attackerMeta) || undefined,
+        targetBerserk: this.isBerserkMeta(targetMeta) || undefined,
+        supportStatusKinds: supportStatusKinds.length > 0 ? supportStatusKinds : undefined,
+      }, CLASH_SUPPORT_DURATION);
+      if (this.snapshot.unitPoses[attackerId] === 'attack') this.clearPose(attackerId);
+      const buffUnitIds = new Set(batch.buffs.map((event) => event.unitId).filter((id): id is string => Boolean(id)));
+      for (const unitId of buffUnitIds) {
+        this.triggerUnitEffect(unitId, 'buff_surge', 980);
+        if (effectKind !== 'buff_surge') this.triggerUnitEffect(unitId, effectKind, 1080);
+        this.triggerPose(unitId, effectKind === 'shield_ward' ? 'shield' : 'heal');
+      }
+      return;
+    }
+
+    if (
+      source?.unitId
+      && batch.damages.length === 0
+      && batch.misses.length === 0
+      && !hasSupport
+      && batch.debuffs.length === 0
+      && (batch.forcedMoves.length > 0 || batch.potion !== undefined || batch.daohartShifts.length > 0)
+    ) {
+      const attackerId = source.unitId;
+      const attackerMeta = this.metaOf(attackerId);
+      const targetId = batch.potion?.targetId ?? batch.forcedMoves[0]?.unitId ?? batch.daohartShifts[0]?.unitId ?? attackerId;
+      const targetMeta = this.metaOf(targetId);
+      const isMove = batch.forcedMoves.length > 0;
+      const supportText = isMove ? '身法腾挪' : '道心充盈';
+      const effectKind: CombatEffectKind = isMove ? 'evade_whoosh' : 'dao_bless';
+      const targetName = targetMeta.name === targetId ? this.resolveUnitName(targetId) : targetMeta.name;
+      const targetArtKey = this.artKeyOf(targetId, targetMeta, 'idle');
+      this.showActionClash({
+        kind: 'support',
+        attackerId,
+        attackerName: attackerMeta.name === attackerId ? this.resolveUnitName(attackerId) : attackerMeta.name,
+        attackerFaction: attackerMeta.faction,
+        attackerArtKey: this.artKeyOf(attackerId, attackerMeta, 'idle'),
+        attackerElement: attackerMeta.element,
+        skillName: source.label ?? (source.type === 'POTION_USED' ? '丹药援护' : '灵技'),
+        targetId,
+        targetName,
+        targetFaction: targetMeta.faction,
+        targetArtKey,
+        supportText,
+        effectKind,
+        targets: [{
+          unitId: targetId,
+          name: targetName,
+          faction: targetMeta.faction,
+          artKey: targetArtKey,
+          valueText: supportText,
+          berserk: this.isBerserkMeta(targetMeta) || undefined,
+        }],
+        attackerBerserk: this.isBerserkMeta(attackerMeta) || undefined,
+        targetBerserk: this.isBerserkMeta(targetMeta) || undefined,
+      }, CLASH_SUPPORT_DURATION);
+      if (this.snapshot.unitPoses[attackerId] === 'attack') this.clearPose(attackerId);
+      this.triggerUnitEffect(targetId, effectKind, 920);
+    }
+  }
+
+  hasActiveCutIn(): boolean {
+    return this.snapshot.cutIn !== null || this.cutInQueue.length > 0;
+  }
+
+  private isBerserkMeta(meta: UnitVfxMeta): boolean {
+    return meta.faction === 'enemy' && meta.originalFaction === 'player';
+  }
+
+  private enqueueCutIn(kind: CutInState['kind'], unitId: string, label?: string): void {
+    const active = this.snapshot.cutIn;
+    if (active && active.unitId === unitId && active.kind === kind) return;
+    if (this.cutInQueue.some((item) => item.unitId === unitId && item.kind === kind)) return;
+    if (!active) {
+      this.showCutIn(kind, unitId, label);
+      return;
+    }
+    this.cutInQueue.push({ kind, unitId, label });
+  }
+
+  private enqueueBatch(event: GameEvent): void {
+    const batch = this.pendingBatch;
+    const tracked = event.type === 'DAMAGE' || event.type === 'MISS'
+      || event.type === 'HEAL' || event.type === 'SHIELD_GAINED' || event.type === 'DAOHART_SHIFT'
+      || event.type === 'FORCED_MOVE'
+      || isBuffEvent(event) || isDebuffEvent(event);
+    if (tracked) batch.eventOrder.set(event, (batch.orderSeq += 1));
+    if (event.type === 'SKILL_CAST') batch.cast = event;
+    if (event.type === 'POTION_USED') batch.potion = event;
+    if (event.type === 'DAMAGE') batch.damages.push(event);
+    if (event.type === 'MISS') batch.misses.push(event);
+    if (event.type === 'SHIELD_BREAK') batch.shieldBreaks.push(event);
+    if (event.type === 'CRIT') batch.crit = true;
+    if (event.type === 'HEAL') batch.heals.push(event);
+    if (event.type === 'SHIELD_GAINED') batch.shields.push(event);
+    if (event.type === 'DAOHART_SHIFT') batch.daohartShifts.push(event);
+    if (event.type === 'FORCED_MOVE') batch.forcedMoves.push(event);
+    if (isBuffEvent(event)) batch.buffs.push(event);
+    if (isDebuffEvent(event)) batch.debuffs.push(event);
+    if (this.batchScheduled) return;
+    this.batchScheduled = true;
+    queueMicrotask(() => this.flushPendingBatch());
+  }
+
+  resetTransient(): void {
+    for (const timer of this.timers) clearTimeout(timer);
+    this.timers.clear();
+    this.poseTimers.clear();
+    this.shakeTimer = null;
+    this.pendingBatch = emptyBatch();
+    this.batchScheduled = false;
+    this.cutInQueue = [];
+    this.patch({ cutIn: null, floats: [], barks: [], unitPoses: {}, stageShake: null, clash: null, unitEffects: [] });
+  }
+
   showCutIn(kind: CutInState['kind'], unitId: string, label?: string): void {
     const id = (this.sequence += 1);
+    const el = this.resolveUnitElement(unitId) ?? 'metal';
     this.patch({
       cutIn: {
         id,
         unitId,
         unitName: this.resolveUnitName(unitId),
         kind,
-        assetKey: CUT_IN_ASSETS[kind],
-        label: label ?? (kind === 'enlightened' ? '通明' : kind === 'dusty' ? '蒙尘' : '破碎'),
+        assetKey: `disciple.${el}.cutin_${kind}` as AssetKey,
+        bgAssetKey: CUT_IN_BG_ASSETS[kind],
+        label: label ?? (kind === 'enlightened' ? '通明' : kind === 'dusty' ? '蒙尘' : '魔化'),
       },
     });
     this.after(CUT_IN_LIFETIME, () => {
-      if (this.snapshot.cutIn?.id === id) this.patch({ cutIn: null });
+      if (this.snapshot.cutIn?.id !== id) return;
+      const next = this.cutInQueue.shift();
+      if (next) this.showCutIn(next.kind, next.unitId, next.label);
+      else this.patch({ cutIn: null });
     });
   }
 
   dispatch(event: GameEvent): void {
+    if ((event.type === 'SKILL_CAST' || event.type === 'POTION_USED') && (this.pendingBatch.cast || this.pendingBatch.potion)) {
+      this.flushPendingBatch();
+    }
     const mapper = EVENT_TEXT[event.type];
     if (mapper) {
       const mapped = mapper(event);
-      if (mapped) this.pushFloat(mapped.text, mapped.tone, event.unitId);
+      if (mapped) this.pushFloat(mapped.text, mapped.tone, mapped.unitId ?? event.unitId);
     }
+    if (event.type === 'SKILL_CAST' && event.unitId && !ALLY_SUPPORT_SKILL_NAMES.has(event.label ?? '')) this.triggerPose(event.unitId, 'attack');
+    if (event.type === 'DAMAGE' && event.unitId) {
+      this.triggerPose(event.unitId, 'hit');
+      this.triggerShake('light');
+    }
+    if (event.type === 'CRIT') {
+      this.triggerShake('heavy');
+      const actorId = this.pendingBatch.cast?.unitId ?? event.unitId;
+      if (actorId && !actorId.startsWith('enemy:')) {
+        const el = this.elementOf(actorId, this.metaOf(actorId));
+        const critLine: Record<ElementType, string> = {
+          metal: '剑出无回。',
+          wood: '枯荣由我。',
+          water: '沧澜倾覆。',
+          fire: '离火焚天！',
+          earth: '岳镇山河！',
+        };
+        this.pushBark(actorId, critLine[el], 'heroic');
+      }
+    }
+    if (event.type === 'MISS') {
+      const dodgerId = event.targetId ?? event.unitId;
+      if (dodgerId && !dodgerId.startsWith('enemy:')) {
+        this.pushBark(dodgerId, '身如游云。', 'evade');
+      }
+    }
+    if (event.type === 'DEATH_DOOR' && event.unitId && !event.unitId.startsWith('enemy:')) {
+      this.pushBark(event.unitId, '尚能一战……', 'crisis');
+    }
+    if (event.type === 'DEATH_DOOR_SAVE' && event.unitId && !event.unitId.startsWith('enemy:')) {
+      this.pushBark(event.unitId, '岂可就此倒下！', 'heroic');
+    }
+    if (event.type === 'HEAL' && event.unitId) this.triggerPose(event.unitId, 'heal');
+    if (event.type === 'SHIELD_GAINED' && event.unitId) this.triggerPose(event.unitId, 'shield');
     if (event.type === 'DAOHART_PHASE_SHIFT' && event.unitId) {
       const phase = String(event.label ?? '');
       const kind = phase === 'enlightened' || phase === 'dusty' || phase === 'broken' ? phase : 'dusty';
-      this.showCutIn(kind, event.unitId);
+      this.enqueueCutIn(kind, event.unitId);
+      if (kind === 'dusty') this.pushBark(event.unitId, '心魔扰神……', 'corrupt');
+      else if (kind === 'broken') this.pushBark(event.unitId, '万念俱灰！', 'corrupt');
+      else if (kind === 'enlightened') this.pushBark(event.unitId, '灵台清明！', 'heroic');
     }
     if (event.type === 'BERSERK_CONVERTED' && Array.isArray(event.data?.unitIds)) {
-      for (const unitId of event.data.unitIds as string[]) this.showCutIn('broken', unitId);
+      for (const unitId of event.data.unitIds as string[]) this.enqueueCutIn('broken', unitId);
     }
     if (event.type === 'SKILL_CAST') this.pushLog(`${this.resolveUnitName(event.unitId ?? '')} · ${event.label ?? ''}`);
     if (event.type === 'ROUND_START' && event.value) this.pushLog(`第 ${event.value} 大回合`);
@@ -144,6 +847,10 @@ export class VfxDirector {
     if (event.type === 'DEFEAT') this.pushLog('全队覆没');
     if (event.type === 'FLEE') this.pushLog('撤离战斗');
     if (event.type === 'CHEST_OPENED') this.pushLog(`开启宝箱 +${event.value ?? 0} 灵石`);
+    this.enqueueBatch(event);
+    if ((event.type === 'TURN_END' || event.type === 'ROUND_START') && (this.pendingBatch.cast || this.pendingBatch.potion)) {
+      this.flushPendingBatch();
+    }
   }
 
   attach(bus: EventBus<GameEvent>): () => void {
@@ -153,9 +860,11 @@ export class VfxDirector {
   /** 逐个订阅 GameEvent 全集，返回解绑函数 */
   attachAll(bus: EventBus<GameEvent>): () => void {
     const types: GameEvent['type'][] = [
-      'DAMAGE', 'HEAL', 'SHIELD_GAINED', 'CRIT', 'MISS', 'DAOHART_SHIFT', 'DEATH_DOOR', 'DEATH',
-      'FOOD_CHECK', 'MIASMA_CHANGED', 'DAOHART_PHASE_SHIFT', 'BERSERK_CONVERTED', 'SKILL_CAST',
-      'ROUND_START', 'VICTORY', 'DEFEAT', 'FLEE', 'CHEST_OPENED', 'ENLIGHTENMENT_LOCKED',
+      'DAMAGE', 'HEAL', 'SHIELD_GAINED', 'SHIELD_BREAK', 'CRIT', 'MISS', 'DAOHART_SHIFT', 'DEATH_DOOR', 'DEATH_DOOR_SAVE', 'DEATH',
+      'STATUS_TICK', 'POSITION_SWAP', 'FORCED_MOVE', 'BERSERK_CLEARED', 'CORRUPTION_CHAIN', 'BERSERK_CHAIN',
+      'FOOD_CHECK', 'MIASMA_CHANGED', 'DAOHART_PHASE_SHIFT', 'BERSERK_CONVERTED', 'SKILL_CAST', 'POTION_USED',
+      'STATUS_APPLIED', 'AP_GAINED',
+      'ROUND_START', 'TURN_END', 'VICTORY', 'DEFEAT', 'FLEE', 'CHEST_OPENED', 'ENLIGHTENMENT_LOCKED',
     ];
     const disposers = types.map((type) => bus.on(type, (event) => this.dispatch(event)));
     return () => {
@@ -166,6 +875,11 @@ export class VfxDirector {
   dispose(): void {
     for (const timer of this.timers) clearTimeout(timer);
     this.timers.clear();
+    this.poseTimers.clear();
+    this.shakeTimer = null;
+    this.pendingBatch = emptyBatch();
+    this.batchScheduled = false;
+    this.cutInQueue = [];
     this.listeners.clear();
   }
 }

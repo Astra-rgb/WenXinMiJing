@@ -28,6 +28,23 @@ function shift(target: CombatUnit, delta: number): CombatUnit {
   return { ...target, daoHeart: Math.round(clamp(target.daoHeart + delta, DAO_HEART_MIN, DAO_HEART_MAX)) };
 }
 
+/** 连锁扣减队友道心：跨过 -100 / -200 时补发阶段事件并标记已连锁，不二次扩散 */
+function applyChainDamageToAllies(allies: CombatUnit[], delta: number, events: GameEvent[]): CombatUnit[] {
+  return allies.map((ally) => {
+    const before = ally.daoHeart;
+    let next = shift(ally, delta);
+    if (before > DUSTY_THRESHOLD && next.daoHeart <= DUSTY_THRESHOLD) {
+      next = { ...next, hasTriggeredDustyChain: true };
+      events.push({ type: 'DAOHART_PHASE_SHIFT', unitId: ally.unitId, label: 'dusty' });
+    }
+    if (before > BROKEN_THRESHOLD && next.daoHeart <= BROKEN_THRESHOLD) {
+      next = { ...next, hasTriggeredBrokenChain: true };
+      events.push({ type: 'DAOHART_PHASE_SHIFT', unitId: ally.unitId, label: 'broken' });
+    }
+    return next;
+  });
+}
+
 export function applyDaoHeartChange(
   unit: CombatUnit,
   delta: number,
@@ -47,7 +64,8 @@ export function applyDaoHeartChange(
     events.push({ type: 'DAOHART_SHIFT', unitId: unit.unitId, value: Math.round(scaledDelta) });
   }
 
-  if (updatedUnit.daoHeart >= ENLIGHTENMENT_THRESHOLD && before < ENLIGHTENMENT_THRESHOLD && !updatedUnit.lockedEnlightenmentId) {
+  const crossedEnlightenment = updatedUnit.daoHeart >= ENLIGHTENMENT_THRESHOLD && before < ENLIGHTENMENT_THRESHOLD;
+  if (crossedEnlightenment && !updatedUnit.lockedEnlightenmentId) {
     const picked = randomPick(rng, ENLIGHTENMENT_LIST);
     rng = picked.rngState;
     if (picked.value) {
@@ -58,20 +76,35 @@ export function applyDaoHeartChange(
         label: picked.value.name,
         data: { id: picked.value.id },
       });
+      // 首次锁定玄门护体：25% 最大生命护盾 + 2 回合 guard 免疫标记
+      if (picked.value.flags.includes('start_shield_25')) {
+        updatedUnit = {
+          ...updatedUnit,
+          shield: Math.round(updatedUnit.maxHp * 0.25),
+          statuses: [
+            ...updatedUnit.statuses,
+            { id: `guard:forced_move_immune:${unit.unitId}`, kind: 'guard', remainingTurns: 2, potency: 1 },
+          ],
+        };
+      }
     }
+  }
+  // 首次锁定或再次跨越 +100 均派发通明阶段事件
+  if (crossedEnlightenment) {
+    events.push({ type: 'DAOHART_PHASE_SHIFT', unitId: unit.unitId, label: 'enlightened' });
   }
 
   if (scaledDelta < 0) {
     if (before > DUSTY_THRESHOLD && updatedUnit.daoHeart <= DUSTY_THRESHOLD && !updatedUnit.hasTriggeredDustyChain) {
       updatedUnit = { ...updatedUnit, hasTriggeredDustyChain: true };
-      updatedAllies = updatedAllies.map((ally) => shift(ally, DUSTY_CHAIN_DAMAGE));
       events.push({ type: 'CORRUPTION_CHAIN', unitId: unit.unitId, value: DUSTY_CHAIN_DAMAGE });
+      updatedAllies = applyChainDamageToAllies(updatedAllies, DUSTY_CHAIN_DAMAGE, events);
       events.push({ type: 'DAOHART_PHASE_SHIFT', unitId: unit.unitId, label: 'dusty' });
     }
     if (before > BROKEN_THRESHOLD && updatedUnit.daoHeart <= BROKEN_THRESHOLD && !updatedUnit.hasTriggeredBrokenChain) {
       updatedUnit = { ...updatedUnit, hasTriggeredBrokenChain: true };
-      updatedAllies = updatedAllies.map((ally) => shift(ally, BROKEN_CHAIN_DAMAGE));
       events.push({ type: 'BERSERK_CHAIN', unitId: unit.unitId, value: BROKEN_CHAIN_DAMAGE });
+      updatedAllies = applyChainDamageToAllies(updatedAllies, BROKEN_CHAIN_DAMAGE, events);
       events.push({ type: 'DAOHART_PHASE_SHIFT', unitId: unit.unitId, label: 'broken' });
     }
   }

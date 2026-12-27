@@ -3,10 +3,10 @@ import type { AssetKey } from '../../core/types/asset.types';
 import { resolveAsset } from '../../data/manifests/assetRegistry';
 
 const TIER_ASSET_KEY: Record<QualityTier, AssetKey> = {
-  huang: 'ui.tier_yellow',
-  xuan: 'ui.tier_xuan',
-  di: 'ui.tier_di',
-  tian: 'ui.tier_tian',
+  huang: 'ui.tier.yellow',
+  xuan: 'ui.tier.mystic',
+  di: 'ui.tier.earth',
+  tian: 'ui.tier.heaven',
 };
 
 export interface TierBadgeProps {

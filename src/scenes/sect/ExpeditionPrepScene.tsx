@@ -1,34 +1,74 @@
+import { useState, type DragEvent } from 'react';
 import { useGameStore } from '../../store/useGameStore';
+import { resolvePartySlots } from '../../store/slices/expedition.slice';
 import {
-  OBJECTIVE_TEXT,
   TIER_LEVEL_TEXT,
   TIER_NAMES,
-  TIER_REWARD_TEXT,
   prepPartyLegal,
   selectRoster,
   selectRosterCap,
-  spiritRootLabelOf,
   tierUnlocked,
-  unlockProgress,
+  unlockConditionText,
 } from '../../store/selectors';
-import { canEnterTier } from '../../modules/sect/SectManager';
-import { initialMiasmaForTier } from '../../modules/expedition/MiasmaSystem';
-import { getMiasmaTier } from '../../modules/expedition/MiasmaSystem';
+import { getObjectiveBonusStones, OBJECTIVE_EXP_BONUS_RATIO, SELECTABLE_OBJECTIVE_TYPES } from '../../core/constants/economy.constants';
+import { TREASURES } from '../../data/tables/treasures.table';
+import { describeTreasure } from '../../data/treasurePresenter';
+import { Tooltip } from '../../ui/primitives/Tooltip';
+import { canEnterTier, getTierRewardOffer } from '../../modules/sect/SectManager';
+import { initialMiasmaForTier, getMiasmaTier } from '../../modules/expedition/MiasmaSystem';
 import { VermilionSealButton } from '../../ui/primitives/VermilionSealButton';
+import { InkAssetImage } from '../../ui/primitives/InkAssetImage';
 import { InkCanvasLayer } from '../../vfx/InkCanvasLayer';
+import { SpiritRootBadge } from '../../ui/primitives/SpiritRootBadge';
 import { DiscipleCard } from '../../ui/widgets/DiscipleCard';
 import { DisciplePanel } from './DisciplePanel';
 import { SCENE_IDS } from '../../core/constants/scene.constants';
-import type { ExpeditionTier } from '../../core/types/common.types';
+import { getTreasureAssetKey, resolveAsset } from '../../data/manifests/assetRegistry';
+import { spiritRootTierOf } from '../../store/selectors';
+import type { AssetKey } from '../../core/types/asset.types';
+import type { ExpeditionTier, QualityTier, SelectableObjectiveType } from '../../core/types/common.types';
+
+const CLEAR_TREASURE_RANK_LABELS: Record<QualityTier, string> = {
+  huang: '黄阶',
+  xuan: '玄阶',
+  di: '地阶',
+  tian: '天阶',
+};
+
+const BOUNTY_META: Record<SelectableObjectiveType, { name: string; condition: string }> = {
+  battle_hardened: {
+    name: '以战养战',
+    condition: '击溃 ≥ 4 场非终局战斗',
+  },
+  slay_miniboss: {
+    name: '斩首强敌',
+    condition: '击杀 ≥ 1 处中段强敌',
+  },
+  slay_elite: {
+    name: '诛灭终敌',
+    condition: '走完 9 层并击败终点 Boss',
+  },
+};
+
+function bountyRewardText(tier: ExpeditionTier, objectiveType: SelectableObjectiveType): string {
+  const stones = getObjectiveBonusStones(tier, objectiveType);
+  if (objectiveType === 'battle_hardened') {
+    return `悬赏灵石 +${stones} · 全队结算经验 +${Math.round(OBJECTIVE_EXP_BONUS_RATIO * 100)}%`;
+  }
+  return `纯灵石 +${stones}`;
+}
 
 const MAP_POSITIONS: { tier: ExpeditionTier; left: string; top: string }[] = [
-  { tier: 'outer', left: '12%', top: '54%' },
-  { tier: 'deep', left: '38%', top: '26%' },
-  { tier: 'abyss', left: '64%', top: '48%' },
-  { tier: 'ancient', left: '82%', top: '18%' },
+  { tier: 'outer', left: '16%', top: '66%' },
+  { tier: 'deep', left: '40%', top: '34%' },
+  { tier: 'abyss', left: '63%', top: '62%' },
+  { tier: 'ancient', left: '84%', top: '28%' },
 ];
 
-/** 出征整备：大地图选本 + 左栏详情 + 1–4 号位 + 右栏内门名单 + 右下「战前准备」 */
+/** 从左到右展示 4 号位 → 3 号位 → 2 号位 → 1 号位（slotIndex 0..3 与 CombatEngine 1..4 号位对齐） */
+const DISPLAY_SLOTS: readonly (0 | 1 | 2 | 3)[] = [3, 2, 1, 0];
+
+/** 出征整备：大地图选本 + 左栏详情 + 1–4 号位 + 右栏内门名单 + 居中「战前准备」 */
 export function ExpeditionPrepScene(): JSX.Element {
   const store = useGameStore();
   const save = useGameStore((state) => state.save);
@@ -38,11 +78,14 @@ export function ExpeditionPrepScene(): JSX.Element {
   const setPrepTier = useGameStore((state) => state.setPrepTier);
   const togglePrepParty = useGameStore((state) => state.togglePrepParty);
   const swapPrepParty = useGameStore((state) => state.swapPrepParty);
+  const assignPrepSlot = useGameStore((state) => state.assignPrepSlot);
+  const setPrepObjective = useGameStore((state) => state.setPrepObjective);
   const enterShop = useGameStore((state) => state.enterShop);
   const setScene = useGameStore((state) => state.setScene);
   const selectedDiscipleId = useGameStore((state) => state.selectedDiscipleId);
   const openDisciplePanel = useGameStore((state) => state.openDisciplePanel);
   const legal = useGameStore(prepPartyLegal);
+  const [dragOverSlot, setDragOverSlot] = useState<number | null>(null);
 
   if (!save) {
     return (
@@ -53,14 +96,57 @@ export function ExpeditionPrepScene(): JSX.Element {
   }
 
   const tier = prep.tier;
+  const tierLocked = !tierUnlocked(store, tier);
+  const tierUnlockText = unlockConditionText(store, tier);
   const miasma = initialMiasmaForTier(tier);
   const miasmaTier = getMiasmaTier(miasma);
-  const slots = [0, 1, 2, 3];
+  const rewardOffer = getTierRewardOffer(save, tier);
+  const clearTreasure = TREASURES[rewardOffer.treasureId];
+  const clearTreasureDesc = clearTreasure ? describeTreasure(clearTreasure) : null;
+  const clearTreasureIconKey = getTreasureAssetKey(rewardOffer.treasureId);
+  const minibossTreasure = rewardOffer.minibossTreasureId ? TREASURES[rewardOffer.minibossTreasureId] : undefined;
+  const minibossTreasureDesc = minibossTreasure ? describeTreasure(minibossTreasure) : null;
+  const partySlots = resolvePartySlots(prep);
+  const alivePartyCount = prep.partyIds.filter((id) => {
+    const member = save.disciples[id];
+    return Boolean(member) && member.status !== 'dead';
+  }).length;
+  const mapBgSrc = resolveAsset('scene.world_map').src;
+
+  const handleSlotDragStart = (event: DragEvent, slotIndex: number): void => {
+    event.dataTransfer.setData('application/x-wxmj-prep-slot', String(slotIndex));
+    event.dataTransfer.setData('text/plain', String(slotIndex));
+    event.dataTransfer.effectAllowed = 'move';
+  };
+
+  const handleRosterDragStart = (event: DragEvent, discipleId: string): void => {
+    event.dataTransfer.setData('application/x-wxmj-prep-disciple', discipleId);
+    event.dataTransfer.effectAllowed = 'move';
+  };
+
+  const handleSlotDrop = (event: DragEvent, targetSlot: number): void => {
+    event.preventDefault();
+    setDragOverSlot(null);
+    const discipleId = event.dataTransfer.getData('application/x-wxmj-prep-disciple');
+    if (discipleId) {
+      assignPrepSlot(discipleId, targetSlot);
+      return;
+    }
+    const rawFrom = event.dataTransfer.getData('application/x-wxmj-prep-slot') || event.dataTransfer.getData('text/plain');
+    if (!rawFrom) return;
+    const from = Number(rawFrom);
+    if (!Number.isNaN(from)) swapPrepParty(from, targetSlot);
+  };
 
   return (
     <div className="wxmj-scene">
-      <InkCanvasLayer opacity={0.4} />
-      <div className="wxmj-scene-body">
+      {mapBgSrc && (
+        <div className="wxmj-scene-bg is-art-soft">
+          <InkAssetImage assetKey="scene.world_map" fit="cover" transparent hideLabel />
+        </div>
+      )}
+      <InkCanvasLayer opacity={0.28} />
+      <div className="wxmj-scene-body is-full-viewport">
         <div className="ink-topbar">
           <VermilionSealButton ghost onClick={() => setScene(SCENE_IDS.sect)}>
             返回宗门
@@ -71,12 +157,12 @@ export function ExpeditionPrepScene(): JSX.Element {
           </span>
         </div>
 
-        <div className="ink-row" style={{ alignItems: 'stretch', gap: 14 }}>
-          <div style={{ width: 232 }}>
-            <div className="ink-panel" style={{ height: '100%' }}>
+        <div className="ink-row prep-main-row">
+          <div className="prep-detail-col">
+            <div className="ink-panel prep-detail-panel" style={{ height: '100%' }}>
               <header className="ink-panel-head">秘境详情</header>
               <div className="ink-panel-body ink-col tight">
-                <div className="ink-strong">{TIER_NAMES[tier]}</div>
+                <div className="ink-strong prep-tier-title">{TIER_NAMES[tier]}</div>
                 <div className="ink-kv">
                   <span>适用</span>
                   <strong>{TIER_LEVEL_TEXT[tier]}</strong>
@@ -85,22 +171,106 @@ export function ExpeditionPrepScene(): JSX.Element {
                     {miasma}/100 · {miasmaTier.label}
                   </strong>
                   <span>任务</span>
-                  <strong>{OBJECTIVE_TEXT[prep.tier === 'outer' ? 'slay_elite' : 'explore']}</strong>
-                  <span>奖励</span>
-                  <strong>{TIER_REWARD_TEXT[tier]}</strong>
+                  <strong>击溃终点妖兽（附秘境悬赏）</strong>
+                  <span>通关灵石</span>
+                  <strong className="prep-clear-stones">
+                    {rewardOffer.clearStones.toLocaleString()} 灵石
+                    <span className="prep-clear-bonus">（{BOUNTY_META[prep.objectiveType].name}悬赏另 +{getObjectiveBonusStones(tier, prep.objectiveType)}）</span>
+                  </strong>
+                  <span>通关法宝</span>
+                  <strong className="prep-clear-treasure">
+                    <Tooltip
+                      title={clearTreasure ? `${clearTreasureDesc?.tierLabel ?? ''} · ${clearTreasure.name}` : rewardOffer.treasureId}
+                      content={clearTreasureDesc ? clearTreasureDesc.summary : '法宝词条详情'}
+                    >
+                      <span className="prep-clear-treasure-chip">
+                        {clearTreasureIconKey && (
+                          <InkAssetImage assetKey={clearTreasureIconKey} fit="contain" transparent hideLabel size="sm" className="loot-icon" />
+                        )}
+                        <span className="prep-clear-treasure-name">{clearTreasure?.name ?? rewardOffer.treasureId}</span>
+                        {clearTreasure && (
+                          <span className={`settlement-treasure-tier tier-${clearTreasure.tier}`}>
+                            {CLEAR_TREASURE_RANK_LABELS[clearTreasure.tier]}
+                          </span>
+                        )}
+                      </span>
+                    </Tooltip>
+                  </strong>
                   <span>解锁</span>
-                  <strong>{unlockProgress(store, tier)}</strong>
+                  <strong>{tierLocked ? tierUnlockText : '已解锁'}</strong>
                 </div>
-                <div className="ink-muted">初始迷障档位决定入场环境词条，可在探索中靠破障珠压回清朗。</div>
                 <div className="ink-divider" />
-                <div className="ink-muted">编队 {prep.partyIds.length}/4 · {legal ? '满足出战条件' : '需 1–4 人且等级合规'}</div>
+                <div className="prep-bounty-list">
+                  <div className="ink-small">选择悬赏（三选一）</div>
+                  {SELECTABLE_OBJECTIVE_TYPES.map((objectiveType) => {
+                    const meta = BOUNTY_META[objectiveType];
+                    const active = prep.objectiveType === objectiveType;
+                    return (
+                      <button
+                        key={objectiveType}
+                        type="button"
+                        className={`prep-bounty-item${active ? ' is-active' : ''}`}
+                        onClick={() => setPrepObjective(objectiveType)}
+                        aria-pressed={active}
+                      >
+                        <span className="prep-bounty-head">
+                          <strong>{meta.name}</strong>
+                        </span>
+                        <span className="prep-bounty-condition">{meta.condition}</span>
+                        {objectiveType === 'slay_miniboss' ? (
+                          <span className="prep-bounty-reward">
+                            悬赏灵石 +{getObjectiveBonusStones(tier, objectiveType)} · 法宝「
+                            <Tooltip
+                              title={
+                                minibossTreasure
+                                  ? `${minibossTreasureDesc?.tierLabel ?? ''} · ${minibossTreasure.name}`
+                                  : rewardOffer.minibossTreasureId ?? ''
+                              }
+                              content={minibossTreasureDesc ? minibossTreasureDesc.summary : '法宝词条详情'}
+                            >
+                              <span className="prep-bounty-treasure">
+                                {minibossTreasure
+                                  ? `${minibossTreasure.name}·${CLEAR_TREASURE_RANK_LABELS[minibossTreasure.tier]}`
+                                  : rewardOffer.minibossTreasureId ?? '待定'}
+                              </span>
+                            </Tooltip>
+                            」
+                          </span>
+                        ) : (
+                          <span className="prep-bounty-reward">{bountyRewardText(tier, objectiveType)}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="ink-muted">
+                  编队 {alivePartyCount}/4{!tierLocked && !legal && alivePartyCount > 0 ? ' · 等级不合规' : ''}
+                </div>
               </div>
             </div>
           </div>
 
-          <div className="ink-grow ink-col" style={{ gap: 12 }}>
-            <div style={{ position: 'relative', minHeight: 260, border: '1px solid #c9c2b4', borderRadius: 3, background: 'rgba(250,247,239,0.72)' }}>
-              <div className="ink-small" style={{ position: 'absolute', left: 10, top: 8, color: '#8a8478' }}>秘境大地图（点击地标选本）</div>
+          <div className="ink-grow ink-col prep-center-col">
+            <div
+              className="prep-map-box"
+              style={{
+                backgroundImage: mapBgSrc ? `url(${mapBgSrc})` : undefined,
+              }}
+            >
+              <div className="prep-map-veil" />
+              <svg
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
+              >
+                <path
+                  d="M 18 60 Q 30 42 44 33 T 70 52 T 86 24"
+                  fill="none"
+                  stroke="rgba(68, 61, 51, 0.36)"
+                  strokeWidth="0.65"
+                  strokeDasharray="2 1.6"
+                />
+              </svg>
               {MAP_POSITIONS.map((position) => {
                 const unlocked = tierUnlocked(store, position.tier);
                 const active = position.tier === tier;
@@ -108,75 +278,90 @@ export function ExpeditionPrepScene(): JSX.Element {
                   <button
                     key={position.tier}
                     type="button"
-                    className={`ink-btn${active ? ' active' : ''}`}
+                    className={`prep-landmark${active ? ' is-active' : ''}${!unlocked ? ' is-locked' : ''}`}
                     style={{
-                      position: 'absolute',
                       left: position.left,
                       top: position.top,
-                      flexDirection: 'column',
-                      gap: 0,
-                      opacity: unlocked ? 1 : 0.5,
-                      padding: '6px 12px',
                     }}
-                    onClick={() => unlocked && setPrepTier(position.tier)}
-                    disabled={!unlocked}
+                    title={unlocked ? TIER_LEVEL_TEXT[position.tier] : unlockConditionText(store, position.tier)}
+                    onClick={() => setPrepTier(position.tier)}
                   >
-                    <span>{TIER_NAMES[position.tier]}</span>
-                    <span className="ink-small" style={{ color: '#8a8478' }}>
-                      {unlocked ? TIER_LEVEL_TEXT[position.tier] : '墨雾锁印 · 前档通关 2 次解锁'}
+                    <span className={`prep-landmark-orb${active ? ' is-active' : ''}`}>
+                      <InkAssetImage assetKey={`ui.world_landmark.${position.tier}` as AssetKey} fit="contain" transparent hideLabel size="xl" className="landmark-icon" />
+                      {!unlocked && (
+                        <InkAssetImage assetKey="ui.world_landmark.lock" fit="contain" transparent hideLabel size="sm" className="landmark-lock" />
+                      )}
+                    </span>
+                    <span className="prep-landmark-label">
+                      <span className="prep-landmark-name">{TIER_NAMES[position.tier]}</span>
+                      <span className="prep-landmark-lv">
+                        {unlocked ? TIER_LEVEL_TEXT[position.tier] : unlockConditionText(store, position.tier)}
+                      </span>
                     </span>
                   </button>
                 );
               })}
             </div>
 
-            <div className="ink-panel">
+            <div className="ink-panel prep-party-panel">
               <header className="ink-panel-head">
-                <span>1–4 号位线性站位</span>
-                <span className="ink-panel-sub">拖拽换序 · 点击弟子开面板</span>
+                <span>出战站位（左后排 4–3 · 右前排 2–1）</span>
               </header>
               <div className="ink-panel-body">
-                <div className="ink-party-row">
-                  {slots.map((index) => {
-                    const discipleId = prep.partyIds[index];
-                    const disciple = discipleId ? save.disciples[discipleId] : undefined;
+                <div className="ink-party-row prep-party-grid">
+                  {DISPLAY_SLOTS.map((slotIndex) => {
+                    const discipleId = partySlots[slotIndex];
+                    const rawDisciple = discipleId ? save.disciples[discipleId] : undefined;
+                    const disciple = rawDisciple && rawDisciple.status !== 'dead' ? rawDisciple : undefined;
                     const illegal = disciple ? !canEnterTier(save, tier, [disciple.id]) : false;
+                    const isDragOver = dragOverSlot === slotIndex;
                     return (
                       <div
-                        key={index}
-                        className={`ink-slot-card${disciple ? ' filled' : ''}${illegal ? ' illegal' : ''}`}
+                        key={slotIndex}
+                        className={`ink-slot-card prep-slot-card${disciple ? ' filled' : ' is-empty'}${illegal ? ' illegal' : ''}${isDragOver ? ' is-drag-over' : ''}`}
                         draggable={Boolean(disciple)}
-                        onDragStart={(event) => {
-                          event.dataTransfer.setData('text/plain', String(index));
-                        }}
-                        onDragOver={(event) => event.preventDefault()}
-                        onDrop={(event) => {
+                        onDragStart={(event) => disciple && handleSlotDragStart(event, slotIndex)}
+                        onDragOver={(event) => {
                           event.preventDefault();
-                          const from = Number(event.dataTransfer.getData('text/plain'));
-                          if (!Number.isNaN(from)) swapPrepParty(from, index);
+                          if (dragOverSlot !== slotIndex) setDragOverSlot(slotIndex);
                         }}
+                        onDragLeave={() => {
+                          if (dragOverSlot === slotIndex) setDragOverSlot(null);
+                        }}
+                        onDrop={(event) => handleSlotDrop(event, slotIndex)}
                         onClick={() => disciple && openDisciplePanel(disciple.id)}
                       >
-                        <div className="ink-small">{4 - index} 号位</div>
+                        <div className="prep-slot-index">{slotIndex + 1} 号位 · {slotIndex < 2 ? '前排' : '后排'}</div>
                         {disciple ? (
                           <>
-                            <div className="ink-strong">{disciple.name}</div>
-                            <div className="ink-small">{spiritRootLabelOf(disciple)} · Lv.{disciple.level}</div>
-                            {illegal && <div className="ink-small" style={{ color: '#8f3229' }}>等级不合规</div>}
-                            <button
-                              type="button"
-                              className="ink-btn"
-                              style={{ marginTop: 4, padding: '2px 8px', minHeight: 24, fontSize: 11 }}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                togglePrepParty(disciple.id);
-                              }}
-                            >
-                              移出
-                            </button>
+                            <div className="ink-slot-thumb is-prep">
+                              <InkAssetImage assetKey={`disciple.${disciple.element}.portrait` as AssetKey} fit="cover" size="xl" hideLabel />
+                            </div>
+                            <div className="prep-slot-name">{disciple.name}</div>
+                            <div className="ink-row" style={{ gap: 6, justifyContent: 'center' }}>
+                              <SpiritRootBadge element={disciple.element} tier={spiritRootTierOf(disciple)} />
+                              <span className="prep-slot-lv">Lv.{disciple.level}</span>
+                            </div>
+                            <div className="prep-slot-foot">
+                              {illegal && <span className="prep-slot-illegal">等级不合规</span>}
+                              <button
+                                type="button"
+                                className="ink-btn is-sm"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  togglePrepParty(disciple.id);
+                                }}
+                              >
+                                移出
+                              </button>
+                            </div>
                           </>
                         ) : (
-                          <div className="ink-small" style={{ color: '#b6b0a6' }}>空缺</div>
+                          <>
+                            <div className="ink-slot-thumb is-prep is-empty" role="img" aria-label={`${slotIndex + 1} 号位空席`}>
+                              <span aria-hidden="true">+</span>
+                            </div>
+                          </>
                         )}
                       </div>
                     );
@@ -186,39 +371,62 @@ export function ExpeditionPrepScene(): JSX.Element {
             </div>
           </div>
 
-          <div className="ink-roster">
-            <div className="ink-panel">
+          <div className="ink-roster prep-roster">
+            <div className="ink-panel prep-roster-panel">
               <header className="ink-panel-head">
                 <span>内门弟子 ({roster.length}/{cap})</span>
               </header>
-              <div className="ink-panel-body">
+              <div className="ink-panel-body prep-roster-body">
                 <div className="ink-roster-list">
                   {roster.map((disciple) => {
                     const illegal = !canEnterTier(save, tier, [disciple.id]);
                     const selected = prep.partyIds.includes(disciple.id);
+                    const canDrag = !illegal && disciple.status === 'idle';
+                    const unavailable = illegal || disciple.status !== 'idle';
                     return (
-                      <div key={disciple.id} className="ink-col tight">
-                        <DiscipleCard disciple={disciple} illegal={illegal} active={selected} onClick={() => openDisciplePanel(disciple.id)} />
-                        <button
-                          type="button"
-                          className={`ink-btn${selected ? ' active' : ''}`}
-                          disabled={illegal || disciple.status !== 'idle'}
-                          onClick={() => togglePrepParty(disciple.id)}
-                        >
-                          {selected ? '已选定 · 移出' : '上阵 / 选定'}
-                        </button>
+                      <div
+                        key={disciple.id}
+                        className={`prep-roster-item${unavailable ? ' is-unavailable' : ''}`}
+                        draggable={canDrag}
+                        onDragStart={(event) => canDrag && handleRosterDragStart(event, disciple.id)}
+                      >
+                        <DiscipleCard
+                          disciple={disciple}
+                          illegal={illegal}
+                          active={selected}
+                          onClick={() => {
+                            if (!illegal && disciple.status === 'idle') togglePrepParty(disciple.id);
+                            else openDisciplePanel(disciple.id);
+                          }}
+                        />
+                        {selected && (
+                          <div className="prep-roster-overlay">
+                            <span className="prep-roster-selected-tag">已上阵</span>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
                 </div>
               </div>
             </div>
-            <div style={{ marginTop: 12, display: 'flex', justifyContent: 'flex-end' }}>
-              <VermilionSealButton disabled={!legal} onClick={() => enterShop()}>
-                战前准备
-              </VermilionSealButton>
-            </div>
           </div>
+        </div>
+
+        <div className="prep-footer-bar">
+          {tierLocked && (
+            <span className="prep-lock-banner" role="status">
+              尚未解锁：{tierUnlockText}
+            </span>
+          )}
+          <VermilionSealButton
+            className="prep-cta-btn"
+            disabled={!legal}
+            title={tierLocked ? tierUnlockText : undefined}
+            onClick={() => enterShop()}
+          >
+            战前准备
+          </VermilionSealButton>
         </div>
       </div>
 

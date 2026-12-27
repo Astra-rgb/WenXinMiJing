@@ -29,6 +29,39 @@ export function loadSave(): GameSave | null {
     const parsed = JSON.parse(raw) as GameSave;
     if (!parsed || parsed.schemaVersion !== 1) return null;
     if (!parsed.disciples || typeof parsed.spiritStones !== 'number') return null;
+    // 旧存档（三动作独立升级上线前）缺失该字段，补默认值后再交给上层
+    const upgrades = parsed.meditationUpgrades;
+    parsed.meditationUpgrades = {
+      sit: typeof upgrades?.sit === 'number' ? upgrades.sit : 0,
+      tea: typeof upgrades?.tea === 'number' ? upgrades.tea : 0,
+      inquire: typeof upgrades?.inquire === 'number' ? upgrades.inquire : 0,
+    };
+    const disciplineUpgrades = parsed.disciplineUpgrades;
+    parsed.disciplineUpgrades = {
+      selfDiscount: typeof disciplineUpgrades?.selfDiscount === 'number' ? disciplineUpgrades.selfDiscount : 0,
+      abstainDiscount: typeof disciplineUpgrades?.abstainDiscount === 'number' ? disciplineUpgrades.abstainDiscount : 0,
+      expand: typeof disciplineUpgrades?.expand === 'number' ? disciplineUpgrades.expand : 0,
+    };
+    const forgeUpgrades = parsed.forgeUpgrades;
+    parsed.forgeUpgrades = {
+      spiritDiscount: typeof forgeUpgrades?.spiritDiscount === 'number' ? forgeUpgrades.spiritDiscount : 0,
+      hpDiscount: typeof forgeUpgrades?.hpDiscount === 'number' ? forgeUpgrades.hpDiscount : 0,
+    };
+    const libraryUpgrades = parsed.libraryUpgrades;
+    parsed.libraryUpgrades = {
+      learnDiscount: typeof libraryUpgrades?.learnDiscount === 'number' ? libraryUpgrades.learnDiscount : 0,
+      upgradeDiscount: typeof libraryUpgrades?.upgradeDiscount === 'number' ? libraryUpgrades.upgradeDiscount : 0,
+    };
+    const courtyardUpgrades = parsed.courtyardUpgrades;
+    parsed.courtyardUpgrades = {
+      refreshCount: typeof courtyardUpgrades?.refreshCount === 'number' ? courtyardUpgrades.refreshCount : 0,
+      rosterCap: typeof courtyardUpgrades?.rosterCap === 'number' ? courtyardUpgrades.rosterCap : 0,
+      highTierRate: typeof courtyardUpgrades?.highTierRate === 'number' ? courtyardUpgrades.highTierRate : 0,
+    };
+    for (const disciple of Object.values(parsed.disciples)) {
+      if (typeof disciple.spiritForgeTier !== 'number') disciple.spiritForgeTier = disciple.forgeTier ?? 0;
+      if (typeof disciple.hpForgeTier !== 'number') disciple.hpForgeTier = disciple.forgeTier ?? 0;
+    }
     return parsed;
   } catch {
     return null;

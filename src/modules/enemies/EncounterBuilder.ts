@@ -1,11 +1,39 @@
-import type { CombatUnit, EngineResult, PositionSlot } from '../../core/types/common.types';
+import type { CombatUnit, EncounterKind, EngineResult, ExpeditionTier, PositionSlot } from '../../core/types/common.types';
 import { randomChance, randomInt } from '../../core/utils/rng';
 import { getMonster, type MonsterDef } from '../../data/tables/monsters.table';
 import { EnemyEntity } from './EnemyEntity';
 
+export interface TierEnemyScaling {
+  hpMul: number;
+  eliteHpMul: number;
+  atkMul: number;
+  speedBonus: number;
+  resistBonus: number;
+  penetration: number;
+  hitBonus: number;
+  evasionBonus: number;
+  critBonus: number;
+  bossControlResist: number;
+}
+
+export const TIER_ENEMY_SCALING: Record<ExpeditionTier, TierEnemyScaling> = {
+  outer: { hpMul: 1.0, eliteHpMul: 1.0, atkMul: 1.0, speedBonus: 0, resistBonus: 0, penetration: 0, hitBonus: 0, evasionBonus: 0, critBonus: 0, bossControlResist: 0 },
+  deep: { hpMul: 1.75, eliteHpMul: 2.0, atkMul: 1.35, speedBonus: 1, resistBonus: 6, penetration: 8, hitBonus: 3, evasionBonus: 2, critBonus: 2, bossControlResist: 0.2 },
+  abyss: { hpMul: 3.3, eliteHpMul: 3.8, atkMul: 1.85, speedBonus: 2, resistBonus: 14, penetration: 16, hitBonus: 6, evasionBonus: 4, critBonus: 4, bossControlResist: 0.35 },
+  ancient: { hpMul: 5.4, eliteHpMul: 6.4, atkMul: 2.4, speedBonus: 3, resistBonus: 20, penetration: 24, hitBonus: 10, evasionBonus: 6, critBonus: 6, bossControlResist: 0.5 },
+};
+
+export function getEncounterScaling(tier: ExpeditionTier = 'outer'): TierEnemyScaling {
+  return TIER_ENEMY_SCALING[tier];
+}
+
+export const MINIBOSS_LEADER_HP_MUL = 1.35;
+export const MINIBOSS_LEADER_ATK_MUL = 1.15;
+
 export function buildEncounter(
-  kind: 'normal' | 'elite',
+  kind: EncounterKind,
   rngState: number,
+  tier: ExpeditionTier = 'outer',
 ): EngineResult<CombatUnit[]> {
   let rng = rngState;
   const composition: MonsterDef[] = [];
@@ -16,6 +44,13 @@ export function buildEncounter(
       getMonster('monster_rotten_wood_puppet'),
       getMonster('monster_crimson_tail_fox'),
       getMonster('monster_crimson_tail_fox'),
+    );
+  } else if (kind === 'miniboss') {
+    composition.push(
+      getMonster('monster_rotten_wood_puppet'),
+      getMonster('monster_rotten_wood_puppet'),
+      getMonster('monster_crimson_tail_fox'),
+      getMonster('monster_heart_corrupt_crow'),
     );
   } else {
     const crowRoll = randomChance(rng, 0.5);
@@ -30,6 +65,13 @@ export function buildEncounter(
     if (crowCount === 1) composition.push(getMonster('monster_heart_corrupt_crow'));
   }
 
-  const units = composition.slice(0, 4).map((monster, index) => new EnemyEntity(monster, (index + 1) as PositionSlot).toCombatUnit((index + 1) as PositionSlot));
+  const scaling = getEncounterScaling(tier);
+  const units = composition.slice(0, 4).map((monster, index) => {
+    const position = (index + 1) as PositionSlot;
+    const unit = new EnemyEntity(monster, position).toCombatUnit(position);
+    const leaderHpMul = kind === 'miniboss' && index === 0 ? MINIBOSS_LEADER_HP_MUL : 1;
+    const scaledHp = Math.round(monster.hp * (monster.elite ? scaling.eliteHpMul : scaling.hpMul) * leaderHpMul);
+    return { ...unit, hp: scaledHp, maxHp: scaledHp };
+  });
   return { nextState: units, events: [], rngState: rng };
 }

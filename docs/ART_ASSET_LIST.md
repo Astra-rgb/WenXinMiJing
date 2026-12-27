@@ -1,82 +1,69 @@
 # 《问心秘境》全项目美术资源总清单（已有 vs 未有）
 
 > **权威依据**：[WXMJgdd.md](file:///f:/AIGame/WenXinMiJing/docs/WXMJgdd.md) ｜ [WXMJ_ArtStyleGuide.md](file:///f:/AIGame/WenXinMiJing/docs/WXMJ_ArtStyleGuide.md) ｜ [UI_UX_SPEC.md](file:///f:/AIGame/WenXinMiJing/docs/UI_UX_SPEC.md) ｜ [MVP_SPEC.md](file:///f:/AIGame/WenXinMiJing/docs/MVP_SPEC.md)  
-> **工程注册表**：[assetRegistry.ts](file:///f:/AIGame/WenXinMiJing/src/data/manifests/assetRegistry.ts) ｜ [metal_female_cultivator_prompts.md](file:///f:/AIGame/WenXinMiJing/docs/prompts/metal_female_cultivator_prompts.md)  
-> **盘点范围**：覆盖 `参考图/`（24 张已生成原图）、`public/assets/images/`（17 个已入库文件）以及阶段一（MVP）与阶段二（完整版）全部待产美术资产。
+> **工程注册表**：[assetRegistry.ts](file:///f:/AIGame/WenXinMiJing/src/data/manifests/assetRegistry.ts) ｜ [弟子提示词](file:///f:/AIGame/WenXinMiJing/docs/prompts/metal_female_cultivator_prompts.md) ｜ [静心观提示词](file:///f:/AIGame/WenXinMiJing/docs/prompts/meditation_hall_prompts.md) ｜ [戒律院提示词](file:///f:/AIGame/WenXinMiJing/docs/prompts/discipline_hall_prompts.md)  
+> **盘点范围**：覆盖 `参考图/`（62 个文件）、`public/assets/images/`（201 个文件，含 87 个透明底 PNG 与 114 个 JPEG 底图/套件）以及阶段一（MVP）与阶段二（完整版）全部待产美术资产。
 
 ---
 
 ## 状态图例与全局进度总览
 
 ### 状态定义
-- `✅ 已入库接入`：已生成原图（`参考图/`）、已落盘工程资源目录（`public/assets/images/`）且已在 [assetRegistry.ts](file:///f:/AIGame/WenXinMiJing/src/data/manifests/assetRegistry.ts) 注册。*注：当前人物、怪物、UI 白底 `.jpeg` 均已可跑通流程，后续需批处理去白底转为透明 PNG。*
-- `🟡 已有原图·待拆切/接入`：`参考图/` 已生成可用原图，尚未拆切/去白底转透明 PNG 接入 `public/assets/images/` 与注册表。
+- `✅ 合格保留`：符合 **v4.0 分层与抠图规范**（非叠层自带背景不透底，或叠层具备清晰闭合细墨描边、无内部封闭白洞、无外部脏点），已完成入库接入并由自动化单测校验通过。
+- `🔄 待按 v4.0 重做`：已有旧图入库跑通，但按 v4.0 规则（非叠层补背景 / 叠层重绘闭合描边无内洞纯主体 / Cut-in 拆离背景与人物前景）需重做替换。
+- `🟡 已有原图·待拆切/接入`：`参考图/` 已生成原图但尚未拆切/转透底入库（**当前为 0**）。
 - `⬜ P0（MVP 阶段一必需）`：未产出，完成《问心秘境》外围秘境可玩闭环所需的核心美术资源。
 - `⬜ P1（完整版阶段二扩展）`：未产出，扩充深处/绝地/太古禁地、全量 52 法宝与终局 Boss 无相天魔所需资源。
 - `⚙️ 程序/Shader 复用免出图`：规范明确不单独绘图，由前端滤镜、镜像、位移动画或文字叠层实现。
 
-### 全局统计总表（拆切后独立精灵 / 资源口径）
+### 全局统计总表（拆切后独立可用资源口径）
 
-| 模块 | 总需求量 | ✅ 已入库接入 | 🟡 已有原图待拆切/接入 | ⬜ P0（MVP 必需） | ⬜ P1（阶段二扩展） |
+| 模块 | 总需求量 | ✅ 合格保留 | 🔄 待按 v4.0 重做 | ⬜ P0（MVP 必需） | ⬜ P1（阶段二扩展） |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **一、弟子角色资产（5 系 × 11 张）** | **55** | 11 | 0 | 44 | 0 |
-| **二、秘境怪物与终局 Boss** | **51** | 1 | 0 | 11 | 39 |
-| **三、场景、地图、探索事件与封绘** | **39** | 2 | 0 | 33 | 4 |
-| **四、UI 独立原子组件（9 套原图拆切）** | **16** | 2 | 14 | 0 | 0 |
-| **五、技能、法宝、道具与状态图标** | **129** | 0 | 4 | 92 | 33 |
-| **六、五行技能与道心水墨 VFX 贴图** | **8** | 0 | 0 | 7 | 1 |
-| **合计** | **298** | **16** *(+1 张合集样本)* | **18** | **187** | **77** |
+| **一、弟子角色资产（5 系 × 10 张）** | **50** | **5** | **45** | 0 | 0 |
+| **二、秘境怪物与终局 Boss** | **51** | 0 | **12** | 0 | **39** |
+| **三、场景、建筑、地图、事件、封绘与 Cut-in 底图** | **47** | **31** | 0 | **12** | **4** |
+| **四、UI 独立原子组件（含三态升阶徽章）** | **20** | **20** | 0 | 0 | 0 |
+| **五、技能、法宝、道具与状态图标** | **136** | **68** | 0 | **35** | **33** |
+| **六、五行技能与道心水墨 VFX 贴图** | **8** | 0 | 0 | **7** | **1** |
+| **合计** | **312** | **124** | **57** | **54** | **77** |
 
-> **磁盘实测盘点说明**：
-> - `参考图/` 共 **24** 个文件：11 张金女修 + 1 张腐木傀儡 + 2 张场景 + 1 张四品阶法宝合集样本 + 9 张 UI 原子原图。
-> - `public/assets/images/` 共 **17** 个文件：上述 **16** 个独立可接入资源 + `anchors/treasure_4tier_sample.jpeg`（四法宝合集样本图）。
-> - `UI-03 / 04 / 05 / 06 / 07 / 08 / 09`（7 张原图 → 拆出 **14** 个独立精灵）与 `四品阶法宝合集样本.jpeg`（1 张合集图 → 拆出 **4** 件独立法宝）**无需再找 AI 生图，直接拆切转透明 PNG 即可立刻入库**。
+> **磁盘与注册表实测说明**：
+> - `参考图/` 共 **62** 个源图文件（含 `宗门主界面(已作废).jpeg` 1 张已替换作废图，以及水/火/土三张 2×5 衍生大图与 1 张四品阶法宝样本图）。
+> - `public/assets/images/` 共 **181** 个文件（其中 **87** 个为透明底 `.png`、**94** 个为 `.jpeg` 满幅底图/图标/头像），与注册表 `IMPLEMENTED_ASSET_KEYS` 1:1 零孤儿对齐；20 张旧版/套件 `.jpeg` 已归档至 `material/archive_legacy/`。
+> - [assetRegistry.ts](file:///f:/AIGame/WenXinMiJing/src/data/manifests/assetRegistry.ts) 当前共注册 **181** 个 `AssetKey`，**181 项已全部实装（`0` 占位）**：资产 Key 采用英文语义名（四阶 `ui.tier.{yellow,mystic,earth,heaven}`、20 件法宝 `icon.treasure.<english_slug>`），业务 ID（`treasure_001` 等）与 `QualityTier`（huang/xuan/di/tian）保持不变。
 
 ---
 
-## 模块一：弟子角色资产（5 系 × 11 张 = 55 张）
+## 模块一：弟子角色资产（5 系 × 10 张 = 50 张｜5 ✅ / 45 🔄 待按 v4.0 重做）
 
-依据 [WXMJ_ArtStyleGuide.md](file:///f:/AIGame/WenXinMiJing/docs/WXMJ_ArtStyleGuide.md#L57-L84)，单名弟子独立出图集固定为 **11 张**（6 核心姿态 + 1:1 头像 + 3 道心大特写 + 阵亡占位）。`施法`、`换位/行走`、`逃跑` 已取消独立出图，走程序复用。
+单名弟子独立出图集固定为 **10 张**（5 核心姿态 + 1:1 头像 + 3 道心纯人物前景 + 阵亡占位）。按 v4.0 规范：
+- `portrait`（5 张）：已完成 **1:1 满幅带五行水墨淡彩氛围背景 `.jpeg`（不透底）** ✅；
+- `cutin_enlightened / dusty / broken`（15 张）：拆为 **纯人物透明前景**（无背后光环与外部飞墨，叠在模块三 3 张通用 Cut-in 背景图之上）；
+- `stand / idle / attack / hit / deaths_door / dead`（30 张）：重做为 **外缘清晰闭合细墨描边、无内部白洞、无剑气/飘烟/飞墨碎点的纯主体透底 PNG**（5 系统一高清）。
 
-### 1.1 金属性女修（11 / 11 ✅ 全部已入库接入）
-
-| 序号 | 资产名称 | 画幅/朝向 | 状态 | 原图路径（`参考图/`） | 工程路径（`public/assets/images/disciples/`） | Registry Key |
-| :-: | :--- | :---: | :---: | :--- | :--- | :--- |
-| 1 | 站立立绘 | `2:3` 微侧 | ✅ | [金女修站立立绘.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修站立立绘.jpeg) | `metal_f_stand.jpeg` *(待转透底 PNG)* | `disciple.metal.stand` |
-| 2 | 战斗准备 | `2:3` 朝右 | ✅ | [金女修战斗准备.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修战斗准备.jpeg) | `metal_f_idle.jpeg` *(待转透底 PNG)* | `disciple.metal.idle` |
-| 3 | 横剑攻击 | `16:9` 朝右 | ✅ | [金女修攻击.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修攻击.jpeg) | `metal_f_attack.jpeg` *(待转透底 PNG)* | `disciple.metal.attack` |
-| 4 | 受击/格挡后撤 | `16:9` 朝右 | ✅ | [金女修受击.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修受击.jpeg) | `metal_f_hit.jpeg` *(待转透底 PNG)* | `disciple.metal.hit` |
-| 5 | 濒死拄剑 | `2:3` 朝右 | ✅ | [金女修濒死拄剑.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修濒死拄剑.jpeg) | `metal_f_deaths_door.jpeg` *(待转透底 PNG)* | `disciple.metal.deaths_door` |
-| 6 | 吃药/服丹 | `2:3` 朝右 | ✅ | [金女修吃药.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修吃药.jpeg) | `metal_f_potion.jpeg` *(待转透底 PNG)* | `disciple.metal.potion` |
-| 7 | 角色半身头像 | `1:1` 微右 | ✅ | [金女修半身.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修半身.jpeg) | `metal_f_portrait.jpeg` | `disciple.metal.portrait` |
-| 8 | 通明（+100）大特写 | `16:9` 特写 | ✅ | [金女修道心通明.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修道心通明.jpeg) | `metal_f_cutin_enlightened.jpeg` | `disciple.metal.cutin_enlightened` |
-| 9 | 蒙尘·入魔（-100）大特写 | `16:9` 特写 | ✅ | [金女修入魔.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修入魔.jpeg) | `metal_f_cutin_dusty.jpeg` | `disciple.metal.cutin_dusty` |
-| 10 | 破碎·魔化（-200）大特写 | `16:9` 特写 | ✅ | [金女修魔化.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修魔化.jpeg) | `metal_f_cutin_broken.jpeg` | `disciple.metal.cutin_broken` |
-| 11 | 永久阵亡占位图 | `1:1` 静物 | ✅ | [金女修阵亡.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修阵亡.jpeg) | `metal_f_dead.jpeg` *(待转透底 PNG)* | `disciple.metal.dead` |
-
-### 1.2 木、水、火、土四系弟子（4 × 11 = 44 张｜全 ⬜ P0）
-
-| 灵根系别 | 建议基础体态与兵器特征 | 需产出 11 张清单（与金系完全对应） | 状态 |
+| 系别 | 已有图（`public/assets/images/disciples/`） | v4.0 进展与重做要点 | 状态汇总 |
 | :--- | :--- | :--- | :---: |
-| **木系**（11 张） | 素白+极浅玉青底袍，淡竹青/豆绿晕染；青藤木杖或玉柄拂尘 | `站立`、`战斗准备`、`攻击`、`受击`、`濒死`、`吃药/服丹`、`1:1头像`、`通明`、`入魔`、`魔化`、`阵亡占位` *(注：`stand/idle/portrait` 已在注册表预留 null 占位)* | ⬜ P0 |
-| **水系**（11 张） | 月白+浅烟蓝底袍，淡花青/石青晕染；素面折扇或净瓶 | 同上 11 张 *(`stand/idle/portrait` 已预留 null 占位)* | ⬜ P0 |
-| **火系**（11 张） | 暖米白底袍，淡朱砂/暗珊瑚红只染袖口发带；朱漆长剑或离火铜铃 | 同上 11 张 *(`stand/idle/portrait` 已预留 null 占位)* | ⬜ P0 |
-| **土系**（11 张） | 暖白+浅茶灰底袍，淡赭石/沉石青，宽肩厚重披帛；阔刃重剑或镇岳尺 | 同上 11 张 *(`stand/idle/portrait` 已预留 null 占位)* | ⬜ P0 |
+| **金系女修** | `metal_f_portrait.jpeg` ✅；其余 9 张 `.png` 🔄 | 头像已转带背景 `.jpeg`；Cut-in 拆纯前景；全身去开放水痕/飞墨加闭合描边 | **1 ✅ / 9 🔄** |
+| **木系女修** | `wood_f_portrait.jpeg` ✅；其余 9 张 `.png` 🔄 | 头像已转带背景 `.jpeg`；收拢碎发消内洞；Cut-in 拆纯前景 | **1 ✅ / 9 🔄** |
+| **水系男修** | `water_m_portrait.jpeg` ✅；其余 9 张 `.png` 🔄 | 头像已转带背景 `.jpeg`；Cut-in 拆纯前景；补齐高清无内洞纯主体闭合描边 | **1 ✅ / 9 🔄** |
+| **火系女修** | `fire_f_portrait.jpeg` ✅；其余 9 张 `.png` 🔄 | 头像已转带背景 `.jpeg`；Cut-in 拆纯前景；补齐高清无内洞纯主体闭合描边 | **1 ✅ / 9 🔄** |
+| **土系男修** | `earth_m_portrait.jpeg` ✅；其余 9 张 `.png` 🔄 | 头像已转带背景 `.jpeg`；Cut-in 拆纯前景；补齐高清无内洞纯主体闭合描边 | **1 ✅ / 9 🔄** |
 
-> **P2 二期可选扩展**：同灵根待选池防撞脸变体（每系补充 2–3 套发型/面相微调或男修版本）。
+> **P2 二期可选扩展**：同灵根待选池防撞脸变体（每系补充 2–3 套发型/面相微调或异性版本）。
 
 ---
 
-## 模块二：秘境怪物与终局 Boss（共 51 张）
+## 模块二：秘境怪物与终局 Boss（共 51 张｜12 🔄 待按 v4.0 重做 / 39 ⬜ P1）
 
-所有怪物与 Boss **严格面向左侧**，纯白底透底图；常规与精英怪单只标配 **`待机`（2:3）、`攻击`（16:9 或 2:3）、`受击`（16:9 或 2:3）** 3 张姿态。
+**一档·外围 4 怪（12 张）已有旧图入库，但实测均含火球/爪痕/藤蔓镂空/飞墨碎点，需按 v4.0 重做为「外轮廓闭合焦墨描边、无内部白洞、零外部特效的纯怪物主体」**（火球、挥击爪痕、妖雾拆入独立 VFX 贴图）；所有怪物严格面向左侧。
 
-| 境界档位 | 怪物名称 | 站位/定位 | 已有资产 | 未有姿态（待产） | 状态汇总 |
-| :--- | :--- | :---: | :--- | :--- | :--- |
-| **一档·外围**<br>*(MVP P0)* | **腐木傀儡** | 1–2 前排肉盾 | ✅ `待机`：[腐木傀儡.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/腐木傀儡.jpeg) → `monsters/rotten_wood_puppet_idle.jpeg`（`monster.rotten_wood_puppet.idle`） | ⬜ `攻击`、`受击`（2 张） | 1✅ / 2⬜ P0 |
-| **一档·外围**<br>*(MVP P0)* | **蚀心妖鸦** | 3–4 后排道心手 | — *(注册表已预留 `idle` null 占位)* | ⬜ `待机`、`攻击`、`受击`（3 张） | 3⬜ P0 |
-| **一档·外围**<br>*(MVP P0)* | **赤尾炎狐** | 2–3 持续灼烧 | — *(注册表已预留 `idle` null 占位)* | ⬜ `待机`、`攻击`、`受击`（3 张） | 3⬜ P0 |
-| **一档·外围**<br>*(MVP P0)* | **碎石魔猿（精英）** | 1 号位位移破坏 | — *(注册表已预留 `idle` null 占位)* | ⬜ `待机`、`攻击`、`受击`（3 张） | 3⬜ P0 |
+| 境界档位 | 怪物名称 | 站位/定位 | 已有旧图（待按 v4.0 重做纯主体） | 未有姿态（待产） | 状态汇总 |
+| :--- | :--- | :---: | :--- | :--- | :---: |
+| **一档·外围** *(P0)* | **腐木傀儡** | 1–2 前排肉盾 | `rotten_wood_puppet_idle/attack/hit.png`（去缠绕枯藤镂空与挥击黑爪痕） | 无 | **3/3 🔄** |
+| **一档·外围** *(P0)* | **蚀心妖鸦** | 3–4 后排道心手 | `heart_corrupt_crow_idle/attack/hit.png`（去妖雾飞墨碎点与羽毛白洞） | 无 | **3/3 🔄** |
+| **一档·外围** *(P0)* | **赤尾炎狐** | 2–3 持续灼烧 | `crimson_tail_fox_idle/attack/hit.png`（去外部火球、飘烟与碎点） | 无 | **3/3 🔄** |
+| **一档·外围** *(P0)* | **碎石魔猿（精英）** | 1 号位位移破坏 | `stone_smash_ape_idle/attack/hit.png`（去飘烟与碎墨点，收紧闭合描边） | 无 | **3/3 🔄** |
 | **二档·深处** | **煞气剑奴** | 1–2 高暴击刺客 | — | ⬜ `待机`、`攻击`、`受击`（3 张） | 3⬜ P1 |
 | **二档·深处** | **寒渊水鬼** | 2–3 拉人定身 | — | ⬜ `待机`、`攻击`、`受击`（3 张） | 3⬜ P1 |
 | **二档·深处** | **幻音魔修** | 3–4 群体道心手 | — | ⬜ `待机`、`攻击`、`受击`（3 张） | 3⬜ P1 |
@@ -85,165 +72,147 @@
 | **三档·绝地** | **噬心古树** | 2–3 续航吸道心 | — | ⬜ `待机`、`攻击`、`受击`（3 张） | 3⬜ P1 |
 | **三档·绝地** | **焚界火魔** | 3–4 毁灭 AOE | — | ⬜ `待机`、`攻击`、`受击`（3 张） | 3⬜ P1 |
 | **三档·绝地** | **太古残魂（精英）** | 1–4 穿梭封技 | — | ⬜ `待机`、`攻击`、`受击`（3 张） | 3⬜ P1 |
-| **终局·太古禁地** | **无相天魔（P1 万法归宗）** | 2–3 双格 Boss | — | ⬜ `待机`、`攻击`、`受击`（3 张） | 3⬜ P1 |
-| **终局·太古禁地** | **无相天魔（P2 道心迷障）** | 2–3 双格 Boss | — | ⬜ `待机`、`攻击`、`受击`（3 张） | 3⬜ P1 |
-| **终局·太古禁地** | **无相天魔（P3 心魔降世）** | 2–3 双格 Boss | — | ⬜ `待机`、`攻击`、`受击`（3 张） | 3⬜ P1 |
-| **终局召唤物** | **煞气分身** | 1 号位嘲讽 | — | ⬜ `待机`、`攻击`、`受击`（3 张） | 3⬜ P1 |
-| **终局召唤物** | **蚀心魔眼** | 4 号位悬空道心 | — | ⬜ `待机`、`攻击`、`受击`（3 张） | 3⬜ P1 |
+| **终局·太古禁地** | **无相天魔（P1/P2/P3 三阶段）** | 2–3 双格 Boss | — | ⬜ 每阶段 `待机`/`攻击`/`受击`（共 9 张） | 9⬜ P1 |
+| **终局召唤物** | **煞气分身** & **蚀心魔眼** | 1 号位 / 4 号位 | — | ⬜ 各 3 态（共 6 张） | 6⬜ P1 |
 
 ---
 
-## 模块三：场景、地图、探索事件与系统封绘（共 39 项）
+## 模块三：场景、建筑、地图、探索事件、封绘与通用演出底图（共 47 项｜31 ✅ / 12 ⬜ P0 / 4 ⬜ P1）
 
-### 3.1 战斗背景与宗门场景（11 张）
+### 3.1 战斗背景、宗门长卷与五大建筑（16 张）
 
 | 资产名称 | 规格与对应页面 | 状态 | 已有路径 / 工程 Registry Key | 优先级 |
 | :--- | :--- | :---: | :--- | :---: |
-| 一档·外围秘境战斗背景（荒林古道） | `16:9` 满幅 | ✅ | [荒林古道.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/荒林古道.jpeg) → `scenes/combat_outer.jpeg` (`scene.combat_outer`) | P0 |
+| 一档·外围秘境战斗背景（荒林古道） | `16:9` 满幅 | ✅ | `scenes/combat_outer.jpeg` (`scene.combat_outer`) | P0 |
 | 二档·深处秘境战斗背景（寒渊剑冢） | `16:9` 满幅 | ⬜ | `scenes/combat_deep.*` | P1 |
 | 三档·绝地秘境战斗背景（劫雷焦土） | `16:9` 满幅 | ⬜ | `scenes/combat_abyss.*` | P1 |
 | 终局·太古禁地战斗背景（天魔残殿） | `16:9` 满幅 | ⬜ | `scenes/combat_forbidden.*` | P1 |
-| 宗门主界面全景长卷 | `16:9` 满幅（含 5 建筑热点） | ✅ | [宗门主界面.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/宗门主界面.jpeg) → `scenes/sect_main.jpeg` (`scene.sect_main`) | P0 |
-| 静心观内景（蒲团静修槽） | `16:9` 弹窗内景 | ⬜ | `scenes/sect_meditation.*` | P0 |
-| 戒律院内景（净心仪式案台） | `16:9` 弹窗内景 | ⬜ | `scenes/sect_discipline.*` | P0 |
-| 炼器坊内景（炉鼎与玄铁砧台） | `16:9` 弹窗内景 | ⬜ | `scenes/sect_forge.*` | P0 |
-| 藏经阁内景（竹简古籍功法架） | `16:9` 弹窗内景 | ⬜ | `scenes/sect_library.*` | P0 |
-| 弟子前院内景（宗门待选榜/演武场） | `16:9` 弹窗内景 | ⬜ | `scenes/sect_courtyard.*` | P0 |
-| 战前准备商店背景（宗门库房素绢风） | `16:9` `ExpeditionShopScene` | ⬜ | `scenes/expedition_shop.*` | P0 |
+| 宗门主界面全景长卷（新版空境） | `16:9` 满幅（[全景宗门大图.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/全景宗门大图.jpeg)） | ✅ | `scenes/sect_main.jpeg` (`scene.sect_main`) | P0 |
+| **5 座宗门独立透明建筑精灵**<br>*(静心观/戒律院/藏经阁/炼器坊/弟子前院)* | 悬停高亮叠层用透明 PNG（5 张） | ✅ | `scenes/sect_building_meditation/discipline/library/forge/courtyard.png` (`scene.sect_building.*`) | P0 |
+| **5 座建筑弹窗内景图**<br>*(静心观禅室/戒律案台/炉鼎/功法架/招募榜)* | `16:9` 宗门地图区大屏弹窗内景（5 张） | **5 ✅** | `scenes/sect_{meditation,discipline,forge,library,courtyard}_interior.jpeg` (`scene.sect_*_interior`) | P0 |
+| 战前准备商店背景（宗门库房素绢风） | `16:9` `ExpeditionShopScene` | ✅ | `scenes/expedition_shop.jpeg` (`scene.expedition_shop`) | P0 |
 
-### 3.2 出征大地图与随机分支古舆图（13 项｜全 ⬜ P0）
+### 3.2 出征大地图与随机分支古舆图（13 项｜7 ✅ / 6 ⬜ P0）
 
-| 所属系统 | 资产名称 | 用途说明 | 优先级 |
-| :--- | :--- | :--- | :---: |
-| **出征整备页**<br>*(`ExpeditionPrepScene`)* | 秘境大地图底图（水墨九州山河舆图） | `16:9` 山河长卷，正式取代旧版 4 入口卡片 | ⬜ P0 |
-| **出征整备页** | 4 档秘境可点击地标印记（外围 / 深处 / 绝地 / 太古禁地） | 4 枚地域地标印章（含未解锁枯墨锁印 1 枚，共 5 枚） | ⬜ P0 |
-| **秘境探索页**<br>*(`ExpeditionScene`)* | 随机分支节点古舆图底图 | `16:9` 泛旧淡宣纸舆图底图（`scene.expedition_map` 已预留占位） | ⬜ P0 |
-| **秘境探索页** | 5 类节点毛笔单色印记（普通战斗 / 精英Boss / 宝箱 / 营地 / 商店）+ 朱砂当前位置印 | 共 6 枚；已访问态由程序灰化，未探索区叠加水墨雾遮罩 | ⬜ P0 |
+| 所属系统 | 资产名称 | 状态 | 用途说明 | 优先级 |
+| :--- | :--- | :---: | :--- | :---: |
+| **出征整备页** | 秘境大地图底图（水墨九州山河舆图） | ✅ | `scenes/world_map.jpeg` (`scene.world_map`)，`16:9` 山河长卷，正式取代旧版 4 入口卡片 | P0 |
+| **出征整备页** | 4 档秘境可点击地标印记 + 未解锁枯墨锁印 | **5 ✅** | `ui/world_landmark_{outer,deep,abyss,ancient,lock}.png`（`ui.world_landmark.*`），共 5 枚 | P0 |
+| **秘境探索页** | 随机分支节点古舆图底图 | ✅ | `scenes/expedition_map.jpeg` (`scene.expedition_map`) | P0 |
+| **秘境探索页** | 5 类节点毛笔单色印记 + 朱砂当前位置印 | ⬜ | 共 6 枚（已访问态程序灰化） | P0 |
 
-### 3.3 探索事件物件（7 张｜全 ⬜ P0）
+### 3.3 探索事件物件（7 张｜2 ✅ / 5 ⬜ P0）
 
 | 资产名称 | 规格与细节 | 状态 | 备注 |
 | :--- | :--- | :---: | :--- |
 | 秘境宝箱（三态） | `关闭古朴铜木箱`、`开启散出淡玉光`、`伏击妖化裂变伸出枯藤魔爪`（3 张） | ⬜ P0 | `ExpeditionScene` 宝箱弹窗 |
-| 营地休整场景图 | 水墨山石古亭与微弱篝火蒲团（可叠放 4 名弟子） | ⬜ P0 | `scene.camp` 已预留占位 |
-| 秘境商店场景与货郎 | 幽雾中挑灯笼的斗笠水墨货郎与木案法宝摊位 | ⬜ P0 | `scene.shop` 已预留占位 |
-| 食物判定事件插图（两态） | `有食物补给`（分食干粮热茶）与 `无食物饥寒`（寒风空碗枯枝）（2 张） | ⬜ P0 | 每 4 新节点食物判定弹窗 |
+| 营地休整场景图 | 水墨山石古亭与微弱篝火蒲团 | ✅ | `scenes/camp_scene.jpeg` (`scene.camp`) |
+| 秘境商店场景与货郎 | 幽雾中挑灯笼的斗笠水墨货郎与木案法宝摊位 | ✅ | `scenes/shop_scene.jpeg` (`scene.shop`) |
+| 食物判定事件插图（两态） | `有食物补给` 与 `无食物饥寒`（2 张） | ⬜ P0 | 每 4 新节点食物判定弹窗 |
 
-### 3.4 启动、加载、主菜单与结算封绘（8 张）
+### 3.4 启动、加载、主菜单与结算封绘（8 张｜6 ✅ / 1 ⬜ P0 / 1 ⬜ P1）
 
 | 资产名称 | 对应页面 / 规格 | 状态 | 优先级 |
 | :--- | :--- | :---: | :---: |
 | 工作室水墨篆刻印章 | `BootScene` 启动页（1 秒淡入） | ⬜ P0 | P0 |
-| 标题主界面水墨悬崖深渊主封绘 | `TitleScene`（`scene.title` 已预留占位） | ⬜ P0 | P0 |
-| 行草书体《问心秘境》主标题 Logo | `TitleScene` 竖排/居中透明底艺术字 | ⬜ P0 | P0 |
-| 结算印章横幅：`战斗胜利` | `SettlementModal`（可配战利品拾取框） | ⬜ P0 | P0 |
-| 结算印章横幅：`战斗逃跑` | `SettlementModal`（替代单独逃跑动作） | ⬜ P0 | P0 |
-| 结算印章横幅：`非战斗撤回宗门` | `SettlementModal`（残墨退散意象） | ⬜ P0 | P0 |
-| 结算印章横幅：`全队魔化团灭 / 失败` | `SettlementModal`（碎裂玉简/沉墨残剑） | ⬜ P0 | P0 |
-| 结算印章横幅：`终局击败无相天魔通关` | `SettlementModal`（破云见日山水配朱砂大印） | ⬜ P1 | P1 |
+| 标题主界面水墨悬崖深渊主封绘 | `TitleScene`（`scenes/title_main.jpeg` / `scene.title`） | ✅ | P0 |
+| 行草书体《问心秘境》主标题 Logo | `TitleScene` 竖排/居中透明底艺术字 | ✅ | `ui/title_logo.png` (`ui.title_logo`)，P0 |
+| 结算印章横幅：`战斗胜利`、`战斗逃跑`、`非战斗撤回宗门`、`全队魔化团灭/失败` | `SettlementModal`（4 张） | **4 ✅** | `ui/banner_{victory,flee,retreat,wipe}.jpeg` (`ui.banner.*`)，P0 |
+| 结算印章横幅：`终局击败无相天魔通关` | `SettlementModal`（1 张） | ⬜ P1 | P1 |
+
+### 3.5 道心觉醒 Cut-in 通用演出背景图（3 张｜3 ✅ 新增，满幅不透底）
+
+| 资产名称 | 规格与用途 | 状态 | 目标路径 | 优先级 |
+| :--- | :--- | :---: | :--- | :---: |
+| 道心「通明」通用背景（光芒万丈与五彩烟霞） | `16:9` 满幅不透底，叠加五系通明纯人物前景 | ✅ | `scenes/cutin_bg_enlightened.jpeg` (`scene.cutin_bg.enlightened`) | P0 |
+| 道心「入魔」通用背景（浊墨迷雾与暗绛暗潮） | `16:9` 满幅不透底，叠加五系入魔纯人物前景 | ✅ | `scenes/cutin_bg_dusty.jpeg` (`scene.cutin_bg.dusty`) | P0 |
+| 道心「魔化」通用背景（浓黑滴墨与暗紫裂纹） | `16:9` 满幅不透底，叠加五系魔化纯人物前景 | ✅ | `scenes/cutin_bg_broken.jpeg` (`scene.cutin_bg.broken`) | P0 |
 
 ---
 
-## 模块四：UI 独立原子组件（9 套原图 → 16 个独立精灵）
+## 模块四：UI 独立原子组件（20 ✅ / 0 🔄，共 20 项）
 
-此模块 **全部 9 张原图均已在 `参考图/` 生成完毕**，是当前“零生图即可立刻推进工程落地”的最高性价比资源：
-
-| 组件编号 | 原图文件（`参考图/`） | 需拆切/接入的独立精灵 | 数量 | 当前状态 | 建议接入路径 & Registry Key |
-| :---: | :--- | :--- | :---: | :---: | :--- |
-| **UI-01** | [九宫格素绢双墨框主面板底板.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/九宫格素绢双墨框主面板底板.jpeg) | 九宫格 9-slice 通用主面板底板 | 1 | ✅ *(待去白底转 PNG)* | `ui/panel_frame_9slice.jpeg` (`ui.panel_frame_9slice`) |
-| **UI-02** | [独立方形双墨槽位框.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/独立方形双墨槽位框.jpeg) | 方形双墨通用槽位框 | 1 | ✅ *(待去白底转 PNG)* | `ui/slot_frame_square.jpeg` (`ui.slot_frame_square`) |
-| **UI-03** | [毛笔笔刷进度条套件.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/毛笔笔刷进度条套件.jpeg) | ① 墨线细长空槽框<br>② 暗绛红血气毛笔条<br>③ 青墨渐变道心/加载条 | 3 | 🟡 已有原图·待拆切 | `ui/bar_frame.png` / `ui/bar_hp_brush.png` / `ui/bar_daoheart_brush.png` |
-| **UI-04** | [水墨 AP 灵气圆珠.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/水墨 AP 灵气圆珠.jpeg) | ① 充盈灵气玉珠<br>② 空心待充墨环珠 | 2 | 🟡 已有原图·待拆切 | `ui/ap_bead_filled.png` / `ui/ap_bead_empty.png` |
-| **UI-05** | [朱砂红方形篆刻主印章.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/朱砂红方形篆刻主印章.jpeg) | 空白朱砂红方形篆刻按钮底图 | 1 | 🟡 已有原图·待去底 | `ui/btn_seal_vermilion.png` |
-| **UI-06** | [素绢古风次级横条按钮底板.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/素绢古风次级横条按钮底板.jpeg) | 素绢古风次级横条按钮底板 | 1 | 🟡 已有原图·待去底 | `ui/btn_silk_secondary.png` |
-| **UI-07** | [四阶古风品阶底徽.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/四阶古风品阶底徽.jpeg) | 黄级 / 玄级 / 地级 / 天级菱形角标（4 枚） | 4 | 🟡 已有原图·待拆切 | `ui/tier_yellow.png` / `tier_xuan.png` / `tier_di.png` / `tier_tian.png` |
-| **UI-08** | [战斗脚底动态朱砂水墨选择光圈.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/战斗脚底动态朱砂水墨选择光圈.jpeg) | 战斗舞台选技/换位脚底朱砂椭圆墨环 | 1 | 🟡 已有原图·待去底 | `ui/combat_target_ring.png` |
-| **UI-09** | [性格「固化金印」& 顶栏「迷障云纹」圆底徽章.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/性格「固化金印」& 顶栏「迷障云纹」圆底徽章.jpeg) | ① 性格固化金印角标<br>② 顶栏迷障云纹圆底徽 | 2 | 🟡 已有原图·待拆切 | `ui/trait_lock_seal.png` / `ui/mist_cloud_badge.png` |
+| 组件编号 | 独立精灵（`public/assets/images/ui/`） | 数量 | 状态 | Registry Key |
+| :---: | :--- | :---: | :---: | :--- |
+| **UI-01** | `panel_frame_9slice.png`（九宫格素绢墨框主面板底板） | 1 | ✅ | `ui.panel_frame_9slice` |
+| **UI-02** | `slot_frame_square.png`（独立方形双墨槽位框） | 1 | ✅ | `ui.slot_frame_square` |
+| **UI-03** | `bar_frame.png` / `bar_hp_brush.png` / `bar_daoheart_brush.png` | 3 | ✅ | `ui.bar_frame` / `ui.bar_hp_brush` / `ui.bar_daoheart_brush` |
+| **UI-04** | `ap_bead_filled.png` / `ap_bead_empty.png` | 2 | ✅ | `ui.ap_bead_filled` / `ui.ap_bead_empty` |
+| **UI-05** | `btn_seal_vermilion.png`（朱砂红方形篆刻主印章按钮底图） | 1 | ✅ | `ui.btn_seal_vermilion` |
+| **UI-06** | `btn_silk_secondary.png`（素绢古风次级横条按钮底板） | 1 | ✅ | `ui.btn_silk_secondary` |
+| **UI-07** | `tier_yellow.png` / `tier_mystic.png` / `tier_earth.png` / `tier_heaven.png` | 4 | ✅ | `ui.tier.yellow` / `ui.tier.mystic` / `ui.tier.earth` / `ui.tier.heaven` |
+| **UI-08** | `combat_target_ring.png`（战斗脚底动态朱砂选择光圈） | 1 | ✅ | `ui.combat_target_ring` |
+| **UI-09** | `trait_lock_seal.png` / `mist_cloud_badge.png` | 2 | ✅ | `ui.trait_lock_seal` / `ui.mist_cloud_badge` |
+| **UI-10** | `meditation_cushion.jpeg`（空位蒲团占位图；仅作无弟子时占位，自带禅意背景不透底，未解锁态程序灰化叠锁） | 1 | ✅ | `ui.meditation_cushion` |
+| **UI-11** | `upgrade_done.png` / `upgrade_next.png` / `upgrade_locked.png`（五大建筑升阶三态国风玉简图章徽章） | 3 | ✅ | `ui.upgrade_done` / `ui.upgrade_next` / `ui.upgrade_locked` |
 
 ---
 
-## 模块五：技能、法宝、行囊道具与状态图标（共 129 项）
+## 模块五：技能、法宝、行囊道具与状态图标（共 136 项｜68 ✅ / 35 ⬜ P0 / 33 ⬜ P1）
 
-所有图标统一为「工笔白描 + 局部矿物淡彩 + 纯白透底 PNG」，主图标（48×48px 可辨）占框 65%–75%，状态小标（24–32px）为极简一笔毛笔符号。
+> **v4.0 规范说明**：本模块全部图标（除状态微标按需透底外）均属于无多层覆盖的槽位展示图标，统一采用**自带国画淡彩氛围背景的 `1:1` 满幅方图（不转透底）**。
 
-### 5.1 五行技能图标（30 个｜全 ⬜ P0，MVP 全量纳入）
+### 5.1 五行技能图标（30 个｜全 ✅，自带五行意境底景）
+- **金系（6 ✅）**：`庚金剑气`、`破甲锥`、`飞剑穿云`、`锋芒毕露`、`突进斩`、`太白诛仙剑`（`icons/skill_metal_1..6.jpeg`，`icon.skill.metal_*`）
+- **木系（6 ✅）**：`青藤鞭`、`回春术`、`荆棘缠绕`、`迷魂花粉`、`枯木逢春`、`万木囚笼`（`icons/skill_wood_1..6.jpeg`，`icon.skill.wood_*`）
+- **水系（6 ✅）**：`玄冰箭`、`甘霖咒`、`激流涌动`、`潮汐退避`、`沧澜神谕`、`天河倒灌`（`icons/skill_water_1..6.jpeg`，`icon.skill.water_*`）
+- **火系（6 ✅）**：`火弹术`、`烈焰横扫`、`火雨流星`、`引火焚身`、`火海蔓延`、`焚天煮海`（`icons/skill_fire_1..6.jpeg`，`icon.skill.fire_*`）
+- **土系（6 ✅）**：`崩山拳`、`不动如山`、`厚土护体`、`地裂冲击`、`铜墙铁壁`、`大地镇岳`（`icons/skill_earth_1..6.jpeg`，`icon.skill.earth_*`）
 
-| 五行 | 6 个具名技能（对齐 `WXMJgdd.md` 第 4 章） | 数量 | 状态 |
-| :---: | :--- | :---: | :---: |
-| **金系** | `庚金剑气`、`破甲锥`、`飞剑穿云`、`锋芒毕露`、`突进斩`、`太白诛仙剑` | 6 | ⬜ P0 |
-| **木系** | `青藤鞭`、`回春术`、`荆棘缠绕`、`迷魂花粉`、`枯木逢春`、`万木囚笼` | 6 | ⬜ P0 |
-| **水系** | `玄冰箭`、`甘霖咒`、`激流涌动`、`潮汐退避`、`沧澜神谕`、`天河倒灌` | 6 | ⬜ P0 |
-| **火系** | `火弹术`、`烈焰横扫`、`火雨流星`、`引火焚身`、`火海蔓延`、`焚天煮海` | 6 | ⬜ P0 |
-| **土系** | `崩山拳`、`不动如山`、`厚土护体`、`地裂冲击`、`铜墙铁壁`、`大地镇岳` | 6 | ⬜ P0 |
+### 5.2 四档法宝图标（52 件：20 ✅ 已带背景重做入库 + 32 ⬜ P1）
 
-### 5.2 四档法宝图标（52 件：🟡 已有样本待拆 4 件 + ⬜ P0 16 件 + ⬜ P1 32 件）
-
-> 说明：`参考图/` 中已生成 [四品阶法宝合集样本.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/四品阶法宝合集样本.jpeg)（同时已入库为 `anchors/treasure_4tier_sample.jpeg`），可直接拆切出 **#8 精金指环、#13 清心玉佩、#31 庚金剑匣、#41 太虚八卦镜** 4 枚图标；标 `[MVP]` 者为 [MVP_SPEC.md](file:///f:/AIGame/WenXinMiJing/docs/MVP_SPEC.md#L27) 阶段一精选 18 件范围。
-
-| 品阶 | 全部法宝编号与名称（对齐 `WXMJgdd.md` 第 8 章） | 数量分布 |
+| 品阶 | 全部法宝编号与名称（标 `[MVP]` 者为阶段一精选范围） | 数量分布 |
 | :--- | :--- | :--- |
-| **四档·黄级**<br>*(12 件)* | **P0（5 件）**：`#1 粗铁护腕 [MVP]`、`#2 磨砺短刃 [MVP]`、`#4 轻灵靴 [MVP]`、`#6 破军珠 [MVP]`、`#7 五色石 [MVP]`<br>**🟡 已有样本待拆（1 件）**：`#8 精金指环` *(合集左上)*<br>**P1（6 件）**：`#3 鹰眼石`、`#5 灵狐尾`、`#9 青木手串`、`#10 寒水玉坠`、`#11 赤铜火令`、`#12 黄土镇石` | 1🟡 / 5P0 / 6P1 |
-| **三档·玄级**<br>*(12 件)* | **🟡 已有样本待拆（1 件）**：`#13 清心玉佩 [MVP]` *(合集右上)*<br>**P0（6 件）**：`#15 聚灵葫 [MVP]`、`#20 裂甲针 [MVP]`、`#21 缚灵藤 [MVP]`、`#22 净水瓶 [MVP]`、`#23 助燃符 [MVP]`、`#24 定岳印 [MVP]`<br>**P1（5 件）**：`#14 疾风履`、`#16 避毒囊`、`#17 探幽灯`、`#18 辟谷丹囊`、`#19 护心镜` | 1🟡 / 6P0 / 5P1 |
-| **二档·地级**<br>*(16 件)* | **🟡 已有样本待拆（1 件）**：`#31 庚金剑匣 [MVP]` *(合集左下)*<br>**P0（5 件）**：`#25 替死稻草人 [MVP]`、`#28 乾坤小袋 [MVP]`、`#33 翠玉生机枝 [MVP]`、`#37 离火琉璃盏 [MVP]`、`#39 玄武重盾 [MVP]`<br>**P1（10 件）**：`#26 燃血剑穗`、`#27 凝神香炉`、`#29 嗜血魔刃`、`#30 镇魂铃`、`#32 破阵金枪`、`#34 迷踪木偶`、`#35 沧溟水珠`、`#36 寒江雪扇`、`#38 焚骨火轮`、`#40 息壤护符` | 1🟡 / 5P0 / 10P1 |
-| **一档·天级**<br>*(12 件)* | **🟡 已有样本待拆（1 件）**：`#41 太虚八卦镜` *(合集右下)*<br>**P1（11 件）**：`#42 无极乾坤袋`、`#43 诛仙剑意令`、`#44 太白碎星梭`、`#45 建木神枝`、`#46 万毒妖莲`、`#47 天河定海珠`、`#48 弱水三千卷`、`#49 南明离火印`、`#50 朱雀焚天羽`、`#51 后土载物鼎`、`#52 翻天印` | 1🟡 / 0P0 / 11P1 |
+| **四档·黄级**<br>*(12 件)* | **✅ 已入库（6 件）**：`#8 精金指环`（`icons/treasure_refined_gold_ring.jpeg`）、`#1 粗铁护腕 [MVP]`（`treasure_rough_iron_bracer`）、`#2 磨砺短刃 [MVP]`（`treasure_honed_short_blade`）、`#4 轻灵靴 [MVP]`（`treasure_lightstep_boots`）、`#6 破军珠 [MVP]`（`treasure_army_breaker_orb`）、`#7 五色石 [MVP]`（`treasure_five_element_stone`），对应 `icon.treasure.<slug>`<br>**⬜ P1（6 件）**：`#3 鹰眼石`、`#5 灵狐尾`、`#9 青木手串`、`#10 寒水玉坠`、`#11 赤铜火令`、`#12 黄土镇石` | 6✅ / 6P1 |
+| **三档·玄级**<br>*(12 件)* | **✅ 已入库（7 件）**：`#13 清心玉佩 [MVP]`（`icons/treasure_clear_heart_jade.jpeg`，业务 ID `treasure_013`）、`#15 聚灵葫 [MVP]`（`treasure_spirit_gourd`）、`#20 裂甲针 [MVP]`（`treasure_armor_piercing_needle`）、`#21 缚灵藤 [MVP]`（`treasure_spirit_binding_vine`）、`#22 净水瓶 [MVP]`（`treasure_pure_water_vase`）、`#23 助燃符 [MVP]`（`treasure_kindling_talisman`）、`#24 定岳印 [MVP]`（`treasure_mountain_stabilizer_seal`），对应 `icon.treasure.<slug>`<br>**⬜ P1（5 件）**：`#14 疾风履`、`#16 避毒囊`、`#17 探幽灯`、`#18 辟谷丹囊`、`#19 护心镜` | 7✅ / 5P1 |
+| **二档·地级**<br>*(16 件)* | **✅ 已入库（6 件）**：`#31 庚金剑匣 [MVP]`（`icons/treasure_gengjin_sword_case.jpeg`，业务 ID `treasure_031`）、`#25 替死稻草人 [MVP]`（`treasure_substitute_straw_doll`）、`#28 乾坤小袋 [MVP]`（`treasure_qiankun_pouch`）、`#33 翠玉生机枝 [MVP]`（`treasure_jade_vitality_branch`）、`#37 离火琉璃盏 [MVP]`（`treasure_lihuo_glazed_lamp`）、`#39 玄武重盾 [MVP]`（`treasure_xuanwu_heavy_shield`），对应 `icon.treasure.<slug>`<br>**⬜ P1（10 件）**：`#26 燃血剑穗`、`#27 凝神香炉`、`#29 嗜血魔刃`、`#30 镇魂铃`、`#32 破阵金枪`、`#34 迷踪木偶`、`#35 沧溟水珠`、`#36 寒江雪扇`、`#38 焚骨火轮`、`#40 息壤护符` | 6✅ / 10P1 |
+| **一档·天级**<br>*(12 件)* | **✅ 已入库（1 件）**：`#41 太虚八卦镜`（`icons/treasure_taixu_bagua_mirror.jpeg`）<br>**⬜ P1（11 件）**：`#42 无极乾坤袋`、`#43 诛仙剑意令`、`#44 太白碎星梭`、`#45 建木神枝`、`#46 万毒妖莲`、`#47 天河定海珠`、`#48 弱水三千卷`、`#49 南明离火印`、`#50 朱雀焚天羽`、`#51 后土载物鼎`、`#52 翻天印` | 1✅ / 0P0 / 11P1 |
 
-### 5.3 非装备行囊道具与货币（11 枚｜全 ⬜ P0）
+### 5.3 非装备行囊道具与货币（11 枚｜全 ✅）
+- **核心补给（2 ✅）**：`干粮/食物`（×8，`icons/item_food.jpeg`）、`破障珠`（×3，`icons/item_ward_orb.jpeg`）
+- **战斗丹药（3 ✅）**：`回血丹`（白瓷红绳瓶，`icons/item_potion_heal.jpeg`）、`清心丹`（浅玉青葫芦瓶，`icons/item_potion_clarity.jpeg`）、`净厄丹`（月白花青净瓶，`icons/item_potion_purge.jpeg`）
+- **宝箱宝物（5 ✅）**：`灵玉碎屑`(80/×4，`icons/item_relic_jade_fragment.jpeg`)、`古宗玉简`(150/×3，`icons/item_relic_ancient_scroll.jpeg`)、`青铜灵鼎`(260/×2，`icons/item_relic_bronze_tripod.jpeg`)、`千年灵芝`(420/×2，`icons/item_relic_millennium_lingzhi.jpeg`)、`太古玄璧`(750/×1，`icons/item_relic_primeval_jade.jpeg`)
+- **宗门货币（1 ✅）**：`灵石`（六棱青白晶石，`icons/item_spirit_stone.jpeg`，`icon.item.spirit_stone`）
 
-| 类别 | 具名清单（对齐 `WXMJgdd.md` 6.3 节） | 数量 | 状态 |
-| :--- | :--- | :---: | :---: |
-| **核心补给** | `干粮/食物`（×8）、`破障珠`（×3） | 2 | ⬜ P0 |
-| **战斗丹药** | `回血丹`（白瓷红绳瓶）、`清心丹`（浅玉青葫芦瓶）、`净厄丹`（月白花青净瓶）*(三者独立占格/独立 CD)* | 3 | ⬜ P0 |
-| **宝箱宝物** | `灵玉碎屑`(80/×4)、`古宗玉简`(150/×3)、`青铜灵鼎`(260/×2)、`千年灵芝`(420/×2)、`太古玄璧`(750/×1) | 5 | ⬜ P0 |
-| **宗门货币** | `灵石`（清透青白六棱晶石白描点彩） | 1 | ⬜ P0 |
+> 上述 11 枚统一注册为 `icon.item.*`（对应 `ITEM_LIST` 10 项 + `spirit_stone`）。
 
-### 5.4 战斗状态与系统极简小图标（24–32px，共 36 枚：35 ⬜ P0 + 1 ⬜ P1）
+### 5.4 战斗状态与系统极简小图标（24–32px，共 36 枚｜35 ⬜ P0 + 1 ⬜ P1）
+- **战斗 Buff / Debuff（13 ⬜ P0）**：`剑意`、`破甲/减抗`、`生机`、`定身`、`眩晕`、`易伤`、`激昂`、`灼烧`、`护盾`、`嘲讽`、`厚土`、`援护`、`技能封印`
+- **五行抗性微标（5 ⬜ P0）**：`金`、`木`、`水`、`火`、`土`
+- **道心 4 阶段徽标（4 ⬜ P0）**：`通明`、`澄澈`、`蒙尘·入魔`、`破碎·魔化`
+- **迷障 5 档指示（5 ⬜ P0）**：`一档·清朗`、`二档·薄雾`、`三档·浓障`、`四档·蚀心`、`五档·绝域`
+- **通明 8 种增益图标（8 ⬜ P0）**：`剑心通明`、`灵台清明`、`道法自然`、`气贯长虹`、`生生不息`、`踏雪无痕`、`玄门护体`、`天人感应`
+- **Boss 机制预警（1 ⬜ P1）**：`无相天魔·灭世天劫蓄力预警`
 
-| 类别 | 具体图标清单 | 数量 | 状态 |
-| :--- | :--- | :---: | :---: |
-| **战斗 Buff / Debuff** | `剑意`、`破甲/减抗`、`生机`、`定身`、`眩晕`、`易伤`、`激昂`、`灼烧`、`护盾`、`嘲讽`、`厚土`、`援护`、`技能封印` | 13 | ⬜ P0 |
-| **五行抗性微标** | `金`、`木`、`水`、`火`、`土`（极简象形徽章） | 5 | ⬜ P0 |
-| **道心 4 阶段徽标** | `通明`、`澄澈`、`蒙尘·入魔`、`破碎·魔化` | 4 | ⬜ P0 |
-| **迷障 5 档指示** | `一档·清朗`、`二档·薄雾`、`三档·浓障`、`四档·蚀心`、`五档·绝域` | 5 | ⬜ P0 |
-| **通明 8 种增益图标** | `剑心通明`、`灵台清明`、`道法自然`、`气贯长虹`、`生生不息`、`踏雪无痕`、`玄门护体`、`天人感应` | 8 | ⬜ P0 |
-| **Boss 机制预警** | `无相天魔·灭世天劫蓄力预警`（焦墨乌云雷印） | 1 | ⬜ P1 |
+### 5.5 宗门建筑专属动作图标（7 枚｜7 ✅ 已入库）
+- **静心观三动作（3 ✅）**：`打坐`（`icons/meditation_sit.jpeg`）、`喝茶`（`icons/meditation_tea.jpeg`）、`问心`（`icons/meditation_inquire.jpeg`）— 已完成带禅意背景满幅方图入库，提示词见 [meditation_hall_prompts.md](file:///f:/AIGame/WenXinMiJing/docs/prompts/meditation_hall_prompts.md)。
+- **戒律院二动作（2 ✅）**：`自律`（`icons/discipline_self.jpeg`）、`戒断`（`icons/discipline_abstain.jpeg`）— 已完成带清肃氛围背景满幅方图入库，提示词见 [discipline_hall_prompts.md](file:///f:/AIGame/WenXinMiJing/docs/prompts/discipline_hall_prompts.md)。
+- **炼器坊二动作（2 ✅）**：`灵力强化`（`icons/forge_spirit.jpeg`）、`生命强化`（`icons/forge_hp.jpeg`）— 已完成带氛围背景满幅方图入库。
 
 ---
 
-## 模块六：五行技能与道心水墨 VFX 贴图（共 8 组）
-
-遵循「干笔飞白轨迹 + 矿物淡彩泼墨 + 墨晕扩散」，可在 `src/vfx/` 中结合序列帧/笔刷贴图与 Canvas 2D 粒子实现：
+## 模块六：五行技能与道心水墨 VFX 贴图（共 8 组｜7 ⬜ P0 + 1 ⬜ P1）
 
 | 类别 | 视觉表现清单 | 状态 | 优先级 |
 | :--- | :--- | :---: | :---: |
-| **金系剑气 VFX** | 锐利干笔飞白剑痕、冷银/浅金锋芒划破留白、收尾墨点飞溅 | ⬜ | P0 |
-| **木系藤蔓/生机 VFX** | 墨绿细笔藤蔓盘绕、淡竹青/翠玉水滴泼彩晕开 | ⬜ | P0 |
-| **水系浪涌/甘霖 VFX** | 湿笔花青泼墨水浪卷涌、冰裂细墨线碎裂消散 | ⬜ | P0 |
-| **火系焚焰/灼烧 VFX** | 焦墨枯笔烈焰舌 + 朱砂/赭石飞溅泼彩（非高饱和荧光橘） | ⬜ | P0 |
-| **土系岩壁/厚盾 VFX** | 斧劈皴淡墨岩壁立起、极细淡赭石篆文方印护盾轮廓 | ⬜ | P0 |
-| **道心·通明爆发气韵** | 清雅青白飞白水墨气韵伴随朱砂「通明」篆印虚影（叠于大特写上） | ⬜ | P0 |
-| **道心·受创/破碎裂墨** | 浓黑墨滴炸开、墨斑向外裂开侵蚀 + 暗绛红/暗魔紫细裂纹 | ⬜ | P0 |
-| **Boss·灭世天劫全屏雷霆** | 焦墨乌云翻涌 + 撕裂留白的冷白/暗墨水墨雷霆倾泻 | ⬜ | P1 |
+| **五行技能 VFX（5 组）** | 金系剑气飞白 / 木系藤蔓水滴 / 水系浪涌冰裂 / 火系焦墨朱砂焰 / 土系岩壁篆盾 | ⬜ | P0 |
+| **道心演出 VFX（2 组）** | 通明青白气韵与朱砂印虚影 / 破碎浓黑墨滴裂纹与暗绛魔紫侵蚀 | ⬜ | P0 |
+| **Boss 全屏 VFX（1 组）** | 无相天魔·灭世天劫焦墨乌云水墨雷霆倾泻 | ⬜ | P1 |
 
 ---
 
-## 模块七：立即可执行工程整理 & 免出图复用边界
+## 模块七：程序复用免出图边界
 
-### 7.1 零生图可立刻落地的两项工程整理
-1. **拆切入库 8 张已有 `参考图/` 原图（立得 18 个独立精灵）**：
-   - 将 `UI-03`～`UI-09`（7 张）拆切、去白底转透明 PNG 存入 `public/assets/images/ui/` 并补录至 [assetRegistry.ts](file:///f:/AIGame/WenXinMiJing/src/data/manifests/assetRegistry.ts) 与 `boot/sect/outer.manifest.ts`；
-   - 将 [四品阶法宝合集样本.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/四品阶法宝合集样本.jpeg) 拆切为 4 枚 1:1 透底 PNG 存入 `public/assets/images/icons/`，作为 `#8 精金指环`、`#13 清心玉佩`、`#31 庚金剑匣`、`#41 太虚八卦镜` 正式图标。
-2. **已入库 15 张白底 `.jpeg` 批量转透明底 PNG**：
-   - 包括 `11` 张金女修角色图 + `1` 张腐木傀儡待机图 + `2` 张 UI 框底（`panel_frame_9slice`、`slot_frame_square`）+ `1` 张四品阶样本；其中 `荒林古道` 与 `宗门主界面` 为满幅无透明背景底图，可直接保留 JPEG/WebP。
-
-### 7.2 规范明确的「免出图」程序复用与 P2 二期可选项
 - **程序 / Shader 复用（严禁重绘）**：
-  - 弟子 `施法`、`换位/行走`、`战斗逃跑` 三类取消姿态；
+  - 弟子 `吃药/服丹`、`施法`、`换位/行走`、`战斗逃跑` 四类取消姿态（服丹复用 `战斗准备` 姿态 + 丹药飘字/淡墨气韵特效）；
   - 魔化（`-200`）转敌方阵营姿态 & Boss P2「心魔镜像」（原战斗姿态 `scaleX(-1)` 水平镜像 + 压暗去饱和 + 暗魔紫破墨边 + 残影）；
   - 战斗异常/防御态（眩晕/定身/灼烧/护盾/嘲讽/援护）叠层；
   - 已访问地图节点（`grayscale(0.7) opacity(0.55)`）；
   - 迷障三至五档边缘浓墨浸润遮罩；
-  - 宗门长卷 5 建筑悬停描边高亮态。
+  - 宗门长卷 5 建筑悬停高亮（已通过 `sect_building_*.png` 独立叠层实现）。
+  - 静心观、戒律院、炼器坊与藏经阁蒲团槽位：无弟子时显示带禅意背景的空位蒲团占位图 `meditation_cushion`（未解锁态灰化叠锁）；拖入弟子后直接切换为带五行氛围背景的弟子半身像 `disciple.{element}.portrait`（二者互斥替换、互不叠层）。
+  - 道心觉醒 Cut-in：3 张通用 `16:9` 背景图（`cutin_bg_enlightened` / `cutin_bg_dusty` / `cutin_bg_broken`）与五系纯人物透明前景叠层组合复用。
 - **P2 二期可选（MVP 阶段跳过出图）**：
   - 静心观主、戒律长老、炼器师、藏经阁长老 **4 位宗门功能 NPC**；
   - 宗门五大建筑 **Lv.1–Lv.5 外观升级变体图**；
-  - 同灵根待选池 **防撞脸异画/男修发型变体**。
+  - 同灵根待选池 **防撞脸异画/异性发型变体**。

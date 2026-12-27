@@ -1,9 +1,9 @@
-import type { ExpeditionTier } from '../types/common.types';
+import type { ExpeditionObjectiveType, ExpeditionTier, SelectableObjectiveType } from '../types/common.types';
 
 export const BACKPACK_BASE_SLOTS = 12;
 export const BACKPACK_BONUS_QIANKUN = 2;
 export const REFUND_RATE = 0.4;
-export const FOOD_CHECK_INTERVAL = 4;
+export const FOOD_CHECK_INTERVAL = 3;
 export const FOOD_PER_DISCIPLE_PER_CHECK = 1;
 export const WARD_ORB_MIASMA_REDUCTION = 25;
 export const MIASMA_PER_NEW_NODE = 12;
@@ -23,6 +23,42 @@ export const TIER_INITIAL_MIASMA: Record<ExpeditionTier, number> = {
 };
 
 export const TIER_CLEAR_COUNT_TO_UNLOCK = 2;
+
+export const OBJECTIVE_BONUS_STONES_BY_TIER: Record<ExpeditionTier, number> = {
+  outer: 250,
+  deep: 375,
+  abyss: 550,
+  ancient: 750,
+};
+
+export const SELECTABLE_OBJECTIVE_TYPES: readonly SelectableObjectiveType[] = [
+  'battle_hardened',
+  'slay_miniboss',
+  'slay_elite',
+];
+
+export const OBJECTIVE_STONE_MULTIPLIERS: Record<ExpeditionObjectiveType, number> = {
+  battle_hardened: 0.8,
+  slay_miniboss: 0.8,
+  slay_elite: 3.6,
+  explore: 1.0,
+  collect_relics: 1.0,
+};
+
+export const OBJECTIVE_BATTLE_HARDENED_TARGET = 4;
+export const OBJECTIVE_EXP_BONUS_RATIO = 0.35;
+export const MINIBOSS_BASE_EXP = 110;
+
+export function getObjectiveBonusStones(tier: ExpeditionTier, objectiveType: ExpeditionObjectiveType): number {
+  return Math.round(OBJECTIVE_BONUS_STONES_BY_TIER[tier] * (OBJECTIVE_STONE_MULTIPLIERS[objectiveType] ?? 1));
+}
+
+export const TIER_EXP_MULTIPLIERS: Record<ExpeditionTier, number> = {
+  outer: 1,
+  deep: 1.5,
+  abyss: 2.1,
+  ancient: 2.8,
+};
 export const CAMP_FREE_USES = 1;
 export const CAMP_HEAL_RATIO = 0.3;
 export const CAMP_DAO_HEART = 35;

@@ -1,4 +1,12 @@
 import type { GameSave } from '../../core/types/save.types';
+import type {
+  CourtyardUpgradeTrackId,
+  DisciplineUpgradeTrackId,
+  ForgeAttrId,
+  ForgeUpgradeTrackId,
+  LibraryUpgradeTrackId,
+  MeditationActivityId,
+} from '../../core/types/common.types';
 import type { StoreSlice } from '../useGameStore';
 import type { BuildingId } from '../../data/tables/buildings.table';
 import type { TraitPolarity } from '../../data/tables/traits.table';
@@ -16,9 +24,14 @@ import {
   learnSkill as learnSkillFn,
   setEquippedSkills as setEquippedSkillsFn,
   upgradeBuilding as upgradeBuildingFn,
+  upgradeCourtyardTrack as upgradeCourtyardTrackFn,
+  upgradeDisciplineTrack as upgradeDisciplineTrackFn,
+  upgradeForgeTrack as upgradeForgeTrackFn,
+  upgradeLibraryTrack as upgradeLibraryTrackFn,
+  upgradeMeditationActivity as upgradeMeditationActivityFn,
   upgradeSkill as upgradeSkillFn,
 } from '../../modules/sect/BuildingService';
-import { settleExpedition } from '../../modules/sect/SettlementService';
+import { settleExpedition, type SettlementTraitGain } from '../../modules/sect/SettlementService';
 import { equipTreasure as equipTreasureFn } from '../../modules/items/EquipmentService';
 
 export interface SectSlice {
@@ -37,15 +50,20 @@ export interface SectSlice {
 
   recruit: (candidateId: string) => void;
   upgradeBuilding: (buildingId: BuildingId) => void;
-  forgeDisciple: (discipleId: string) => void;
+  forgeDisciple: (discipleId: string, attr?: ForgeAttrId) => void;
+  upgradeForgeTrack: (track: ForgeUpgradeTrackId) => void;
   learnSkill: (discipleId: string, skillId: string) => void;
   upgradeSkill: (discipleId: string, skillId: string) => void;
-  assignMeditation: (discipleId: string) => void;
-  assignDiscipline: (discipleId: string, action: 'remove' | 'lock', kind: TraitPolarity, traitId: string) => void;
+  upgradeLibraryTrack: (track: LibraryUpgradeTrackId) => void;
+  upgradeCourtyardTrack: (track: CourtyardUpgradeTrackId) => void;
+  assignMeditation: (discipleId: string, activity?: MeditationActivityId, slotIndex?: 0 | 1 | 2) => void;
+  upgradeMeditationActivity: (activity: MeditationActivityId) => void;
+  assignDiscipline: (discipleId: string, action: 'remove' | 'lock', kind: TraitPolarity, traitId: string, slotIndex?: 0 | 1 | 2) => void;
+  upgradeDisciplineTrack: (track: DisciplineUpgradeTrackId) => void;
   changeEquippedSkills: (discipleId: string, skillIds: string[]) => void;
   equipTreasure: (discipleId: string, slotIndex: 0 | 1 | 2, treasureId: string | null) => void;
   dismissDisciple: (discipleId: string) => void;
-  settleRun: (outcome: 'victory' | 'retreat' | 'wipe') => void;
+  settleRun: (outcome: 'victory' | 'retreat' | 'wipe') => SettlementTraitGain[];
   canResume: () => boolean;
   wipeSaveForNewGame: () => void;
 }
@@ -114,16 +132,30 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
     get().pushToast('营造落成，殿宇气象一新');
   },
 
-  forgeDisciple: (discipleId) => {
+  forgeDisciple: (discipleId, attr = 'spirit') => {
     const save = get().save;
     if (!save) return;
-    const result = forgeDiscipleFn(save, discipleId);
+    const result = forgeDiscipleFn(save, discipleId, attr);
     if (!result.ok) {
       get().pushToast(result.reason ?? '强化失败', 'warn');
       return;
     }
     get().adoptSave(result.nextSave);
-    get().pushToast('淬体已成');
+    gameBus.emit({ type: 'BUILDING_UPGRADED', label: `forge:${attr}`, unitId: discipleId });
+    get().pushToast(attr === 'spirit' ? '灵力淬体已成' : '气血淬体已成');
+  },
+
+  upgradeForgeTrack: (track) => {
+    const save = get().save;
+    if (!save) return;
+    const result = upgradeForgeTrackFn(save, track);
+    if (!result.ok) {
+      get().pushToast(result.reason ?? '升级失败', 'warn');
+      return;
+    }
+    get().adoptSave(result.nextSave);
+    gameBus.emit({ type: 'BUILDING_UPGRADED', label: `forge:${track}`, value: result.cost });
+    get().pushToast('炼器炉火更旺');
   },
 
   learnSkill: (discipleId, skillId) => {
@@ -135,6 +167,7 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
       return;
     }
     get().adoptSave(result.nextSave);
+    gameBus.emit({ type: 'SKILL_UPGRADED', unitId: discipleId, label: skillId, value: 1 });
     get().pushToast('已参悟新技');
   },
 
@@ -150,28 +183,80 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
     gameBus.emit({ type: 'SKILL_UPGRADED', unitId: discipleId, label: skillId, value: result.nextSave.disciples[discipleId].skillLevels[skillId] });
   },
 
-  assignMeditation: (discipleId) => {
+  upgradeLibraryTrack: (track) => {
     const save = get().save;
     if (!save) return;
-    const result = assignMeditationFn(save, discipleId);
+    const result = upgradeLibraryTrackFn(save, track);
+    if (!result.ok) {
+      get().pushToast(result.reason ?? '升级失败', 'warn');
+      return;
+    }
+    get().adoptSave(result.nextSave);
+    gameBus.emit({ type: 'BUILDING_UPGRADED', label: `library:${track}`, value: result.cost });
+    get().pushToast('藏经典籍愈丰');
+  },
+
+  upgradeCourtyardTrack: (track) => {
+    const save = get().save;
+    if (!save) return;
+    const result = upgradeCourtyardTrackFn(save, track);
+    if (!result.ok) {
+      get().pushToast(result.reason ?? '升级失败', 'warn');
+      return;
+    }
+    get().adoptSave(result.nextSave);
+    gameBus.emit({ type: 'BUILDING_UPGRADED', label: `courtyard:${track}`, value: result.cost });
+    get().pushToast('前院气象一新');
+  },
+
+  assignMeditation: (discipleId, activity = 'sit', slotIndex) => {
+    const save = get().save;
+    if (!save) return;
+    const result = assignMeditationFn(save, discipleId, activity, slotIndex);
     if (!result.ok) {
       get().pushToast(result.reason ?? '静心失败', 'warn');
       return;
     }
     get().adoptSave(result.nextSave);
-    get().pushToast('已入蒲团，返程后道心回稳');
+    get().pushToast('已入蒲团，返程结算时恢复道心');
   },
 
-  assignDiscipline: (discipleId, action, kind, traitId) => {
+  upgradeMeditationActivity: (activity) => {
     const save = get().save;
     if (!save) return;
-    const result = assignDisciplineFn(save, discipleId, action, kind, traitId);
+    const result = upgradeMeditationActivityFn(save, activity);
+    if (!result.ok) {
+      get().pushToast(result.reason ?? '升级失败', 'warn');
+      return;
+    }
+    get().adoptSave(result.nextSave);
+    gameBus.emit({ type: 'BUILDING_UPGRADED', label: `meditation:${activity}`, value: result.cost });
+    get().pushToast('静心之法定有新境');
+  },
+
+  assignDiscipline: (discipleId, action, kind, traitId, slotIndex) => {
+    const save = get().save;
+    if (!save) return;
+    const result = assignDisciplineFn(save, discipleId, action, kind, traitId, slotIndex);
     if (!result.ok) {
       get().pushToast(result.reason ?? '戒律院办理失败', 'warn');
       return;
     }
     get().adoptSave(result.nextSave);
-    get().pushToast(action === 'remove' ? '性格已消除' : '性格已固化金印');
+    get().pushToast(action === 'remove' ? '已入戒断室，性格已消除' : '已入自律室，性格已固化金印');
+  },
+
+  upgradeDisciplineTrack: (track) => {
+    const save = get().save;
+    if (!save) return;
+    const result = upgradeDisciplineTrackFn(save, track);
+    if (!result.ok) {
+      get().pushToast(result.reason ?? '升级失败', 'warn');
+      return;
+    }
+    get().adoptSave(result.nextSave);
+    gameBus.emit({ type: 'BUILDING_UPGRADED', label: `discipline:${track}`, value: result.cost });
+    get().pushToast('戒律规制已成');
   },
 
   changeEquippedSkills: (discipleId, skillIds) => {
@@ -209,10 +294,12 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
 
   settleRun: (outcome) => {
     const save = get().save;
-    if (!save) return;
+    if (!save) return [];
     const result = settleExpedition(save, outcome);
     get().adoptSave(result.nextState);
     gameBus.emitAll(result.events);
+    const settlementEvent = result.events.find((event) => event.type === 'SETTLEMENT');
+    return (settlementEvent?.data?.traitGains as SettlementTraitGain[] | undefined) ?? [];
   },
 
   canResume: () => hasSave(),

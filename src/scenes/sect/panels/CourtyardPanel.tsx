@@ -1,57 +1,111 @@
 import { useGameStore } from '../../../store/useGameStore';
-import { selectRoster, selectRosterCap } from '../../../store/selectors';
-import { BUILDINGS, COURTYARD_CANDIDATE_COUNTS } from '../../../data/tables/buildings.table';
+import { selectCourtyardRefreshCount, selectRoster, selectRosterCap } from '../../../store/selectors';
+import type { CourtyardUpgradeTrackId } from '../../../core/types/common.types';
+import {
+  COURTYARD_UPGRADE_TRACKS,
+  COURTYARD_UPGRADE_TRACK_ORDER,
+  getCourtyardNextUpgradeCost,
+  getCourtyardQualityWeights,
+  getCourtyardRefreshCount,
+  getCourtyardRosterCap,
+} from '../../../data/tables/buildings.table';
+import { resolveAsset } from '../../../data/manifests/assetRegistry';
 import { DiscipleCard } from '../../../ui/widgets/DiscipleCard';
 import { BrushProgressBar } from '../../../ui/primitives/BrushProgressBar';
 import { VermilionSealButton } from '../../../ui/primitives/VermilionSealButton';
+import { BuildingUpgradeCard } from '../../../ui/widgets/BuildingUpgradeCard';
 
-/** 弟子前院：待选名册收入内门，免费加入；升级提高待选人数与内门上限 */
+/** 弟子前院大屏（对齐静心观规范）：左栏三条四级徽章轨，右栏待选弟子名册 */
 export function CourtyardPanel(): JSX.Element {
   const save = useGameStore((state) => state.save);
   const roster = useGameStore(selectRoster);
   const cap = useGameStore(selectRosterCap);
+  const refreshCount = useGameStore(selectCourtyardRefreshCount);
   const recruit = useGameStore((state) => state.recruit);
-  const upgradeBuilding = useGameStore((state) => state.upgradeBuilding);
+  const upgradeCourtyardTrack = useGameStore((state) => state.upgradeCourtyardTrack);
   const openDisciplePanel = useGameStore((state) => state.openDisciplePanel);
+
   if (!save) return <div className="ink-muted">无存档</div>;
 
-  const level = save.buildings.courtyard;
-  const candidateCount = COURTYARD_CANDIDATE_COUNTS[Math.min(level - 1, COURTYARD_CANDIDATE_COUNTS.length - 1)];
-  const cost = level >= 5 ? null : Math.round(BUILDINGS.courtyard.upgradeCosts[level - 1] * (1 - BUILDINGS.courtyard.discountByLevel[level - 1]));
+  const stones = save.spiritStones;
+  const interiorSrc = resolveAsset('scene.sect_courtyard_interior').src;
+
+  const trackSummary = (track: CourtyardUpgradeTrackId, level: number): string => {
+    if (track === 'refreshCount') return `每轮刷新 ${getCourtyardRefreshCount(level)} 名`;
+    if (track === 'rosterCap') return `内门上限 ${getCourtyardRosterCap(level)} 席`;
+    const weights = getCourtyardQualityWeights(level);
+    return `地/天级 ${weights.di + weights.tian}%（天级 ${weights.tian}%）`;
+  };
 
   return (
-    <div className="ink-col">
-      <div className="ink-row" style={{ justifyContent: 'space-between' }}>
-        <div className="ink-col tight" style={{ minWidth: 260 }}>
-          <div className="ink-row" style={{ justifyContent: 'space-between' }}>
-            <span className="ink-muted">内门 {roster.length} / {cap}</span>
-            <span className="ink-muted">本轮待选 {save.recruitPool.length} / {candidateCount}</span>
-          </div>
-          <BrushProgressBar value={roster.length} max={cap} tone="ink" />
-        </div>
-        <VermilionSealButton
-          ghost
-          disabled={cost === null || save.spiritStones < cost}
-          onClick={() => upgradeBuilding('courtyard')}
-        >
-          {cost === null ? '前院已满级' : `扩建前院 · ${cost} 灵石`}
-        </VermilionSealButton>
-      </div>
+    <div className="courtyard-hall">
+      {interiorSrc && (
+        <div
+          className="building-hall-bg"
+          style={{ backgroundImage: `url(${interiorSrc})` }}
+          aria-hidden="true"
+        />
+      )}
+      <div className="building-hall-shade" aria-hidden="true" />
 
-      <div className="ink-divider" />
-      <div className="ink-section-title">本轮待选弟子</div>
-      <div className="ink-row wrap" style={{ gap: 10, alignItems: 'stretch' }}>
-        {save.recruitPool.map((candidate) => (
-          <div key={candidate.id} className="ink-col tight" style={{ width: 220 }}>
-            <DiscipleCard disciple={candidate} onClick={() => openDisciplePanel(candidate.id)} />
-            <button type="button" className="ink-btn" onClick={() => recruit(candidate.id)}>
-              收入内门（免费）
-            </button>
+      <section className="building-upgrade-col">
+        <div className="building-upgrade-rows">
+          {COURTYARD_UPGRADE_TRACK_ORDER.map((trackId) => {
+            const def = COURTYARD_UPGRADE_TRACKS[trackId];
+            const level = save.courtyardUpgrades?.[trackId] ?? 0;
+            return (
+              <BuildingUpgradeCard
+                key={trackId}
+                dataUiId={`courtyard.upgrade-${trackId}`}
+                name={def.name}
+                statText={trackSummary(trackId, level)}
+                level={level}
+                stepLabels={def.stepLabels}
+                nextCost={getCourtyardNextUpgradeCost(trackId, level)}
+                spiritStones={stones}
+                onUpgrade={() => upgradeCourtyardTrack(trackId)}
+              />
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="building-main-col">
+        <header className="courtyard-pool-head">
+          <div className="courtyard-cap-box">
+            <div className="courtyard-cap-labels">
+              <span className="building-upgrade-name">本轮待选弟子</span>
+              <span className="meditation-meta-pill">
+                内门 {roster.length} / {cap} · 待选 {save.recruitPool.length} / {refreshCount}
+              </span>
+            </div>
+            <BrushProgressBar value={roster.length} max={cap} tone="ink" />
           </div>
-        ))}
-        {save.recruitPool.length === 0 && <div className="ink-muted">本轮待选已清空，返程后会免费刷新。</div>}
-      </div>
-      <div className="ink-muted">提示：待选弟子仅携带一 / 二阶初始性格，点击卡片可查看其 4 项初始技能与灵根品阶。</div>
+        </header>
+
+        <div className="courtyard-pool-scroll" data-ui-id="courtyard.pool-list">
+          {save.recruitPool.length === 0 ? (
+            <div className="building-empty-guide">
+              本轮待选已清空
+            </div>
+          ) : (
+            <div className="courtyard-pool-grid">
+              {save.recruitPool.map((candidate) => (
+                <div key={candidate.id} className="courtyard-candidate-card">
+                  <DiscipleCard disciple={candidate} onClick={() => openDisciplePanel(candidate.id)} />
+                  <VermilionSealButton
+                    ghost
+                    disabled={roster.length >= cap}
+                    onClick={() => recruit(candidate.id)}
+                  >
+                    {roster.length >= cap ? '内门已满' : '收入内门（免费）'}
+                  </VermilionSealButton>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

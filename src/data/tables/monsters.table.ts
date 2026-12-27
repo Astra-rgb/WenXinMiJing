@@ -44,7 +44,7 @@ export interface MonsterDef {
 export const MONSTER_LIST: readonly MonsterDef[] = [
   {
     id: 'monster_rotten_wood_puppet', name: '腐木傀儡', element: 'wood', elite: false, preferredSlots: [1, 2],
-    hp: 62, atk: 12, critRate: 5, hitRate: 88, evasion: 4, speed: 7,
+    hp: 160, atk: 12, critRate: 5, hitRate: 88, evasion: 4, speed: 7,
     resistances: { metal: 0, wood: 35, water: 20, fire: 0, earth: 20 }, exp: 10,
     skills: [
       { id: 'monster_skill_vine_slam', name: '藤蔓重击', cd: 1, element: 'wood', power: 1, castSlots: [1, 2], targetSlots: [1, 2], effects: ['damage', 'slow'] },
@@ -53,7 +53,7 @@ export const MONSTER_LIST: readonly MonsterDef[] = [
   },
   {
     id: 'monster_heart_corrupt_crow', name: '蚀心妖鸦', element: 'metal', elite: false, preferredSlots: [3, 4],
-    hp: 38, atk: 10, critRate: 8, hitRate: 94, evasion: 16, speed: 14,
+    hp: 95, atk: 10, critRate: 8, hitRate: 94, evasion: 16, speed: 14,
     resistances: { metal: 0, wood: 15, water: 0, fire: 15, earth: 15 }, exp: 10,
     skills: [
       { id: 'monster_skill_wail', name: '凄厉魔音', cd: 1, element: 'none', power: 0.6, castSlots: [2, 3, 4], targetSlots: [3, 4], effects: ['damage', 'dao_heart'], daoHeart: -20 },
@@ -62,20 +62,22 @@ export const MONSTER_LIST: readonly MonsterDef[] = [
   },
   {
     id: 'monster_crimson_tail_fox', name: '赤尾炎狐', element: 'fire', elite: false, preferredSlots: [2, 3],
-    hp: 46, atk: 13, critRate: 10, hitRate: 92, evasion: 14, speed: 12,
+    hp: 115, atk: 13, critRate: 10, hitRate: 92, evasion: 14, speed: 12,
     resistances: { metal: 15, wood: 20, water: -5, fire: 35, earth: 0 }, exp: 10,
     skills: [
-      { id: 'monster_skill_fox_fire', name: '狐火弹', cd: 1, element: 'fire', power: 0.9, castSlots: [2, 3, 4], targetSlots: [1, 2, 3], effects: ['damage', 'burn'] },
+      { id: 'monster_skill_fox_fire', name: '狐火弹', cd: 1, element: 'fire', power: 0.9, castSlots: [2, 3, 4], targetSlots: [2, 3, 4], effects: ['damage', 'burn'] },
       { id: 'monster_skill_fox_hide', name: '灵狐隐遁', cd: 2, element: 'none', power: 0, castSlots: allEnemySlots(), targetSlots: [1], effects: ['retreat_self'] },
+      { id: 'monster_skill_fox_bite', name: '炎牙撕咬', cd: 1, element: 'fire', power: 0.85, castSlots: [1, 2], targetSlots: [1, 2], effects: ['damage'] },
     ],
   },
   {
     id: 'monster_stone_smash_ape', name: '碎石魔猿', element: 'earth', elite: true, preferredSlots: [1],
-    hp: 115, atk: 18, critRate: 14, hitRate: 90, evasion: 6, speed: 9,
-    resistances: { metal: 15, wood: -5, water: 0, fire: 15, earth: 35 }, exp: 35,
+    hp: 620, atk: 18, critRate: 14, hitRate: 90, evasion: 6, speed: 11,
+    resistances: { metal: 20, wood: 5, water: 10, fire: 20, earth: 40 }, exp: 60,
     skills: [
-      { id: 'monster_skill_charge', name: '蛮力冲撞', cd: 1, element: 'earth', power: 1.25, castSlots: [1, 2], targetSlots: [1], effects: ['damage', 'push', 'crit_dao_heart'], daoHeart: -20 },
+      { id: 'monster_skill_charge', name: '蛮力冲撞', cd: 2, element: 'earth', power: 1.25, castSlots: [1, 2], targetSlots: [1], effects: ['damage', 'push', 'crit_dao_heart'], daoHeart: -20 },
       { id: 'monster_skill_chest_beat', name: '狂猿捶胸', cd: 1, element: 'earth', power: 0.95, castSlots: [1, 2, 3], targetSlots: [1, 2], effects: ['damage', 'advance_self'] },
+      { id: 'monster_skill_earth_quake', name: '裂地咆哮', cd: 3, element: 'earth', power: 0.9, castSlots: [1, 2, 3, 4], targetSlots: [1, 2, 3, 4], effects: ['damage', 'dao_heart', 'slow'], daoHeart: -15 },
     ],
   },
 ];

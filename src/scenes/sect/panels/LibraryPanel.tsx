@@ -1,119 +1,306 @@
 import { useState } from 'react';
+import type { DragEvent } from 'react';
 import { useGameStore } from '../../../store/useGameStore';
-import { selectRoster } from '../../../store/selectors';
-import { BUILDINGS, SKILL_LEARN_COST, SKILL_UPGRADE_COSTS } from '../../../data/tables/buildings.table';
-import { SKILL_LIST, SKILLS, getSkillAtLevel } from '../../../data/tables/skills.table';
+import { spiritRootLabelOf } from '../../../store/selectors';
+import type { LibraryUpgradeTrackId } from '../../../core/types/common.types';
+import {
+  LIBRARY_UPGRADE_TRACKS,
+  LIBRARY_UPGRADE_TRACK_ORDER,
+  getLibraryLearnCost,
+  getLibraryLearnDiscount,
+  getLibraryNextUpgradeCost,
+  getLibraryUpgradeCost,
+  getLibraryUpgradeDiscount,
+} from '../../../data/tables/buildings.table';
+import { SKILL_LIST, SKILLS, sortSkillIdsByApCost } from '../../../data/tables/skills.table';
+import { describeSkillEffects } from '../../../data/skillPresenter';
+import { computeDiscipleStats } from '../../../modules/stats/AttributeAggregator';
+import { SkillSlotDiagram } from '../../../ui/widgets/SkillSlotDiagram';
 import { SKILL_MAX_LEVEL } from '../../../core/constants/combat.constants';
-import { VermilionSealButton } from '../../../ui/primitives/VermilionSealButton';
+import { getSkillAssetKey, resolveAsset } from '../../../data/manifests/assetRegistry';
+import { InkAssetImage } from '../../../ui/primitives/InkAssetImage';
+import { Tooltip } from '../../../ui/primitives/Tooltip';
+import { ELEMENT_LABELS } from '../../../core/constants/taxonomy.constants';
+import { BuildingUpgradeCard } from '../../../ui/widgets/BuildingUpgradeCard';
 
-function effectSummary(skillId: string, level: number): string {
-  const skill = SKILLS[skillId];
-  const effective = getSkillAtLevel(skill, level);
-  const parts = [`倍率 ×${effective.power.toFixed(2)}`];
-  if (skill.controlChance) parts.push(`控制 ${Math.round(effective.controlChance * 100)}%`);
-  parts.push(`AP ${effective.ap} · CD ${effective.cd}`);
-  if (skill.healRatio) parts.push(`治疗 ${Math.round(skill.healRatio * 100)}%`);
-  if (skill.shieldRatio) parts.push(`护盾 ${Math.round(skill.shieldRatio * 100)}%`);
-  return parts.join(' · ');
-}
+const DRAG_MIME = 'application/x-wxmj-disciple';
 
-/** 藏经阁：学习本系技能或升级已学技能，逐级对比完整效果变化（不写死 AP/CD 不变） */
+/** 藏经阁大屏（对齐静心观规范）：左栏减学习/减升级四级徽章轨，右栏单席蒲团拖入后学习或升级技能 */
 export function LibraryPanel(): JSX.Element {
   const save = useGameStore((state) => state.save);
-  const roster = useGameStore(selectRoster);
   const learnSkill = useGameStore((state) => state.learnSkill);
   const upgradeSkill = useGameStore((state) => state.upgradeSkill);
-  const upgradeBuilding = useGameStore((state) => state.upgradeBuilding);
-  const [selectedId, setSelectedId] = useState<string | null>(roster[0]?.id ?? null);
+  const upgradeLibraryTrack = useGameStore((state) => state.upgradeLibraryTrack);
+  const pushToast = useGameStore((state) => state.pushToast);
+
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
 
   if (!save) return <div className="ink-muted">无存档</div>;
-  const disciple = selectedId ? save.disciples[selectedId] : undefined;
-  const level = save.buildings.library;
-  const discount = BUILDINGS.library.discountByLevel[level - 1];
-  const learnCost = Math.round(SKILL_LEARN_COST * (1 - discount * 0.5));
-  const upgradeCost = level >= 5 ? null : Math.round(BUILDINGS.library.upgradeCosts[level - 1] * (1 - BUILDINGS.library.discountByLevel[level - 1]));
+
+  const stones = save.spiritStones;
+  const interiorSrc = resolveAsset('scene.sect_library_interior').src;
+  const candidate = selectedId ? save.disciples[selectedId] : undefined;
+  const disciple = candidate && candidate.status === 'idle' ? candidate : undefined;
+  const discipleStats = disciple ? computeDiscipleStats(disciple) : undefined;
+  const casterCtx = discipleStats ? { atk: discipleStats.atk, skillMultiplier: discipleStats.skillMultiplier } : undefined;
+
+  const learnLevel = save.libraryUpgrades?.learnDiscount ?? 0;
+  const upgradeLevel = save.libraryUpgrades?.upgradeDiscount ?? 0;
+  const learnCost = getLibraryLearnCost(learnLevel);
+
+  const trackSummary = (track: LibraryUpgradeTrackId, level: number): string => {
+    if (track === 'learnDiscount') {
+      return `学习 -${Math.round(getLibraryLearnDiscount(level) * 100)}% · ${getLibraryLearnCost(level)} 灵石`;
+    }
+    return `升级费用 -${Math.round(getLibraryUpgradeDiscount(level) * 100)}%`;
+  };
+
+  const handleDrop = (event: DragEvent<HTMLDivElement>): void => {
+    event.preventDefault();
+    setDragOver(false);
+    const discipleId =
+      event.dataTransfer.getData(DRAG_MIME) || event.dataTransfer.getData('text/plain');
+    if (!discipleId) return;
+    const target = save.disciples[discipleId];
+    if (!target) return;
+    if (target.status !== 'idle') {
+      pushToast('仅空闲弟子可入蒲团', 'warn');
+      return;
+    }
+    setSelectedId(discipleId);
+  };
+
+  const unlearnedSkills = disciple
+    ? sortSkillIdsByApCost(
+        SKILL_LIST
+          .filter((skill) => skill.element === disciple.element && !disciple.learnedSkillIds.includes(skill.id))
+          .map((skill) => skill.id),
+        disciple.skillLevels,
+      )
+        .map((id) => SKILLS[id])
+        .filter((skill) => Boolean(skill))
+    : [];
 
   return (
-    <div className="ink-col">
-      <div className="ink-row" style={{ justifyContent: 'space-between' }}>
-        <span className="ink-muted">学习 {learnCost} 灵石 · 升级 {SKILL_UPGRADE_COSTS.join(' / ')} · 减免 {Math.round(discount * 100)}%</span>
-        <VermilionSealButton ghost disabled={upgradeCost === null || save.spiritStones < upgradeCost} onClick={() => upgradeBuilding('library')}>
-          {upgradeCost === null ? '藏经阁已满级' : `扩建藏经阁 · ${upgradeCost} 灵石`}
-        </VermilionSealButton>
-      </div>
+    <div className="library-hall">
+      {interiorSrc && (
+        <div
+          className="building-hall-bg"
+          style={{ backgroundImage: `url(${interiorSrc})` }}
+          aria-hidden="true"
+        />
+      )}
+      <div className="building-hall-shade" aria-hidden="true" />
 
-      <div className="ink-row wrap" style={{ gap: 8 }}>
-        {roster.map((candidate) => (
-          <button
-            key={candidate.id}
-            type="button"
-            className={`ink-btn${selectedId === candidate.id ? ' active' : ''}`}
-            onClick={() => setSelectedId(candidate.id)}
+      <section className="building-upgrade-col">
+        <div className="building-upgrade-rows">
+          {LIBRARY_UPGRADE_TRACK_ORDER.map((trackId) => {
+            const def = LIBRARY_UPGRADE_TRACKS[trackId];
+            const level = save.libraryUpgrades?.[trackId] ?? 0;
+            return (
+              <BuildingUpgradeCard
+                key={trackId}
+                dataUiId={`library.upgrade-${trackId}`}
+                name={def.name}
+                statText={trackSummary(trackId, level)}
+                level={level}
+                stepLabels={def.stepLabels}
+                nextCost={getLibraryNextUpgradeCost(trackId, level)}
+                spiritStones={stones}
+                onUpgrade={() => upgradeLibraryTrack(trackId)}
+              />
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="building-main-col">
+        <div className="sect-single-cushion-section">
+          <div
+            className={`sect-single-cushion${disciple ? ' is-occupied' : ' is-empty'}${dragOver ? ' is-drag-over' : ''}`}
+            data-ui-id="library.cushion-0"
+            onDragOver={(event) => {
+              event.preventDefault();
+              event.dataTransfer.dropEffect = 'move';
+              setDragOver(true);
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={handleDrop}
           >
-            {candidate.name} · {candidate.learnedSkillIds.length}/6
-          </button>
-        ))}
-      </div>
-
-      <div className="ink-divider" />
-      {!disciple && <div className="ink-muted">请选择弟子</div>}
-      {disciple && (
-        <div className="ink-col">
-          <div className="ink-section-title">已学技能（可升至 Lv.{SKILL_MAX_LEVEL}）</div>
-          <div className="ink-row wrap" style={{ gap: 10 }}>
-            {disciple.learnedSkillIds.map((skillId) => {
-              const currentLevel = disciple.skillLevels[skillId] ?? 1;
-              const nextLevel = Math.min(SKILL_MAX_LEVEL, currentLevel + 1);
-              const cost = SKILL_UPGRADE_COSTS[Math.min(currentLevel - 1, SKILL_UPGRADE_COSTS.length - 1)];
-              const finalCost = Math.round(cost * (1 - discount));
-              return (
-                <div key={skillId} className="ink-col tight" style={{ width: 260, padding: 8, border: '1px solid #c9c2b4', borderRadius: 3 }}>
-                  <div className="ink-row" style={{ justifyContent: 'space-between' }}>
-                    <span className="ink-strong">{SKILLS[skillId].name}</span>
-                    <span className="ink-badge">Lv.{currentLevel}</span>
+            <div className="sect-single-cushion-art">
+              {disciple ? (
+                <InkAssetImage
+                  assetKey={`disciple.${disciple.element}.portrait`}
+                  className="sect-single-cushion-portrait"
+                  fit="cover"
+                  hideLabel
+                />
+              ) : (
+                <InkAssetImage
+                  assetKey="ui.meditation_cushion"
+                  className="sect-single-cushion-base"
+                  fit="cover"
+                  hideLabel
+                />
+              )}
+            </div>
+            <div className="sect-single-cushion-info">
+              {disciple ? (
+                <>
+                  <div className="sect-single-cushion-name">
+                    <span className="meditation-meta-title is-inline">{disciple.name}</span>
+                    <span className="meditation-meta-pill is-active">已学 {disciple.learnedSkillIds.length}/6</span>
+                    <span className="meditation-meta-pill">{spiritRootLabelOf(disciple)}</span>
                   </div>
-                  <div className="ink-small">当前：{effectSummary(skillId, currentLevel)}</div>
-                  {currentLevel < SKILL_MAX_LEVEL ? (
-                    <>
-                      <div className="ink-small" style={{ color: '#8f3229' }}>升级后：{effectSummary(skillId, nextLevel)}</div>
-                      <button
-                        type="button"
-                        className="ink-btn"
-                        disabled={save.spiritStones < finalCost || disciple.status !== 'idle'}
-                        onClick={() => upgradeSkill(disciple.id, skillId)}
-                      >
-                        升级 · {finalCost} 灵石
-                      </button>
-                    </>
-                  ) : (
-                    <div className="ink-small" style={{ color: '#8a8478' }}>已达最高等级</div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="ink-divider" />
-          <div className="ink-section-title">未学本系技能</div>
-          <div className="ink-row wrap" style={{ gap: 8 }}>
-            {SKILL_LIST.filter((skill) => skill.element === disciple.element && !disciple.learnedSkillIds.includes(skill.id)).map((skill) => (
+                  <div className="sect-single-cushion-stats">
+                    出战栏 {disciple.equippedSkillIds.length}/4 · 参悟新技 {learnCost} 灵石
+                  </div>
+                </>
+              ) : (
+                <>
+                  <span className="meditation-meta-title is-muted is-inline">悟道蒲团 · 空席</span>
+                  <span className="meditation-meta-pill is-empty is-inline">拖入弟子</span>
+                </>
+              )}
+            </div>
+            {disciple && (
               <button
-                key={skill.id}
                 type="button"
-                className="ink-btn"
-                disabled={disciple.learnedSkillIds.length >= 6 || save.spiritStones < learnCost || disciple.status !== 'idle'}
-                onClick={() => learnSkill(disciple.id, skill.id)}
+                className="sect-single-cushion-clear"
+                aria-label="移出蒲团"
+                onClick={() => setSelectedId(null)}
               >
-                {skill.name} · {effectSummary(skill.id, 1)}
+                ×
               </button>
-            ))}
-            {SKILL_LIST.filter((skill) => skill.element === disciple.element && !disciple.learnedSkillIds.includes(skill.id)).length === 0 && (
-              <span className="ink-muted">本系技能已全部掌握</span>
             )}
           </div>
-          <div className="ink-muted">升级同时可能优化 AP 消耗或 CD（如太白诛仙剑 Lv.5 额外 CD -1），请对照“升级后”一行确认。</div>
         </div>
-      )}
+
+        <div className="library-skill-section" data-ui-id="library.skill-panel">
+          {!disciple ? (
+            <div className="building-empty-guide">
+              拖入弟子以参悟技能
+            </div>
+          ) : (
+            <div className="library-skill-scroll">
+              <div className="library-group-title">已学技能</div>
+              <div className="library-skill-icon-grid">
+                {sortSkillIdsByApCost(disciple.learnedSkillIds, disciple.skillLevels).map((skillId) => {
+                  const skill = SKILLS[skillId];
+                  const currentLevel = disciple.skillLevels[skillId] ?? 1;
+                  const nextLevel = Math.min(SKILL_MAX_LEVEL, currentLevel + 1);
+                  const finalCost = getLibraryUpgradeCost(currentLevel, upgradeLevel);
+                  const isMax = currentLevel >= SKILL_MAX_LEVEL;
+                  const short = !isMax && stones < finalCost;
+                  const curPres = describeSkillEffects(skill, currentLevel, casterCtx);
+                  const nextPres = !isMax ? describeSkillEffects(skill, nextLevel, casterCtx) : null;
+                  const iconKey = getSkillAssetKey(skillId);
+
+                  const tooltipContent = (
+                    <div className="ink-skill-tooltip-list">
+                      <div>
+                        {ELEMENT_LABELS[skill.element]}系 · 行动点 {curPres.ap} · {curPres.cdText}
+                      </div>
+                      <div className="ink-skill-tooltip-pos">
+                        <SkillSlotDiagram skill={skill} showText />
+                      </div>
+                      <div>当前：{curPres.fullLines.join('；')}</div>
+                      {!isMax && nextPres ? (
+                        <div style={{ color: '#9e3226', fontWeight: 600 }}>
+                          升至 Lv.{nextLevel}：行动点 {nextPres.ap} · {nextPres.cdCompact} · {nextPres.fullLines.join('；')}（{finalCost} 灵石）
+                        </div>
+                      ) : (
+                        <div className="ink-muted">已达最高等级</div>
+                      )}
+                      {short && <div className="ink-skill-tooltip-warn">灵石不足（需 {finalCost}）</div>}
+                    </div>
+                  );
+
+                  return (
+                    <Tooltip
+                      key={skillId}
+                      placement="top"
+                      title={`${skill.name} · Lv.${currentLevel}`}
+                      content={tooltipContent}
+                    >
+                      <button
+                        type="button"
+                        className={`ink-skill-icon-btn library-skill-icon-btn equipped el-${skill.element}${isMax ? ' is-max' : ''}`}
+                        data-ui-id={`library.skill-${skillId}`}
+                        disabled={isMax || short}
+                        aria-label={`${skill.name} Lv.${currentLevel}`}
+                        onClick={() => upgradeSkill(disciple.id, skillId)}
+                      >
+                        {iconKey && <InkAssetImage assetKey={iconKey} fit="cover" transparent hideLabel className="skill-icon-img" />}
+                        <span className="skill-corner-badge">{isMax ? '满级' : `Lv.${currentLevel}`}</span>
+                      </button>
+                    </Tooltip>
+                  );
+                })}
+              </div>
+
+              <div className="library-group-title" style={{ marginTop: 10 }}>
+                未学技能 · {learnCost} 灵石
+              </div>
+              {unlearnedSkills.length === 0 ? (
+                <div className="ink-muted">本系技能已全部掌握</div>
+              ) : (
+                <div className="library-skill-icon-grid">
+                  {unlearnedSkills.map((skill) => {
+                    const full = disciple.learnedSkillIds.length >= 6;
+                    const short = stones < learnCost;
+                    const pres = describeSkillEffects(skill, 1, casterCtx);
+                    const iconKey = getSkillAssetKey(skill.id);
+
+                    const tooltipContent = (
+                      <div className="ink-skill-tooltip-list">
+                        <div>
+                          {ELEMENT_LABELS[skill.element]}系 · 行动点 {pres.ap} · {pres.cdText}
+                        </div>
+                        <div className="ink-skill-tooltip-pos">
+                          <SkillSlotDiagram skill={skill} showText />
+                        </div>
+                        {pres.fullLines.map((line) => (
+                          <div key={line}>{line}</div>
+                        ))}
+                        {full ? (
+                          <div className="ink-skill-tooltip-warn">已学技能栏已满（6/6）</div>
+                        ) : short ? (
+                          <div className="ink-skill-tooltip-warn">灵石不足（参悟需 {learnCost}）</div>
+                        ) : (
+                          <div style={{ color: '#2b5b7a', fontWeight: 600 }}>点击图标参悟 · {learnCost} 灵石</div>
+                        )}
+                      </div>
+                    );
+
+                    return (
+                      <Tooltip
+                        key={skill.id}
+                        placement="top"
+                        title={`${skill.name} · 未习`}
+                        content={tooltipContent}
+                      >
+                        <button
+                          type="button"
+                          className={`ink-skill-icon-btn library-skill-icon-btn standby el-${skill.element}`}
+                          data-ui-id={`library.learn-${skill.id}`}
+                          disabled={full || short}
+                          aria-label={`参悟 ${skill.name}`}
+                          onClick={() => learnSkill(disciple.id, skill.id)}
+                        >
+                          {iconKey && <InkAssetImage assetKey={iconKey} fit="cover" transparent hideLabel className="skill-icon-img" />}
+                          <span className="skill-corner-badge is-unlearned">未习</span>
+                        </button>
+                      </Tooltip>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

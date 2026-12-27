@@ -6,9 +6,14 @@ import {
   TIER_CLEAR_COUNT_TO_UNLOCK,
 } from '../../core/constants/economy.constants';
 import { ELEMENTS } from '../../core/constants/combat.constants';
-import type { BackpackSlot, Disciple, ExpeditionTier } from '../../core/types/common.types';
-import type { GameSave } from '../../core/types/save.types';
-import { COURTYARD_DISCIPLE_CAPS } from '../../data/tables/buildings.table';
+import type { BackpackSlot, Disciple, ExpeditionState, ExpeditionTier, SelectableObjectiveType } from '../../core/types/common.types';
+import type { GameSave, TierClearReward } from '../../core/types/save.types';
+import { TREASURE_LIST } from '../../data/tables/treasures.table';
+import { pickObjectiveBonusTreasure, TREASURE_TIER_WEIGHTS_BY_EXPEDITION } from '../items/LootGenerator';
+import { randomPick, weightedPick } from '../../core/utils/rng';
+import {
+  getCourtyardRosterCap,
+} from '../../data/tables/buildings.table';
 import { ITEMS } from '../../data/tables/items.table';
 import { createDisciple } from '../disciples/DiscipleFactory';
 import { generateOuterMap } from '../expedition/MapGenerator';
@@ -17,11 +22,103 @@ import { pickObjective } from '../expedition/NodeEventResolver';
 import { addItemToBackpack, resolveMaxSlots } from '../items/BackpackManager';
 import { returnTreasuresToInventory } from '../items/EquipmentService';
 
+/** 各档通关灵石候选（确定性三选一，与悬赏加值叠加） */
+export const TIER_CLEAR_STONE_OPTIONS: Record<ExpeditionTier, readonly number[]> = {
+  outer: [300, 350, 400],
+  deep: [550, 650, 750],
+  abyss: [900, 1050, 1200],
+  ancient: [1500, 1750, 2000],
+};
+
+const ALL_TIERS: readonly ExpeditionTier[] = ['outer', 'deep', 'abyss', 'ancient'];
+
+function hashTierRewardSeed(rngSeed: number, turnCount: number, tier: ExpeditionTier): number {
+  const text = `${Math.floor(rngSeed) >>> 0}:${Math.max(0, Math.floor(turnCount))}:${tier}`;
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0) || 1;
+}
+
+function rollTierReward(rngSeed: number, turnCount: number, tier: ExpeditionTier): TierClearReward {
+  let rng = hashTierRewardSeed(rngSeed, turnCount, tier);
+  const options = TIER_CLEAR_STONE_OPTIONS[tier] ?? TIER_CLEAR_STONE_OPTIONS.outer;
+  const stonePick = randomPick(rng, options);
+  rng = stonePick.rngState;
+  const clearStones = stonePick.value ?? options[0];
+  const weights = TREASURE_TIER_WEIGHTS_BY_EXPEDITION[tier]?.elite ?? TREASURE_TIER_WEIGHTS_BY_EXPEDITION.outer.elite;
+  const tierOptions = (Object.entries(weights) as [keyof typeof weights, number][])
+    .filter(([, weight]) => weight > 0)
+    .map(([quality, weight]) => ({ value: quality, weight }));
+  const tierPick = weightedPick(rng, tierOptions);
+  rng = tierPick.rngState;
+  const pool = TREASURE_LIST.filter((treasure) => treasure.tier === tierPick.value);
+  const treasurePick = randomPick(rng, pool.length > 0 ? pool : TREASURE_LIST);
+  rng = treasurePick.rngState;
+  const treasureId = treasurePick.value?.id ?? TREASURE_LIST[0].id;
+  const bonusPick = pickObjectiveBonusTreasure(rng, tier);
+  rng = bonusPick.rngState;
+  let minibossTreasureId = bonusPick.value ?? treasureId;
+  if (minibossTreasureId === treasureId) {
+    const reroll = pickObjectiveBonusTreasure(rng, tier);
+    minibossTreasureId = reroll.value && reroll.value !== treasureId ? reroll.value : treasureId;
+  }
+  return { clearStones, treasureId, minibossTreasureId };
+}
+
+/** 基于 (rngSeed, turnCount, tier) 确定性生成本轮四档通关灵石与指定通关法宝 */
+export function rollTierRewards(rngSeed: number, turnCount: number): Record<ExpeditionTier, TierClearReward> {
+  const rewards = {} as Record<ExpeditionTier, TierClearReward>;
+  for (const tier of ALL_TIERS) {
+    rewards[tier] = rollTierReward(rngSeed, turnCount, tier);
+  }
+  return rewards;
+}
+
+/** 读取当轮通关奖励：优先存档内锁定值，旧存档缺失时确定性回退计算（不抛异常） */
+export function getTierRewardOffer(
+  save: Pick<GameSave, 'tierRewards' | 'rngSeed' | 'turnCount'>,
+  tier: ExpeditionTier,
+): TierClearReward {
+  const locked = save.tierRewards?.[tier];
+  if (locked && Number.isFinite(locked.clearStones) && typeof locked.treasureId === 'string' && locked.treasureId.length > 0) {
+    if (typeof locked.minibossTreasureId === 'string' && locked.minibossTreasureId.length > 0) return locked;
+    const fallback = rollTierRewards(save.rngSeed, save.turnCount)[tier];
+    return { ...locked, minibossTreasureId: fallback.minibossTreasureId };
+  }
+  return rollTierRewards(save.rngSeed, save.turnCount)[tier];
+}
+
 function cloneSave(save: GameSave): GameSave {
   return {
     ...save,
     buildings: { ...save.buildings },
     completedRunsByTier: { ...save.completedRunsByTier },
+    meditationUpgrades: {
+      sit: save.meditationUpgrades?.sit ?? 0,
+      tea: save.meditationUpgrades?.tea ?? 0,
+      inquire: save.meditationUpgrades?.inquire ?? 0,
+    },
+    disciplineUpgrades: {
+      selfDiscount: save.disciplineUpgrades?.selfDiscount ?? 0,
+      abstainDiscount: save.disciplineUpgrades?.abstainDiscount ?? 0,
+      expand: save.disciplineUpgrades?.expand ?? 0,
+    },
+    forgeUpgrades: {
+      spiritDiscount: save.forgeUpgrades?.spiritDiscount ?? 0,
+      hpDiscount: save.forgeUpgrades?.hpDiscount ?? 0,
+    },
+    libraryUpgrades: {
+      learnDiscount: save.libraryUpgrades?.learnDiscount ?? 0,
+      upgradeDiscount: save.libraryUpgrades?.upgradeDiscount ?? 0,
+    },
+    courtyardUpgrades: {
+      refreshCount: save.courtyardUpgrades?.refreshCount ?? 0,
+      rosterCap: save.courtyardUpgrades?.rosterCap ?? 0,
+      highTierRate: save.courtyardUpgrades?.highTierRate ?? 0,
+    },
     disciples: { ...save.disciples },
     recruitPool: save.recruitPool.slice(),
     inventoryTreasureIds: save.inventoryTreasureIds.slice(),
@@ -41,7 +138,8 @@ export function createInitialSave(rngSeed = 20261212): GameSave {
 
   const recruitPool: Disciple[] = [];
   for (let index = 0; index < 3; index += 1) {
-    const created = createDisciple(ELEMENTS[(index + 1) % ELEMENTS.length], rng);
+    // P0-4：初始招募池首席固定土系（前排），其后依次金、木
+    const created = createDisciple(ELEMENTS[(index + 4) % ELEMENTS.length], rng);
     rng = created.rngState;
     recruitPool.push(created.nextState);
   }
@@ -51,7 +149,13 @@ export function createInitialSave(rngSeed = 20261212): GameSave {
     turnCount: 0,
     spiritStones: INITIAL_SPIRIT_STONES,
     completedRunsByTier: { outer: 0, deep: 0, abyss: 0, ancient: 0 },
+    tierRewards: rollTierRewards(rng, 0),
     buildings: { meditation: 1, discipline: 1, forge: 1, library: 1, courtyard: 1 },
+    meditationUpgrades: { sit: 0, tea: 0, inquire: 0 },
+    disciplineUpgrades: { selfDiscount: 0, abstainDiscount: 0, expand: 0 },
+    forgeUpgrades: { spiritDiscount: 0, hpDiscount: 0 },
+    libraryUpgrades: { learnDiscount: 0, upgradeDiscount: 0 },
+    courtyardUpgrades: { refreshCount: 0, rosterCap: 0, highTierRate: 0 },
     disciples,
     recruitPool,
     inventoryTreasureIds: [],
@@ -66,8 +170,9 @@ export function recruitDisciple(
 ): { nextSave: GameSave; ok: boolean; reason?: string } {
   const candidateIndex = save.recruitPool.findIndex((candidate) => candidate.id === candidateId);
   if (candidateIndex < 0) return { nextSave: save, ok: false, reason: '待选弟子不存在' };
-  const cap = COURTYARD_DISCIPLE_CAPS[Math.min(save.buildings.courtyard - 1, COURTYARD_DISCIPLE_CAPS.length - 1)];
-  if (Object.keys(save.disciples).length >= cap) return { nextSave: save, ok: false, reason: '内门弟子上限已满' };
+  const cap = getCourtyardRosterCap(save.courtyardUpgrades?.rosterCap ?? 0);
+  const livingCount = Object.values(save.disciples).filter((disciple) => disciple.status !== 'dead').length;
+  if (livingCount >= cap) return { nextSave: save, ok: false, reason: '内门弟子上限已满' };
 
   const nextSave = cloneSave(save);
   const candidate = nextSave.recruitPool.splice(candidateIndex, 1)[0];
@@ -101,10 +206,10 @@ export function canEnterTier(save: GameSave, tier: ExpeditionTier, partyIds: str
   if (!isTierUnlocked(save, tier)) return false;
   return partyIds.every((id) => {
     const disciple = save.disciples[id];
-    if (!disciple) return false;
-    if (tier === 'outer') return disciple.level <= OUTER_MAX_DISCIPLE_LEVEL;
-    if (tier === 'deep') return disciple.level <= 4;
-    if (tier === 'abyss') return disciple.level <= 6;
+    if (!disciple || disciple.status === 'dead') return false;
+    if (tier === 'outer') return disciple.level >= 1 && disciple.level <= OUTER_MAX_DISCIPLE_LEVEL;
+    if (tier === 'deep') return disciple.level >= 3 && disciple.level <= 4;
+    if (tier === 'abyss') return disciple.level >= 5 && disciple.level <= 6;
     return disciple.level === 6;
   });
 }
@@ -157,12 +262,13 @@ export function buyShopSupplies(
   return { nextSave, ok: true, cost: quote.cost, backpack: quote.backpack };
 }
 
-/** 出征：校验准入与补给，生成 12 节点外围图与初始迷障 */
+/** 出征：校验准入与补给，生成 20 节点（9 层）外围图与初始迷障；可显式选择悬赏 */
 export function startExpedition(
   save: GameSave,
   tier: ExpeditionTier,
   partyIds: string[],
   supplies: readonly ExpeditionSupply[],
+  objectiveType?: SelectableObjectiveType,
 ): { nextSave: GameSave; ok: boolean; reason?: string } {
   const unique = Array.from(new Set(partyIds));
   if (unique.length < 1 || unique.length > 4) return { nextSave: save, ok: false, reason: '编队须为 1–4 名弟子' };
@@ -180,15 +286,35 @@ export function startExpedition(
   if (!quote.ok) return { nextSave: save, ok: false, reason: quote.reason };
   if (save.spiritStones < quote.cost) return { nextSave: save, ok: false, reason: '灵石不足' };
 
+  const offer = getTierRewardOffer(save, tier);
   const nextSave = cloneSave(save);
   nextSave.spiritStones -= quote.cost;
   const map = generateOuterMap(nextSave.rngSeed);
-  const objective = pickObjective(map.rngState);
-  nextSave.rngSeed = objective.rngState >>> 0;
+  let rng = map.rngState;
+  let selectedObjective: ExpeditionState['objectiveType'];
+  if (objectiveType) {
+    selectedObjective = objectiveType;
+  } else {
+    const objective = pickObjective(rng);
+    selectedObjective = objective.value;
+    rng = objective.rngState;
+  }
+  let objectiveRewardTreasureId: string | undefined;
+  if (selectedObjective === 'slay_miniboss') {
+    if (offer.minibossTreasureId) {
+      objectiveRewardTreasureId = offer.minibossTreasureId;
+    } else {
+      const picked = pickObjectiveBonusTreasure(rng, tier);
+      rng = picked.rngState;
+      if (picked.value) objectiveRewardTreasureId = picked.value;
+    }
+  }
+  nextSave.rngSeed = rng >>> 0;
   nextSave.activeExpedition = {
     tier,
-    objectiveType: objective.value,
+    objectiveType: selectedObjective,
     objectiveCompleted: false,
+    clearedCombatCount: 0,
     nodes: map.nextState,
     currentNodeId: 'n0',
     unlockedNewNodeCount: 0,
@@ -197,6 +323,10 @@ export function startExpedition(
     backpack: quote.backpack,
     earnedSpiritStones: 0,
     droppedTreasureIds: [],
+    clearRewardStones: offer.clearStones,
+    clearRewardTreasureId: offer.treasureId,
+    ...(objectiveRewardTreasureId ? { objectiveRewardTreasureId } : {}),
+    bountyPromptShown: false,
   };
   return { nextSave, ok: true };
 }

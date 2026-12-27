@@ -1,7 +1,12 @@
+import type { CSSProperties } from 'react';
 import type { BackpackSlot } from '../../core/types/common.types';
 import { ITEMS } from '../../data/tables/items.table';
 import { TREASURES } from '../../data/tables/treasures.table';
+import { describeTreasure } from '../../data/treasurePresenter';
 import { RELIC_VALUES } from '../../core/constants/economy.constants';
+import { POTION_AP_COST } from '../../core/constants/combat.constants';
+import { getItemAssetKey, getTreasureAssetKey } from '../../data/manifests/assetRegistry';
+import { InkAssetImage } from '../primitives/InkAssetImage';
 import { Tooltip } from '../primitives/Tooltip';
 
 export interface BackpackGridProps {
@@ -12,24 +17,47 @@ export interface BackpackGridProps {
   onDiscard?: (slotIndex: number) => void;
   potionCooldowns?: Record<string, number>;
   interactive?: boolean;
+  activeAp?: number;
+  /** 战斗中快捷使用破障珠（不受灵气/冷却限制） */
+  onUseWardOrb?: () => void;
+  /** 悬停末尾操作提示，默认「点击丢弃」；战前商店传入「点击退回」 */
+  discardHint?: string;
 }
 
-function slotLabel(slot: BackpackSlot): { name: string; hint: string } {
+function slotTooltipMeta(slot: BackpackSlot, activeAp?: number, wardOrbUsable = false): { name: string; content: string } {
   const item = ITEMS[slot.itemId];
   if (item) {
-    const hint = item.kind === 'food'
-      ? '干粮：每 4 节点消耗，未用完返程按 40% 回收'
-      : item.kind === 'ward_orb'
-        ? '破障珠：迷障 -25'
-        : '丹药：战斗中点击服用，各自独立 1 CD';
-    return { name: item.name, hint };
+    if (slot.kind === 'ward_orb' && wardOrbUsable) {
+      return { name: item.name, content: '破障珠：点击立即降低迷障 25 点（不消耗灵气）' };
+    }
+    if (item.kind === 'relic' || slot.kind === 'relic') {
+      const value = RELIC_VALUES[slot.itemId] ?? item.refundValue ?? 0;
+      return { name: item.name, content: `宝物：返程自动折算灵石，估值 ${value} 灵石` };
+    }
+    const insufficientAp = item.kind === 'potion' && activeAp !== undefined && activeAp < POTION_AP_COST;
+    const hint = item.effectDetail
+      ?? (item.kind === 'food'
+        ? '干粮：每 4 节点消耗，未用完返程按 40% 回收'
+        : item.kind === 'ward_orb'
+          ? '破障珠：使用可降低迷障 25 点'
+          : '丹药：战斗中点击服用，消耗 1 灵气，各自独立 1 冷却');
+    return {
+      name: item.name,
+      content: `${hint}；单价 ${item.price} 灵石${insufficientAp ? '；当前灵气不足' : ''}`,
+    };
   }
   const treasure = TREASURES[slot.itemId];
-  if (treasure) return { name: treasure.name, hint: '法宝：返程后可装备' };
-  return { name: slot.itemId, hint: `宝物估值 ${RELIC_VALUES[slot.itemId] ?? 0} 灵石` };
+  if (treasure) {
+    const pres = describeTreasure(treasure);
+    return {
+      name: `${pres.title} · ${pres.tierLabel}`,
+      content: `${pres.summary}（法宝：返程后可于弟子面板装备）`,
+    };
+  }
+  return { name: slot.itemId, content: `宝物估值 ${RELIC_VALUES[slot.itemId] ?? 0} 灵石` };
 }
 
-/** 12 格行囊：战斗中丹药高亮可点，其余灰显只读 */
+/** 12 格紧贴放大行囊：框体刚好包裹放大后的物品图标，细节与功能于悬停展示 */
 export function BackpackGrid({
   slots,
   maxSlots = 12,
@@ -38,52 +66,61 @@ export function BackpackGrid({
   onDiscard,
   potionCooldowns,
   interactive,
+  activeAp,
+  onUseWardOrb,
+  discardHint = '点击丢弃',
 }: BackpackGridProps): JSX.Element {
   const cells = Array.from({ length: maxSlots }, (_, index) => slots[index] ?? null);
+  const gridStyle = { '--bag-cols': columns } as CSSProperties;
+
   return (
-    <div className="ink-grid-12" style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
+    <div className="ink-grid-12" style={gridStyle}>
       {cells.map((slot, index) => {
         if (!slot) {
           return (
-            <span key={`empty-${index}`} className="ink-slot empty">
-              空
-            </span>
+            <span key={`empty-${index}`} className="ink-slot ink-bag-slot empty" aria-label={`空行囊槽 ${index + 1}`} />
           );
         }
-        const { name, hint } = slotLabel(slot);
-        const item = ITEMS[slot.itemId];
+        const isWardOrbUsable = slot.kind === 'ward_orb' && Boolean(onUseWardOrb);
+        const { name, content } = slotTooltipMeta(slot, activeAp, isWardOrbUsable);
+        const treasure = TREASURES[slot.itemId];
+        const tierClass = treasure ? ` tier-${treasure.tier}` : '';
         const isPotion = slot.kind === 'potion' && Boolean(onUsePotion);
         const cooldown = potionCooldowns?.[slot.itemId] ?? 0;
-        const disabled = isPotion && cooldown > 0;
+        const lowAp = activeAp !== undefined && activeAp < POTION_AP_COST;
+        const disabled = isWardOrbUsable ? !interactive : isPotion && (cooldown > 0 || !interactive || lowAp);
         const canUse = isPotion && !disabled;
         const canDiscard = Boolean(onDiscard);
-        const clickable = canUse || canDiscard;
-        const className = `ink-slot${isPotion ? ' actionable' : ' readonly'}${disabled ? ' disabled' : ''}`;
-        const body = (
-          <>
-            <span className="slot-name">{name}</span>
-            <span className="slot-qty">×{slot.quantity}</span>
-            {isPotion && cooldown > 0 && <span className="slot-name">CD {cooldown}</span>}
-          </>
-        );
+        const clickable = canUse || canDiscard || isWardOrbUsable;
+        const className = `ink-slot ink-bag-slot${tierClass}${isPotion || isWardOrbUsable ? ' actionable' : canDiscard ? ' actionable' : ' readonly'}${disabled ? ' disabled' : ''} kind-${slot.kind}`;
+        const iconKey = getItemAssetKey(slot.itemId) ?? getTreasureAssetKey(slot.itemId);
+        const tooltipBody = `${content}${interactive && onDiscard ? `；${discardHint}` : ''}`;
+
         return (
           <Tooltip
             key={`${slot.itemId}-${index}`}
             title={name}
-            content={`${hint}${item ? `；单价 ${item.price} 灵石` : ''}${interactive && onDiscard ? '；点击丢弃' : ''}`}
+            content={tooltipBody}
             placement="top"
           >
             <button
               type="button"
               className={className}
-              disabled={!clickable}
+              disabled={!clickable || disabled}
+              aria-label={`${name} ×${slot.quantity}`}
               onClick={() => {
-                if (canUse && onUsePotion) onUsePotion(slot.itemId);
+                if (isWardOrbUsable && onUseWardOrb) onUseWardOrb();
+                else if (canUse && onUsePotion) onUsePotion(slot.itemId);
                 else if (canDiscard && onDiscard) onDiscard(index);
               }}
-              style={{ height: 52, cursor: clickable ? 'pointer' : 'default' }}
             >
-              {body}
+              <div className="slot-art-wrap">
+                {iconKey && <InkAssetImage assetKey={iconKey} fit="cover" transparent hideLabel className="slot-icon" />}
+                {treasure?.tier === 'di' && <span className="vault-tier-crest is-t3" aria-hidden="true">◆</span>}
+                {treasure?.tier === 'tian' && <span className="vault-tier-crest is-t4" aria-hidden="true">✦</span>}
+                <span className="slot-qty">×{slot.quantity}</span>
+                {isPotion && cooldown > 0 && <span className="bag-slot-cd-veil">{cooldown}</span>}
+              </div>
             </button>
           </Tooltip>
         );

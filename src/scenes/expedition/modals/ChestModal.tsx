@@ -1,18 +1,39 @@
-import { RELIC_VALUES } from '../../../core/constants/economy.constants';
-import { ITEMS } from '../../../data/tables/items.table';
+import { useGameStore } from '../../../store/useGameStore';
 import { XuanPanel } from '../../../ui/primitives/XuanPanel';
-import { VermilionSealButton } from '../../../ui/primitives/VermilionSealButton';
+import type { ChestChoice } from '../../../modules/expedition/NodeEventResolver';
 
 export interface ChestModalProps {
-  spiritStones: number;
-  relicId: string | null;
-  ambush: boolean;
   onClose: () => void;
 }
 
-/** 宝箱事件：灵石与宝物独立占格，伏击则直接进入战斗 */
-export function ChestModal({ spiritStones, relicId, ambush, onClose }: ChestModalProps): JSX.Element {
-  const relicName = relicId ? ITEMS[relicId]?.name ?? relicId : null;
+interface ChestOptionMeta {
+  choice: ChestChoice;
+  title: string;
+  risk: string;
+  effects: string[];
+}
+
+const CHEST_OPTIONS: readonly ChestOptionMeta[] = [
+  {
+    choice: 'safe',
+    title: '稳妥启箱',
+    risk: '无风险',
+    effects: ['灵石 50–80', '必得 1 件普通宝物', '15% 概率附带法宝', '0 伏击 · 0 迷障 · 0 道心'],
+  },
+  {
+    choice: 'deep',
+    title: '深探秘匣',
+    risk: '40% 伏击',
+    effects: ['灵石 100–160', '必得 1 件精英宝物', '55%+ 迷障加成 精英法宝率', '迷障 +12 · 道心 -10'],
+  },
+];
+
+/** 宝箱二选一：稳妥启箱（安全/普通池） vs 深探秘匣（高风险高回报/精英池） */
+export function ChestModal({ onClose }: ChestModalProps): JSX.Element {
+  const chooseChestOption = useGameStore((state) => state.chooseChestOption);
+  const handleChoose = (choice: ChestChoice): void => {
+    if (chooseChestOption(choice)) onClose();
+  };
   return (
     <div className="ink-modal-mask">
       <div className="ink-modal narrow">
@@ -23,20 +44,30 @@ export function ChestModal({ spiritStones, relicId, ambush, onClose }: ChestModa
           </button>
         </header>
         <div className="ink-modal-body">
-          <XuanPanel title="所得">
-            <div className="ink-kv">
-              <span>灵石</span>
-              <strong>+{spiritStones}</strong>
-              <span>宝物</span>
-              <strong>{relicName ? `${relicName}（估值 ${RELIC_VALUES[relicId ?? ''] ?? 0}）` : '空箱'}</strong>
-              <span>队伍状态</span>
-              <strong>道心 +10</strong>
+          <XuanPanel title="选择开启方式">
+            <div className="camp-choice-grid">
+              {CHEST_OPTIONS.map((option) => (
+                <button
+                  key={option.choice}
+                  type="button"
+                  data-chest-choice={option.choice}
+                  className="camp-choice-card"
+                  onClick={() => handleChoose(option.choice)}
+                  aria-label={`选择开启方式：${option.title}`}
+                >
+                  <span className="camp-choice-head">
+                    <strong>{option.title}</strong>
+                    <span className="camp-choice-cost">{option.risk}</span>
+                  </span>
+                  <span className="camp-choice-effects">
+                    {option.effects.map((effect) => (
+                      <span key={effect} className="camp-choice-effect">{effect}</span>
+                    ))}
+                  </span>
+                </button>
+              ))}
             </div>
-            {ambush && <div className="ink-muted" style={{ color: '#8f3229', marginTop: 8 }}>箱中藏有伏击，立刻接战。</div>}
           </XuanPanel>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
-            <VermilionSealButton onClick={onClose}>{ambush ? '迎战' : '收下'}</VermilionSealButton>
-          </div>
         </div>
       </div>
     </div>

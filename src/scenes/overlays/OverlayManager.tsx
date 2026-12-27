@@ -1,11 +1,14 @@
 import { useGameStore } from '../../store/useGameStore';
-import { audioManager, attachAudioToBus } from '../../services/AudioManager';
+import { audioManager, attachAudioToBus, resolveBgmTrack } from '../../services/AudioManager';
 import { vfxDirector } from '../../vfx/VfxDirector';
 import { gameBus } from '../../core/events/EventBus';
 import { useEffect } from 'react';
 import { PauseModal } from './PauseModal';
 import { SettlementModal } from './SettlementModal';
+import { LootPickModal } from './LootPickModal';
 import { ConfirmDialog } from './ConfirmDialog';
+import { GlossaryModal } from './GlossaryModal';
+import { DebugPanelModal } from './DebugPanelModal';
 import { SCENE_IDS } from '../../core/constants/scene.constants';
 import { monsterNameOf } from '../../store/selectors';
 
@@ -17,6 +20,8 @@ export function OverlayManager(): JSX.Element {
   const settings = useGameStore((state) => state.settings);
   const scene = useGameStore((state) => state.scene);
   const save = useGameStore((state) => state.save);
+  const combatEncounterKind = useGameStore((state) => state.combat?.encounterKind ?? null);
+  const miasma = useGameStore((state) => state.save?.activeExpedition?.miasma ?? 0);
 
   useEffect(() => {
     const detachAudio = attachAudioToBus(gameBus);
@@ -30,7 +35,40 @@ export function OverlayManager(): JSX.Element {
   useEffect(() => {
     audioManager.setVolumes(settings);
     vfxDirector.setSpeed(settings.battleSpeed);
+    document.documentElement.style.setProperty('--combat-speed-scale', String(Number((1 / settings.battleSpeed).toFixed(3))));
   }, [settings]);
+
+  useEffect(() => {
+    if (scene === SCENE_IDS.loading) return;
+    audioManager.playBgm(resolveBgmTrack({ scene, encounterKind: combatEncounterKind, miasma }));
+  }, [scene, combatEncounterKind, miasma]);
+
+  useEffect(() => {
+    const handleUnlock = (): void => {
+      audioManager.unlock();
+    };
+    window.addEventListener('pointerdown', handleUnlock);
+    window.addEventListener('click', handleUnlock);
+    window.addEventListener('keydown', handleUnlock);
+    return () => {
+      window.removeEventListener('pointerdown', handleUnlock);
+      window.removeEventListener('click', handleUnlock);
+      window.removeEventListener('keydown', handleUnlock);
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleClick = (event: MouseEvent): void => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const button = target.closest('button');
+      if (!button || button.disabled) return;
+      if (button.closest('.ink-unit, .ink-skill-card-btn')) return;
+      audioManager.play('ui_click');
+    };
+    window.addEventListener('click', handleClick);
+    return () => window.removeEventListener('click', handleClick);
+  }, []);
 
   useEffect(() => {
     vfxDirector.setUnitNameResolver((unitId) => {
@@ -39,15 +77,48 @@ export function OverlayManager(): JSX.Element {
       if (disciple) return disciple.name;
       return monsterNameOf(body.replace(/:\d+$/, ''));
     });
+    vfxDirector.setUnitElementResolver((unitId) => save?.disciples[unitId.replace(/^(player|enemy):/, '')]?.element);
+    vfxDirector.setUnitMetaResolver((unitId) => {
+      const combat = useGameStore.getState().combat;
+      const unit = combat?.units.find((candidate) => candidate.unitId === unitId);
+      if (!unit) return undefined;
+      const body = unitId.replace(/^(player|enemy):/, '');
+      const disciple = save?.disciples[body] ?? save?.disciples[unit.sourceId];
+      const name = unit.faction === 'enemy' && unit.originalFaction === 'enemy'
+        ? monsterNameOf(unit.sourceId)
+        : disciple?.name ?? monsterNameOf(unit.sourceId);
+      return {
+        name,
+        element: unit.element,
+        faction: unit.faction,
+        originalFaction: unit.originalFaction,
+        sourceId: unit.sourceId,
+      };
+    });
   }, [save]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'F3') {
+        event.preventDefault();
+        const state = useGameStore.getState();
+        state.setDebugOpen(!state.debugOpen);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   if (scene === SCENE_IDS.boot) return <></>;
 
   return (
     <>
       <SettlementModal />
+      <LootPickModal />
       <PauseModal />
       <ConfirmDialog />
+      <GlossaryModal />
+      <DebugPanelModal />
     </>
   );
 }

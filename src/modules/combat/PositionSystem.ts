@@ -31,16 +31,25 @@ export function swapPositions(units: CombatUnit[], unitId: string, targetUnitId:
   };
 }
 
-export function forceMove(units: CombatUnit[], unitId: string, delta: -1 | 1 | -2 | 2): PositionResult {
+export function forceMove(
+  units: CombatUnit[],
+  unitId: string,
+  delta: -1 | 1 | -2 | 2,
+  options?: { immuneToForcedMove?: boolean },
+): PositionResult {
   const unit = findUnit(units, unitId);
-  if (!unit) return { units, events: [], ok: false };
+  if (!unit || (unit.hp <= 0 && !unit.isAtDeathsDoor)) return { units, events: [], ok: false };
+  if (options?.immuneToForcedMove === true) return { units, events: [], ok: false };
   if (unit.statuses.some((status) => status.kind === 'root' || status.kind === 'guard')) {
     return { units, events: [], ok: false };
   }
   const destination = Math.max(1, Math.min(4, unit.position + delta)) as PositionSlot;
   if (destination === unit.position) return { units, events: [], ok: false };
   const occupant = units.find(
-    (candidate) => candidate.faction === unit.faction && candidate.position === destination && candidate.unitId !== unitId,
+    (candidate) => candidate.faction === unit.faction
+      && (candidate.hp > 0 || candidate.isAtDeathsDoor)
+      && candidate.position === destination
+      && candidate.unitId !== unitId,
   );
   const next = units.map((candidate) => {
     if (candidate.unitId === unitId) return { ...candidate, position: destination };
@@ -56,11 +65,14 @@ export function forceMove(units: CombatUnit[], unitId: string, delta: -1 | 1 | -
 
 export function refillPositions(units: CombatUnit[], faction: CombatUnit['faction']): CombatUnit[] {
   const alive = units
-    .filter((unit) => unit.faction === faction && unit.hp > 0)
+    .filter((unit) => unit.faction === faction && (unit.hp > 0 || unit.isAtDeathsDoor))
     .sort((a, b) => a.position - b.position);
-  const dead = units.filter((unit) => unit.faction === faction && unit.hp <= 0);
+  const dead = units.filter((unit) => unit.faction === faction && !(unit.hp > 0 || unit.isAtDeathsDoor));
   const other = units.filter((unit) => unit.faction !== faction);
-  const refilled = alive.map((unit, index) => ({ ...unit, position: POSITION_SLOTS[index] }));
+  const refilled = alive.map((unit, index) => ({
+    ...unit,
+    position: POSITION_SLOTS[Math.min(index, POSITION_SLOTS.length - 1)],
+  }));
   return [...refilled, ...dead, ...other];
 }
 

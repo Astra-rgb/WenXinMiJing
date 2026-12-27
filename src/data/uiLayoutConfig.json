@@ -1,0 +1,276 @@
+{
+  "version": 1,
+  "sect": {
+    "dimOpacity": 0.3,
+    "rosterWidthPx": 420,
+    "cardArtWidthPx": 109,
+    "cardNameFontPx": 22,
+    "expeditionCtaLeftPx": 24,
+    "expeditionCtaBottomPx": 22,
+    "buildings": {
+      "meditation": {
+        "id": "meditation",
+        "label": "静心观",
+        "spriteX": 115.49,
+        "spriteY": 164.1,
+        "spriteW": 432,
+        "spriteH": 225.45,
+        "anchorX": 331.49,
+        "anchorY": 276.8,
+        "hoverScale": 1.055,
+        "hoverLiftY": -4,
+        "labelX": 318,
+        "labelY": 132,
+        "contour": [
+          [
+            115.46,
+            233.12
+          ],
+          [
+            215.78,
+            166.01
+          ],
+          [
+            317.5,
+            149.76
+          ],
+          [
+            505.42,
+            189.32
+          ],
+          [
+            541.44,
+            273.39
+          ],
+          [
+            544.98,
+            313.66
+          ],
+          [
+            302.67,
+            389.25
+          ],
+          [
+            114.05,
+            321.43
+          ]
+        ]
+      },
+      "discipline": {
+        "id": "discipline",
+        "label": "戒律院",
+        "spriteX": 72,
+        "spriteY": 404,
+        "spriteW": 678,
+        "spriteH": 382.08,
+        "anchorX": 411,
+        "anchorY": 595,
+        "hoverScale": 1.045,
+        "hoverLiftY": -4,
+        "labelX": 392,
+        "labelY": 386,
+        "contour": [
+          [
+            76,
+            560
+          ],
+          [
+            172.68,
+            476.84
+          ],
+          [
+            396,
+            404
+          ],
+          [
+            612,
+            482
+          ],
+          [
+            742,
+            568
+          ],
+          [
+            745.6,
+            647.1
+          ],
+          [
+            571.82,
+            737.52
+          ],
+          [
+            323.86,
+            791.21
+          ],
+          [
+            68.84,
+            636.5
+          ]
+        ]
+      },
+      "library": {
+        "id": "library",
+        "label": "藏经阁",
+        "spriteX": 612,
+        "spriteY": 140,
+        "spriteW": 428,
+        "spriteH": 311.19,
+        "anchorX": 826,
+        "anchorY": 295.6,
+        "hoverScale": 1.055,
+        "hoverLiftY": -5,
+        "labelX": 830,
+        "labelY": 118,
+        "contour": [
+          [
+            614,
+            304
+          ],
+          [
+            662,
+            206
+          ],
+          [
+            770,
+            146
+          ],
+          [
+            898,
+            146
+          ],
+          [
+            1006,
+            230
+          ],
+          [
+            1050.08,
+            398.43
+          ],
+          [
+            916,
+            444
+          ],
+          [
+            786.58,
+            466.95
+          ],
+          [
+            610.68,
+            397.72
+          ]
+        ]
+      },
+      "forge": {
+        "id": "forge",
+        "label": "炼器坊",
+        "spriteX": 1104.3,
+        "spriteY": 308.42,
+        "spriteW": 452,
+        "spriteH": 235.89,
+        "anchorX": 1330.3,
+        "anchorY": 426.32,
+        "hoverScale": 1.05,
+        "hoverLiftY": -4,
+        "labelX": 1348,
+        "labelY": 284,
+        "contour": [
+          [
+            1110.13,
+            440.82
+          ],
+          [
+            1136.97,
+            366.64
+          ],
+          [
+            1253.53,
+            315.07
+          ],
+          [
+            1433.67,
+            309.42
+          ],
+          [
+            1564,
+            388
+          ],
+          [
+            1564,
+            464
+          ],
+          [
+            1436,
+            532
+          ],
+          [
+            1302.28,
+            554.55
+          ],
+          [
+            1105.18,
+            472.61
+          ]
+        ]
+      },
+      "courtyard": {
+        "id": "courtyard",
+        "label": "弟子前院",
+        "spriteX": 870,
+        "spriteY": 544,
+        "spriteW": 498,
+        "spriteH": 281.68,
+        "anchorX": 1119,
+        "anchorY": 684.8,
+        "hoverScale": 1.045,
+        "hoverLiftY": -4,
+        "labelX": 1138,
+        "labelY": 516,
+        "contour": [
+          [
+            874,
+            706
+          ],
+          [
+            998,
+            636
+          ],
+          [
+            1059.26,
+            551.02
+          ],
+          [
+            1205.49,
+            529.83
+          ],
+          [
+            1303.69,
+            598.35
+          ],
+          [
+            1466.17,
+            724.1
+          ],
+          [
+            1469.7,
+            773.55
+          ],
+          [
+            1141.21,
+            882.34
+          ],
+          [
+            872.06,
+            775.67
+          ]
+        ]
+      }
+    }
+  },
+  "combat": {
+    "stageMinHeightPx": 320,
+    "unitWidthPx": 148,
+    "unitGapPx": 10,
+    "unitArtHeightPx": 210
+  },
+  "elements": {}
+}

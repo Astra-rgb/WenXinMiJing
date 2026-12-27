@@ -1,7 +1,10 @@
+import { useState } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { VermilionSealButton } from '../../ui/primitives/VermilionSealButton';
 import { InkAssetImage } from '../../ui/primitives/InkAssetImage';
 import { InkCanvasLayer } from '../../vfx/InkCanvasLayer';
+import { resolveAsset } from '../../data/manifests/assetRegistry';
+import { loadSave } from '../../services/SaveService';
 
 /** 主菜单：仅「继续问心 / 新开宗门 / 设置」三枚主按钮，进度一律本地自动保存 */
 export function TitleScene(): JSX.Element {
@@ -12,13 +15,17 @@ export function TitleScene(): JSX.Element {
   const requestConfirm = useGameStore((state) => state.requestConfirm);
   const setPaused = useGameStore((state) => state.setPaused);
   const pushToast = useGameStore((state) => state.pushToast);
+  const [logoFailed, setLogoFailed] = useState(false);
+  const titleLogoSrc = resolveAsset('ui.title_logo').src;
+  const localSave = loadSave();
 
   const handleContinue = (): void => {
     if (!continueGame()) {
       pushToast('未找到可用存档', 'warn');
       return;
     }
-    startLoading('sect');
+    const loaded = useGameStore.getState().save;
+    startLoading(loaded?.activeExpedition ? 'expedition_map' : 'sect');
   };
 
   const handleNewGame = (): void => {
@@ -41,23 +48,49 @@ export function TitleScene(): JSX.Element {
 
   return (
     <div className="wxmj-scene">
-      <div className="wxmj-scene-bg">
-        <InkAssetImage assetKey="scene.title" className="ink-multiply" hideLabel />
+      <div className="wxmj-scene-bg is-title-full">
+        <InkAssetImage
+          assetKey="scene.title"
+          fit="cover"
+          transparent
+          hideLabel
+          style={{ width: '100%', height: '100%', aspectRatio: 'auto' }}
+        />
       </div>
-      <InkCanvasLayer opacity={0.5} />
-      <div className="wxmj-scene-body" style={{ justifyContent: 'center', alignItems: 'flex-end', paddingRight: '12vw' }}>
-        <div className="ink-col" style={{ gap: 16, zIndex: 1 }}>
-          <div className="ink-title-script" style={{ textAlign: 'right' }}>
-            问心秘境
-          </div>
-          <div className="ink-title-sub" style={{ textAlign: 'right' }}>
-            一念问心 · 秘境自开
-          </div>
-          <div className="ink-divider" style={{ width: 260, marginLeft: 'auto' }} />
-          <div className="ink-col" style={{ gap: 10, width: 220, marginLeft: 'auto' }}>
-            <VermilionSealButton onClick={handleContinue} disabled={!hasLocalSave} title={hasLocalSave ? '按存档续玩' : '暂无存档'}>
-              继续问心
-            </VermilionSealButton>
+      <InkCanvasLayer opacity={0.35} />
+      <div className="wxmj-scene-body" style={{ justifyContent: 'center', alignItems: 'flex-end', paddingRight: '160px' }}>
+        <div
+          className="ink-col"
+          style={{
+            gap: 18,
+            zIndex: 1,
+            padding: '24px 12px',
+          }}
+        >
+          {titleLogoSrc && !logoFailed ? (
+            <img
+              src={titleLogoSrc}
+              alt="问心秘境"
+              onError={() => setLogoFailed(true)}
+              style={{ width: '360px', height: 'auto', display: 'block', marginLeft: 'auto', objectFit: 'contain' }}
+            />
+          ) : (
+            <div className="ink-title-script" style={{ textAlign: 'right' }}>
+              问心秘境
+            </div>
+          )}
+          <div className="ink-divider" style={{ width: 280, marginLeft: 'auto' }} />
+          <div className="ink-col" style={{ gap: 12, width: 236, marginLeft: 'auto' }}>
+            <div className="ink-col" style={{ gap: 6 }}>
+              <VermilionSealButton onClick={handleContinue} disabled={!hasLocalSave} title={hasLocalSave ? '按存档续玩' : '暂无存档'}>
+                继续问心
+              </VermilionSealButton>
+              {localSave && (
+                <div className="title-save-summary">
+                  第 {localSave.turnCount} 轮 · 灵石 {localSave.spiritStones.toLocaleString()} · 弟子 {Object.values(localSave.disciples).filter((disciple) => disciple.status !== 'dead').length} 人 · {localSave.activeExpedition ? '秘境探索中' : '宗门中'}
+                </div>
+              )}
+            </div>
             <VermilionSealButton onClick={handleNewGame} ghost>
               新开宗门
             </VermilionSealButton>
@@ -65,7 +98,6 @@ export function TitleScene(): JSX.Element {
               设置
             </VermilionSealButton>
           </div>
-          {!hasLocalSave && <div className="ink-muted" style={{ textAlign: 'right' }}>尚无本地存档，请先新开宗门</div>}
         </div>
       </div>
     </div>

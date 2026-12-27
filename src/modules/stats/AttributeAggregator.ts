@@ -16,7 +16,7 @@ import type {
 } from '../../core/types/common.types';
 import { calculateSpiritRoot } from './SpiritRootCalculator';
 import { getTrait } from '../../data/tables/traits.table';
-import { getTreasure, hasTreasureFlag } from '../../data/tables/treasures.table';
+import { getTreasure } from '../../data/tables/treasures.table';
 
 interface BasePanel {
   hp: number;
@@ -79,13 +79,10 @@ export function computeDiscipleStats(disciple: Disciple, context: AggregateConte
   };
   favored.forEach(applyFavored);
 
-  const forgeSteps = clamp(disciple.forgeTier, 0, 5);
-  maxHp *= 1 + forgeSteps * 0.08;
-  atk *= 1 + forgeSteps * 0.08;
-  critRate += forgeSteps * 2;
-  hitRate += forgeSteps * 2;
-  evasion += forgeSteps * 2;
-  speed += forgeSteps;
+  const spiritForgeSteps = clamp(disciple.spiritForgeTier ?? disciple.forgeTier, 0, 5);
+  const hpForgeSteps = clamp(disciple.hpForgeTier ?? disciple.forgeTier, 0, 5);
+  maxHp *= 1 + hpForgeSteps * 0.1;
+  atk *= 1 + spiritForgeSteps * 0.1;
 
   let deathDoorResist = DEATH_DOOR_RESIST_BASE;
   let daoHeartTakenMultiplier = 1;
@@ -93,6 +90,8 @@ export function computeDiscipleStats(disciple: Disciple, context: AggregateConte
   let apMax = AP_MAX;
 
   const allTraits = [...disciple.positiveTraits, ...disciple.negativeTraits];
+  const traitFlags = allTraits.flatMap((slot) => getTrait(slot.id)?.flags ?? []);
+  const treasureFlags = disciple.treasureIds.flatMap((id) => (id ? (getTreasure(id)?.flags ?? []) : []));
   for (const slot of allTraits) {
     const trait = getTrait(slot.id);
     if (!trait) continue;
@@ -126,10 +125,13 @@ export function computeDiscipleStats(disciple: Disciple, context: AggregateConte
     if (mod.apBonus) apBonus += mod.apBonus;
   }
 
-  if (context.position === 1 && hasTreasureFlag(disciple.treasureIds, 'frontline_resist_12')) {
+  if (context.position === 1 && traitFlags.includes('frontline_resist_12')) {
     for (const element of ELEMENTS) resistances[element] += 12;
   }
-  if (context.hpRatio !== undefined && context.hpRatio < 0.35 && disciple.positiveTraits.some((slot) => slot.id === 'pos_046')) {
+  if (context.position === 1 && traitFlags.includes('frontline_atk_minus_15')) {
+    atk *= 0.85;
+  }
+  if (context.hpRatio !== undefined && context.hpRatio < 0.35 && traitFlags.includes('low_hp_atk_25')) {
     atk *= 1.25;
     critRate += 15;
   }
@@ -149,9 +151,39 @@ export function computeDiscipleStats(disciple: Disciple, context: AggregateConte
     daoHeartTakenMultiplier: Math.max(0, daoHeartTakenMultiplier),
     apBonus,
     apMax,
+    traitFlags,
+    treasureFlags,
   };
 
   return applyStatuses(stats, context.statuses ?? []);
+}
+
+/**
+ * 将聚合后的面板属性同步写回弟子存档；装备/性格/强化/结算变更均经此统一口径。
+ * 不传动态战内 position/hpRatio，确保存档面板与无上下文聚合格式完全一致。
+ */
+export function syncDisciplePanel(
+  disciple: Disciple,
+  options?: { healByMaxHpDelta?: boolean; fullHeal?: boolean },
+): Disciple {
+  const stats = computeDiscipleStats(disciple);
+  const hp = options?.fullHeal
+    ? stats.maxHp
+    : options?.healByMaxHpDelta
+      ? Math.min(stats.maxHp, disciple.hp + Math.max(0, stats.maxHp - disciple.maxHp))
+      : Math.min(stats.maxHp, disciple.hp);
+  return {
+    ...disciple,
+    maxHp: stats.maxHp,
+    hp,
+    atk: stats.atk,
+    critRate: stats.critRate,
+    hitRate: stats.hitRate,
+    evasion: stats.evasion,
+    speed: stats.speed,
+    resistances: { ...stats.resistances },
+    deathDoorResist: stats.deathDoorResist,
+  };
 }
 
 export function applyStatuses(stats: ComputedStats, statuses: readonly StatusInstance[]): ComputedStats {

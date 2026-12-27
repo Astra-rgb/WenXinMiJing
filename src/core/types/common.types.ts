@@ -7,6 +7,27 @@ export type DaoHeartPhase = 'broken' | 'dusty' | 'clear' | 'enlightened';
 export type PositionSlot = 1 | 2 | 3 | 4;
 export type Faction = 'player' | 'enemy';
 
+/** 静心观三动作：打坐 / 喝茶 / 问心，各自拥有独立 6 级升级路线 */
+export type MeditationActivityId = 'sit' | 'tea' | 'inquire';
+
+/** 戒律院二动作：自律（固化性格） / 戒断（消除性格） */
+export type DisciplineActivityId = 'self' | 'abstain';
+
+/** 戒律院三条独立 4 级升级路线 */
+export type DisciplineUpgradeTrackId = 'selfDiscount' | 'abstainDiscount' | 'expand';
+
+/** 炼器坊双属性强化：灵力 / 生命 */
+export type ForgeAttrId = 'spirit' | 'hp';
+
+/** 炼器坊两条独立 4 级升级路线 */
+export type ForgeUpgradeTrackId = 'spiritDiscount' | 'hpDiscount';
+
+/** 藏经阁两条独立 4 级升级路线 */
+export type LibraryUpgradeTrackId = 'learnDiscount' | 'upgradeDiscount';
+
+/** 弟子前院三条独立 4 级升级路线 */
+export type CourtyardUpgradeTrackId = 'refreshCount' | 'rosterCap' | 'highTierRate';
+
 export interface StatusInstance {
   id: string;
   kind:
@@ -54,6 +75,10 @@ export interface Disciple {
   resistances: Record<ElementType, number>;
   deathDoorResist: number;
   forgeTier: number;
+  /** 炼器坊灵力强化阶数 0..5；缺省回退 forgeTier */
+  spiritForgeTier?: number;
+  /** 炼器坊生命强化阶数 0..5；缺省回退 forgeTier */
+  hpForgeTier?: number;
   learnedSkillIds: string[];
   equippedSkillIds: string[];
   skillLevels: Record<string, number>;
@@ -63,6 +88,14 @@ export interface Disciple {
   status: 'idle' | 'meditating' | 'disciplining' | 'dead';
   recoveryTurnsLeft: number;
   daoHeart: number;
+  /** 疗养中所处的静心观动作；缺省视为打坐 */
+  meditationActivity?: MeditationActivityId;
+  /** 疗养中所占蒲团槽位 0..2；缺省按顺序顺延占位 */
+  meditationSlotIndex?: 0 | 1 | 2;
+  /** 受戒中所处的戒律院动作；缺省视为戒断 */
+  disciplineActivity?: DisciplineActivityId;
+  /** 受戒中所占蒲团槽位 0..2；缺省按顺序顺延占位 */
+  disciplineSlotIndex?: 0 | 1 | 2;
 }
 
 export interface CombatUnit {
@@ -99,18 +132,24 @@ export interface BackpackSlot {
 export interface MapNode {
   id: string;
   layer: number;
-  type: 'start' | 'battle' | 'elite' | 'chest' | 'camp' | 'shop';
+  lane?: number;
+  type: 'start' | 'battle' | 'miniboss' | 'elite' | 'chest' | 'camp' | 'shop';
   nextIds: string[];
   visited: boolean;
   unlocked: boolean;
   cleared: boolean;
+  revealed?: boolean;
 }
 
 export type ExpeditionTier = 'outer' | 'deep' | 'abyss' | 'ancient';
 
+export type SelectableObjectiveType = 'battle_hardened' | 'slay_miniboss' | 'slay_elite';
+export type ExpeditionObjectiveType = SelectableObjectiveType | 'explore' | 'collect_relics';
+export type EncounterKind = 'normal' | 'miniboss' | 'elite';
+
 export interface ExpeditionState {
   tier: ExpeditionTier;
-  objectiveType: 'explore' | 'slay_elite' | 'collect_relics';
+  objectiveType: ExpeditionObjectiveType;
   objectiveCompleted: boolean;
   nodes: Record<string, MapNode>;
   currentNodeId: string;
@@ -120,6 +159,17 @@ export interface ExpeditionState {
   backpack: BackpackSlot[];
   earnedSpiritStones: number;
   droppedTreasureIds: string[];
+  /** 各秘境商店节点已购法宝 id 列表（旧存档缺省视为空） */
+  purchasedShopItems?: Record<string, string[]>;
+  /** 出征时锁定的通关灵石与通关法宝（旧存档/单测缺省时回退原逻辑） */
+  clearRewardStones?: number;
+  clearRewardTreasureId?: string;
+  /** 非终局战斗胜利累计场次（battle_hardened 悬赏判定） */
+  clearedCombatCount?: number;
+  /** slay_miniboss 悬赏预锁定的奖励法宝 */
+  objectiveRewardTreasureId?: string;
+  /** 达标二选一弹窗是否已展示过 */
+  bountyPromptShown?: boolean;
 }
 
 export interface CombatState {
@@ -129,7 +179,7 @@ export interface CombatState {
   turnOrder: string[];
   turnIndex: number;
   outcome: 'ongoing' | 'victory' | 'defeat' | 'fled';
-  encounterKind: 'normal' | 'elite';
+  encounterKind: EncounterKind;
   miasma: number;
   droppedTreasureIds: string[];
   stats: Record<string, ComputedStats>;
@@ -157,7 +207,11 @@ export interface ComputedStats {
   daoHeartTakenMultiplier: number;
   apBonus: number;
   apMax: number;
+  penetration?: number;
+  controlResist?: number;
   hasScarecrow?: boolean;
   backpackBonus?: number;
   treasureIds?: readonly (string | null)[];
+  traitFlags?: readonly string[];
+  treasureFlags?: readonly string[];
 }

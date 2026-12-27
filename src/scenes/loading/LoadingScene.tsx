@@ -53,22 +53,28 @@ export function LoadingScene(): JSX.Element {
 
   return (
     <div className="wxmj-scene" style={{ display: 'grid', placeItems: 'center' }}>
-      <div className="ink-col" style={{ width: 'min(620px, 82vw)', gap: 14 }}>
-        <div className="ink-title-sub" style={{ textAlign: 'center' }}>
+      <div className="ink-col" style={{ width: '660px', gap: 18 }}>
+        <div
+          className="ink-loading-title"
+          style={{ textAlign: 'center', color: 'var(--ink-text)' }}
+        >
           展卷 · {loading.label || '研墨'}
         </div>
         <BrushProgressBar
           value={loading.total > 0 ? loading.loaded : 0}
           max={Math.max(loading.total, 1)}
           tone="cinnabar"
-          height={16}
+          height={18}
           showValue
         />
         <div className="ink-muted" style={{ textAlign: 'center' }}>
-          {loading.total > 0 ? `${loading.loaded} / ${loading.total} 幅` : '正在读取资产清单'}
+          {loading.total > 0 ? `已铺宣纸 ${loading.loaded} / ${loading.total} 幅` : '正在读取资产清单'}
         </div>
-        <div className="ink-panel" style={{ marginTop: 10 }}>
-          <div className="ink-panel-body ink-muted">秘境策略：{tip}</div>
+        <div className="ink-panel" style={{ marginTop: 8 }}>
+          <div className="ink-panel-body ink-row" style={{ gap: 12 }}>
+            <span className="ink-badge danger" style={{ flexShrink: 0 }}>秘境锦囊</span>
+            <span className="ink-muted">{tip}</span>
+          </div>
         </div>
       </div>
     </div>
