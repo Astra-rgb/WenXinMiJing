@@ -47,7 +47,7 @@ export function ForgePanel(): JSX.Element {
       return;
     }
     if (idleDisciples.length === 0) {
-      pushToast('暂无空闲弟子', 'warn');
+      pushToast('宗内暂无待命弟子', 'warn');
       return;
     }
     setPickerOpen(true);
@@ -180,7 +180,7 @@ export function ForgePanel(): JSX.Element {
               onClick={(event) => event.stopPropagation()}
             >
               {idleDisciples.length === 0 ? (
-                <span className="cushion-quick-picker-empty">暂无空闲弟子</span>
+                <span className="cushion-quick-picker-empty">宗内暂无待命弟子</span>
               ) : (
                 idleDisciples.map((candidateDisciple) => (
                   <button
@@ -204,7 +204,7 @@ export function ForgePanel(): JSX.Element {
         <div className="forge-attr-section" data-ui-id="forge.attr-panel">
           {!disciple || !stats ? (
             <div className="building-empty-guide">
-              拖入弟子以强化属性
+              拖入弟子以淬炼体魄灵力
             </div>
           ) : (
             <div className="forge-attr-grid">

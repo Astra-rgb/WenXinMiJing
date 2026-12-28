@@ -55,7 +55,7 @@ export function LibraryPanel(): JSX.Element {
       return;
     }
     if (idleDisciples.length === 0) {
-      pushToast('暂无空闲弟子', 'warn');
+      pushToast('宗内暂无待命弟子', 'warn');
       return;
     }
     setPickerOpen(true);
@@ -205,7 +205,7 @@ export function LibraryPanel(): JSX.Element {
               onClick={(event) => event.stopPropagation()}
             >
               {idleDisciples.length === 0 ? (
-                <span className="cushion-quick-picker-empty">暂无空闲弟子</span>
+                <span className="cushion-quick-picker-empty">宗内暂无待命弟子</span>
               ) : (
                 idleDisciples.map((candidateDisciple) => (
                   <button
@@ -256,7 +256,7 @@ export function LibraryPanel(): JSX.Element {
                       </div>
                       <div>当前：{curPres.fullLines.join('；')}</div>
                       {!isMax && nextPres ? (
-                        <div style={{ color: '#9e3226', fontWeight: 600 }}>
+                        <div style={{ color: 'var(--state-danger)', fontWeight: 600 }}>
                           升至 Lv.{nextLevel}：灵气 {nextPres.ap} · {nextPres.cdCompact} · {nextPres.fullLines.join('；')}（{finalCost} 灵石）
                         </div>
                       ) : (
@@ -314,7 +314,7 @@ export function LibraryPanel(): JSX.Element {
                           <SkillSlotDiagram skill={skill} showText />
                         </div>
                         {legacyOption && (
-                          <div style={{ color: '#8a6a2a', fontWeight: 600 }}>
+                          <div style={{ color: 'var(--state-warn)', fontWeight: 600 }}>
                             传功玉简：五折 {legacyOption.cost} 灵石 · 直承 Lv.{legacyOption.inheritedLevel}
                           </div>
                         )}
@@ -326,7 +326,7 @@ export function LibraryPanel(): JSX.Element {
                         ) : short ? (
                           <div className="ink-skill-tooltip-warn">灵石不足（参悟需 {skillCost}）</div>
                         ) : (
-                          <div style={{ color: '#2b5b7a', fontWeight: 600 }}>
+                          <div style={{ color: 'var(--state-info)', fontWeight: 600 }}>
                             点击图标{legacyOption ? '承传功玉简' : '参悟'} · {skillCost} 灵石
                           </div>
                         )}

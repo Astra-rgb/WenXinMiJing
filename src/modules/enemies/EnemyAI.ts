@@ -134,7 +134,7 @@ function chooseDiscipleAction(
   const chosen = attacks[0] ?? supports[0];
   if (!chosen) return null;
 
-  // M3：嫉妒心魔投影优先锁定道心最高的弟子
+  // M3：嫉妒心魔化身优先锁定道心最高的弟子
   if (unit.isHeartDemonProjection && unit.obsessionId === 'envy' && isAttackTargetKind(chosen.skill.targetKind)) {
     const pool = living(chosen.targets).filter((candidate) => candidate.faction !== unit.faction);
     if (pool.length > 0) {

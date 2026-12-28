@@ -69,9 +69,9 @@ export const LEGACY_WILL_GRADES: Record<ElementType, Record<3 | 4 | 5 | 6, Legac
 
 const DEATH_TIER_LABELS: Record<ExpeditionTier, string> = {
   outer: '外围秘境',
-  deep: '深层秘境',
-  abyss: '深渊秘境',
-  ancient: '上古秘境',
+  deep: '深处秘境',
+  abyss: '渊隙秘境',
+  ancient: '太古禁地',
 };
 
 function clampWillLevel(level: number): 3 | 4 | 5 | 6 {

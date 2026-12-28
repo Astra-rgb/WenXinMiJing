@@ -280,13 +280,13 @@ export interface ForgeUpgradeTrackDef {
 export const FORGE_UPGRADE_TRACKS: Record<ForgeUpgradeTrackId, ForgeUpgradeTrackDef> = {
   spiritDiscount: {
     id: 'spiritDiscount',
-    name: '减灵力花费',
+    name: '灵火省耗',
     stepLabels: ['-10%', '-20%', '-30%', '-40%'],
     upgradeCosts: [500, 1100, 2200, 4200],
   },
   hpDiscount: {
     id: 'hpDiscount',
-    name: '减生命花费',
+    name: '淬体省耗',
     stepLabels: ['-10%', '-20%', '-30%', '-40%'],
     upgradeCosts: [500, 1100, 2200, 4200],
   },
@@ -326,13 +326,13 @@ export interface LibraryUpgradeTrackDef {
 export const LIBRARY_UPGRADE_TRACKS: Record<LibraryUpgradeTrackId, LibraryUpgradeTrackDef> = {
   learnDiscount: {
     id: 'learnDiscount',
-    name: '减学习花费',
+    name: '经卷传习',
     stepLabels: ['-15%', '-30%', '-45%', '-60%'],
     upgradeCosts: [400, 900, 1800, 3500],
   },
   upgradeDiscount: {
     id: 'upgradeDiscount',
-    name: '减升级花费',
+    name: '研经省耗',
     stepLabels: ['-10%', '-20%', '-30%', '-40%'],
     upgradeCosts: [500, 1100, 2200, 4200],
   },
@@ -387,19 +387,19 @@ export interface CourtyardUpgradeTrackDef {
 export const COURTYARD_UPGRADE_TRACKS: Record<CourtyardUpgradeTrackId, CourtyardUpgradeTrackDef> = {
   refreshCount: {
     id: 'refreshCount',
-    name: '每次刷新数量',
+    name: '广开山门',
     stepLabels: ['4 名', '5 名', '6 名', '8 名'],
     upgradeCosts: [400, 900, 1800, 3500],
   },
   rosterCap: {
     id: 'rosterCap',
-    name: '弟子列表上限',
+    name: '扩建厢房',
     stepLabels: ['12 席', '16 席', '20 席', '28 席'],
     upgradeCosts: [500, 1100, 2200, 4200],
   },
   highTierRate: {
     id: 'highTierRate',
-    name: '高阶弟子概率',
+    name: '名望远播',
     stepLabels: [
       '招募出地/天级弟子概率提至 28%（天级 8%）',
       '招募出地/天级弟子概率提至 35%（天级 11%）',

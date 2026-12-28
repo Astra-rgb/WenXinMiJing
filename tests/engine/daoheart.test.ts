@@ -83,7 +83,7 @@ describe('矩阵5：道心连锁、通明锁定与魔化打醒', () => {
     expect(wipe.allWipedByCorruption).toBe(true);
   });
 
-  it('M3 破碎：单人破碎不转阵营，而在敌方空位剥离具象心魔投影；击杀投影令本体 +50 道心、+2 灵气', () => {
+  it('M3 破碎：单人破碎不转阵营，而在敌方空位具象心魔化身；击杀化身令本体 +50 道心、+2 灵气', () => {
     const brokenOwner = unit('owner', { daoHeart: -200, ap: 2, maxAp: 7, obsessionId: 'bloodlust', statuses: [{ id: 'atk_down:x', kind: 'atk_down', remainingTurns: 2, potency: 25 }] });
     const ally = unit('ally', { position: 2, daoHeart: 0 });
     const foe = unit('foe', {
@@ -154,7 +154,7 @@ describe('矩阵5：道心连锁、通明锁定与魔化打醒', () => {
     expect(regained.events.filter((event) => event.type === 'DAOHART_PHASE_SHIFT' && event.label === 'enlightened')).toHaveLength(1);
   });
 
-  it('战斗中存在敌军时单人破碎：不转 faction:enemy，而是在敌方空位具象心魔投影', () => {
+  it('战斗中存在敌军时单人破碎：不转 faction:enemy，而是在敌方空位具象心魔化身', () => {
     // 入魔阈值 BROKEN_THRESHOLD=-200：尚未转阵营、仍在 player 池中的临界单位
     const berserk = unit('berserk', { daoHeart: -200 });
     const healthy = unit('healthy', { daoHeart: 0 });

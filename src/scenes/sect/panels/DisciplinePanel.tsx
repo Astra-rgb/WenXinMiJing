@@ -215,7 +215,7 @@ export function DisciplinePanel(): JSX.Element {
                       return (
                         <li key={index} className={`discipline-step is-next${short ? ' is-short' : ''}`}>
                           <Tooltip
-                            title={`第${STEP_NUMERALS[index]}阶 · 待升级`}
+                            title={`第${STEP_NUMERALS[index]}阶 · 待修`}
                             content={
                               <>
                                 <div>效果：{label}</div>
@@ -230,7 +230,7 @@ export function DisciplinePanel(): JSX.Element {
                               className="discipline-step-btn"
                               disabled={short}
                               onClick={() => upgradeDisciplineTrack(trackId)}
-                              aria-label={`第${STEP_NUMERALS[index]}阶，待升级，${label}，消耗 ${nextCost} 灵石`}
+                              aria-label={`第${STEP_NUMERALS[index]}阶，待修，${label}，消耗 ${nextCost} 灵石`}
                             >
                               <UpgradeStepIcon state="next" />
                             </button>
@@ -242,13 +242,13 @@ export function DisciplinePanel(): JSX.Element {
                       return (
                         <li key={index} className="discipline-step is-done">
                           <Tooltip
-                            title={`第${STEP_NUMERALS[index]}阶 · 已升级`}
+                            title={`第${STEP_NUMERALS[index]}阶 · 已修成`}
                             content={<div>已生效：{label}</div>}
                           >
                             <span
                               className="discipline-step-node"
                               tabIndex={0}
-                              aria-label={`第${STEP_NUMERALS[index]}阶，已升级，${label}`}
+                              aria-label={`第${STEP_NUMERALS[index]}阶，已修成，${label}`}
                             >
                               <UpgradeStepIcon state="done" />
                             </span>
@@ -341,7 +341,7 @@ export function DisciplinePanel(): JSX.Element {
                               return;
                             }
                             if (idleDisciples.length === 0) {
-                              pushToast('暂无空闲弟子', 'warn');
+                              pushToast('宗内暂无待命弟子', 'warn');
                               return;
                             }
                             setPickerKey(key);
@@ -413,7 +413,7 @@ export function DisciplinePanel(): JSX.Element {
                               onClick={(event) => event.stopPropagation()}
                             >
                               {idleDisciples.length === 0 ? (
-                                <span className="cushion-quick-picker-empty">暂无空闲弟子</span>
+                                <span className="cushion-quick-picker-empty">宗内暂无待命弟子</span>
                               ) : (
                                 idleDisciples.map((candidate) => (
                                   <button
@@ -454,14 +454,14 @@ export function DisciplinePanel(): JSX.Element {
         <div className="discipline-trait-section" data-ui-id="discipline.trait-panel">
           {!activeDisciple || !activeParsed || !activeDef ? (
             <div className="discipline-trait-empty">
-              点击空蒲团或拖入弟子以办理性格
+              点击空蒲团或拖入弟子以调校心性
             </div>
           ) : (
             <>
               <div className="discipline-trait-head">
                 <span className="discipline-trait-target">{activeDisciple.name}</span>
                 <span className="discipline-trait-mode">
-                  当前动作：{activeDef.name}（{activeDef.actionLabel}）
+                  所择戒律：{activeDef.name}（{activeDef.actionLabel}）
                   {activeDiscountLevel > 0 ? ` · 已减费 ${Math.round(getDisciplineDiscount(activeDiscountLevel) * 100)}%` : ''}
                 </span>
               </div>

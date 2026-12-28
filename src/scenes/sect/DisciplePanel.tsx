@@ -46,7 +46,7 @@ const DAO_HEART_PHASE_LABELS: Record<ReturnType<typeof getDaoHeartPhase>, string
   enlightened: '通明',
   clear: '澄澈',
   dusty: '蒙尘',
-  broken: '魔化',
+  broken: '破碎',
 };
 
 function daoHeartPhaseName(value: number): string {
@@ -298,7 +298,7 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
             </Tooltip>
             <SpiritRootBadge element={disciple.element} tier={tier} size="md" />
             {isRecruitCandidate && <span className="ink-badge">前院待选</span>}
-            {inCombat && <span className="ink-badge danger">战斗中</span>}
+            {inCombat && <span className="ink-badge danger">临阵中</span>}
             {!isRecruitCandidate && !inCombat && save.activeExpedition && <span className="ink-badge danger">秘境中</span>}
             {breakthroughReady && (
               <span className="ink-badge breakthrough-ready-badge">可破境 · 待闭关</span>
@@ -331,7 +331,7 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
                   openDisciplePanel(null);
                 }}
               >
-                {roster.length >= cap ? '内门已满' : '收入内门（免费）'}
+                {roster.length >= cap ? '内门已满' : '收入内门'}
               </VermilionSealButton>
             ) : !inCombat ? (
               <VermilionSealButton
@@ -353,8 +353,8 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
               状态：{isRecruitCandidate
                 ? '前院待选'
                 : inCombat && unit
-                  ? `战斗中（生命 ${Math.max(0, unit.hp)}/${unit.maxHp} · 道心 ${unit.daoHeart}${unit.shield > 0 ? ` · 盾 ${unit.shield}` : ''}）`
-                  : disciple.status === 'idle' ? '闲置' : disciple.status === 'meditating' ? '静心疗养中' : disciple.status === 'disciplining' ? '戒律院受戒中' : '已阵亡'}
+                  ? `临阵中（生命 ${Math.max(0, unit.hp)}/${unit.maxHp} · 道心 ${unit.daoHeart}${unit.shield > 0 ? ` · 盾 ${unit.shield}` : ''}）`
+                  : disciple.status === 'idle' ? '待命' : disciple.status === 'meditating' ? '静心疗养中' : disciple.status === 'disciplining' ? '戒律院受戒中' : '已阵亡'}
             </div>
           </div>
 
@@ -393,12 +393,11 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
 
             <div className="ink-divider" />
             <div className="ink-row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-              <div className="ink-section-title" style={{ margin: 0 }}>已装备法宝（3 槽）</div>
+              <div className="ink-section-title" style={{ margin: 0 }}>随身法宝（三器）</div>
               {embedded && !locked && (
                 <button
                   type="button"
-                  className={`ink-btn${vaultOpen ? ' active' : ''}`}
-                  style={{ padding: '2px 10px', fontSize: 13 }}
+                  className={`ink-btn is-sm${vaultOpen ? ' active' : ''}`}
                   onClick={() => setVaultOpen(!vaultOpen)}
                 >
                   {vaultOpen ? '收起宝库' : '打开宝库'}
@@ -557,7 +556,7 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
             <div className="ink-disciple-bars">
               <div className="ink-col tight">
                 <div className="ink-bar-head">
-                  <span>经验值</span>
+                  <span>修为</span>
                   <strong>{expProg.isMax ? '满级' : `${toNonNegInt(expProg.current)} / ${Math.max(1, toNonNegInt(expProg.max))}`}</strong>
                 </div>
                 <BrushProgressBar
@@ -598,7 +597,7 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
           </div>
 
           <div className="ink-col ink-disciple-right">
-            <div className="ink-section-title">技能配置（{disciple.equippedSkillIds.length}/4）</div>
+            <div className="ink-section-title">出战灵技（{disciple.equippedSkillIds.length}/4）</div>
             <div className="ink-skill-icon-grid">
               {[0, 1, 2, 3].map((index) => {
                 const skillId = sortedEquippedSkillIds[index];
@@ -627,7 +626,7 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
                 );
               })}
             </div>
-            <div className="ink-section-title" style={{ marginTop: 8 }}>备选技能</div>
+            <div className="ink-section-title" style={{ marginTop: 8 }}>所习余技</div>
             <div className="ink-skill-icon-pool">
               {standbySkillIds
                 .map((skillId) => {
@@ -679,43 +678,63 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
             </div>
 
             <div className="ink-divider" />
-            <div className="ink-section-title">破境命格</div>
-            <div className="disciple-realm-perks">
-              {realmPerks.length === 0 && <span className="ink-muted">尚未觉醒破境命格（问心雷劫成功可觉醒）</span>}
-              {realmPerks.map((perkId) => {
-                const perk = REALM_PERKS[perkId];
-                if (!perk) return null;
-                return (
-                  <div key={perkId} className="disciple-realm-perk">
-                    <strong>{perk.name}</strong>
-                    <span>{perk.effectText}</span>
+            {realmPerks.length > 0 && (
+              <>
+                <div className="ink-section-title">破境命格</div>
+                <div className="disciple-realm-perks">
+                  {realmPerks.map((perkId) => {
+                    const perk = REALM_PERKS[perkId];
+                    if (!perk) return null;
+                    return (
+                      <div key={perkId} className="disciple-realm-perk">
+                        <strong>{perk.name}</strong>
+                        <span>{perk.effectText}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+            {mentorRecord && (
+              <>
+                <div className="ink-section-title">宗门遗志与师徒衣钵</div>
+                <div className="disciple-legacy-info">
+                  {activeLegacyWill && (
+                    <div>
+                      当前生效遗志：<strong>{activeLegacyWill.name}</strong>
+                      <span className="ink-muted">
+                        （{ELEMENT_LABELS[activeLegacyWill.element]} · {formatRealmName(activeLegacyWill.levelAtDeath)} · 来自 {activeLegacyWill.discipleName}）
+                      </span>
+                    </div>
+                  )}
+                  <div>
+                    师徒衣钵来源：<strong>{mentorRecord.name}</strong>
+                    <span className="ink-muted">
+                      （{formatRealmName(mentorRecord.levelAtDeath)} · {mentorRecord.highTierRewardSummary ?? '传承薪火'}）
+                    </span>
                   </div>
-                );
-              })}
-            </div>
-
-            <div className="ink-divider" />
-            <div className="ink-section-title">宗门遗志与师徒衣钵</div>
-            <div className="disciple-legacy-info">
-              {activeLegacyWill ? (
-                <div>
-                  当前生效遗志：<strong>{activeLegacyWill.name}</strong>
-                  <span className="ink-muted">
-                    （{ELEMENT_LABELS[activeLegacyWill.element]} · {formatRealmName(activeLegacyWill.levelAtDeath)} · 来自 {activeLegacyWill.discipleName}）
-                  </span>
                 </div>
-              ) : (
-                <span className="ink-muted">宗门暂未挂载遗志印记</span>
-              )}
-              {mentorRecord && (
-                <div>
-                  师徒衣钵来源：<strong>{mentorRecord.name}</strong>
-                  <span className="ink-muted">
-                    （{formatRealmName(mentorRecord.levelAtDeath)} · {mentorRecord.highTierRewardSummary ?? '传承薪火'}）
-                  </span>
+              </>
+            )}
+            {realmPerks.length === 0 && !mentorRecord && activeLegacyWill && (
+              <>
+                <div className="ink-section-title">宗门遗志</div>
+                <div className="disciple-legacy-info">
+                  <div>
+                    当前生效遗志：<strong>{activeLegacyWill.name}</strong>
+                    <span className="ink-muted">
+                      （{ELEMENT_LABELS[activeLegacyWill.element]} · {formatRealmName(activeLegacyWill.levelAtDeath)} · 来自 {activeLegacyWill.discipleName}）
+                    </span>
+                  </div>
                 </div>
-              )}
-            </div>
+              </>
+            )}
+            {realmPerks.length === 0 && !mentorRecord && !activeLegacyWill && (
+              <>
+                <div className="ink-section-title">破境命格与宗门衣钵</div>
+                <div className="ink-muted">尚未觉醒破境命格，暂无宗门遗志或师徒衣钵</div>
+              </>
+            )}
           </div>
         </div>
     </div>

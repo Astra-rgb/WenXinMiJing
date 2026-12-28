@@ -158,7 +158,7 @@ export function isBreakthroughReady(disciple: Disciple): boolean {
   return disciple.exp >= EXP_THRESHOLDS[config.fromLevel - 1];
 }
 
-/** 问心雷劫实时成功率：基础 65% + 渡劫机缘 20% + 道心≥0 10%，上限 95% */
+/** 问心雷劫渡劫成算：基础 65% + 渡劫机缘 20% + 道心≥0 10%，上限 95% */
 export function getTribulationSuccessRate(disciple: Pick<Disciple, 'daoHeart' | 'tribulationLuck'>): number {
   let rate = TRIBULATION_BASE_RATE;
   if (disciple.tribulationLuck === true) rate += TRIBULATION_LUCK_BONUS;
@@ -230,10 +230,10 @@ export function canAttemptBreakthrough(
   const disciple = save.disciples[discipleId];
   if (!disciple) return { ok: false, reason: '弟子不存在' };
   if (save.activeExpedition) return { ok: false, reason: '秘境进行中，无法闭关破境' };
-  if (disciple.status !== 'idle') return { ok: false, reason: '仅宗门闲置弟子可闭关破境' };
+  if (disciple.status !== 'idle') return { ok: false, reason: '仅宗内待命弟子可闭关破境' };
   const config = getBottleneckForLevel(disciple.level);
   if (!config) return { ok: false, reason: '当前境界无瓶颈，无需破境' };
-  if (!isBreakthroughReady(disciple)) return { ok: false, reason: '经验尚未满至瓶颈，无法破境', config };
+  if (!isBreakthroughReady(disciple)) return { ok: false, reason: '修为尚未满至瓶颈，无法破境', config };
   if (mode === 'stable' || mode === 'wash_root') {
     const cost = mode === 'stable' ? config.stableCost : config.washCost;
     if (save.spiritStones < cost) return { ok: false, reason: `灵石不足（需 ${cost}）`, config };
@@ -383,7 +383,7 @@ export function attemptBreakthrough(
       disciple.breakthroughReady = false;
       ensureAftershockTrait(disciple);
       Object.assign(disciple, syncDisciplePanel(disciple));
-      summaryText = `${disciple.name} 渡劫失败但保住性命：道心 -60、经验退回 ${disciple.exp}、获负面性格「渡劫余悸」`;
+      summaryText = `${disciple.name} 渡劫失败但保住性命：道心 -60、修为退回 ${disciple.exp}、获负面性格「渡劫余悸」`;
     }
   }
 

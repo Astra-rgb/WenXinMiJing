@@ -10,7 +10,7 @@ const BOUNTY_NAMES: Record<SelectableObjectiveType, string> = {
   slay_elite: '诛灭终敌',
 };
 
-/** 悬赏达成二选一：立即无损返宗 vs 继续探险（后续撤回同样免惩罚） */
+/** 悬赏达成二选一：立即无损返宗 vs 续行画境（后续返宗同样无损） */
 export function BountyCompleteModal(): JSX.Element | null {
   const save = useGameStore((state) => state.save);
   const retreatToSect = useGameStore((state) => state.retreatToSect);
@@ -48,14 +48,14 @@ export function BountyCompleteModal(): JSX.Element | null {
             )}
           </div>
           <div className="ink-muted" style={{ marginTop: 8 }}>
-            悬赏已达成：无论立即返宗还是继续探险，撤回均不扣道心、保留 100% 经验与悬赏奖励（放弃镇境大妖 通关奖励）。
+            悬赏已达成：无论即刻返宗还是续行画境，返宗均不扣道心、保留 100% 经验与悬赏奖励（放弃镇境大妖 通关奖励）。
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
             <VermilionSealButton ghost onClick={dismissBountyPrompt}>
-              继续探险（后续撤回免惩罚）
+              续行画境（后续返宗无损）
             </VermilionSealButton>
             <VermilionSealButton onClick={retreatToSect}>
-              立即返宗（无惩罚）
+              即刻凯旋返宗
             </VermilionSealButton>
           </div>
         </div>

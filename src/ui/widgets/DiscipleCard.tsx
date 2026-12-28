@@ -22,7 +22,7 @@ const DAO_HEART_PHASE_LABELS: Record<ReturnType<typeof getDaoHeartPhase>, string
   enlightened: '通明',
   clear: '澄澈',
   dusty: '蒙尘',
-  broken: '魔化',
+  broken: '破碎',
 };
 
 function daoHeartPhaseName(value: number): string {

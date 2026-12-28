@@ -1076,7 +1076,7 @@ describe('SPEC-032：P0 止血修复与性格/法宝词条全量实装', () => {
     const cases = [
       [-15, 'clear', '澄澈'],
       [-100, 'dusty', '蒙尘'],
-      [-200, 'broken', '魔化'],
+      [-200, 'broken', '破碎'],
       [100, 'enlightened', '通明'],
     ] as const;
     for (const [value, key, label] of cases) {

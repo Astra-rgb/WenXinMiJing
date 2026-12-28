@@ -74,12 +74,12 @@ function daoPhaseBadgeOf(unit: CombatUnit): DaoPhaseBadge | null {
   return {
     phase,
     label: '破碎',
-    title: '道心破碎 · 心魔投影',
-    content: '道心跌破 -200 时将在敌方空位具象【心魔投影】；击杀投影可令本体回复 +50 道心、+2 灵气',
+    title: '道心破碎 · 心魔化身',
+    content: '道心跌破 -200 时将在敌方空位具象【心魔化身】；击杀化身可令本体回复 +50 道心、+2 灵气',
   };
 }
 
-/** 顶栏：回合 / 行动轴 / 迷障悬停 / 倍速 / 遁走 / 战斗日志 */
+/** 顶栏：回合 / 行动轴 / 迷障悬停 / 倍速 / 遁走 / 斗法录 */
 export function CombatTopBar(): JSX.Element | null {
   const combat = useGameStore((state) => state.combat);
   const save = useGameStore((state) => state.save);
@@ -127,7 +127,7 @@ export function CombatTopBar(): JSX.Element | null {
       </button>
       <BgmControl buttonClassName="ink-btn" popoverPlacement="bottom" />
       <button type="button" className="ink-btn" onClick={() => setLogOpen(!logOpen)}>
-        {logOpen ? '收起日志' : '战斗日志'}
+        {logOpen ? '收起战录' : '斗法录'}
       </button>
       <button
         type="button"
@@ -407,9 +407,9 @@ export function CombatBottomBar({ pendingPotion, onSelectPotion }: CombatBottomB
               结束回合 (Space)
             </button>
             {resolving && <span className="ink-badge danger">{isPlayerTurn ? '招式演出中…' : '敌方行动中…'}</span>}
-            {selectedSkillId && <span className="ink-badge danger">已选技：请点击舞台亮起目标</span>}
-            {swapMode && <span className="ink-badge danger">换位模式：请点击亮起朱砂圈队友</span>}
-            {pendingPotion && <span className="ink-badge danger">已取丹药：请点击友方目标服用</span>}
+            {selectedSkillId && <span className="ink-badge danger">请择阵中目标施法</span>}
+            {swapMode && <span className="ink-badge danger">请择朱砂圈同门换位</span>}
+            {pendingPotion && <span className="ink-badge danger">请择同门服丹</span>}
           </div>
         </div>
       </div>

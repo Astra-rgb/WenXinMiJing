@@ -11713,7 +11713,7 @@ body,
 }
 
 .tutorial-coach-title {
-  font-family: var(--font-display);
+  font-family: var(--font-serif);
   font-size: var(--type-subhead);
   line-height: var(--leading-tight);
   letter-spacing: var(--tracking-heading);
@@ -11916,9 +11916,9 @@ body,
 }
 
 .ink-node.is-event .ink-node-seal {
-  border-color: #1f548f;
-  background: #2563a6;
-  color: #f7fbff;
+  border-color: var(--state-info);
+  background: var(--state-info);
+  color: var(--ink-paper);
 }
 
 .ink-node.is-battle {
@@ -11927,9 +11927,9 @@ body,
 }
 
 .ink-node.is-battle .ink-node-seal {
-  border-color: #4e463e;
-  background: #5b5248;
-  color: #faf7f0;
+  border-color: var(--ink-text-soft);
+  background: var(--ink-text-soft);
+  color: var(--ink-paper-soft);
 }
 
 .ink-node.is-chest {
@@ -11938,9 +11938,9 @@ body,
 }
 
 .ink-node.is-chest .ink-node-seal {
-  border-color: #8f6418;
-  background: #a87720;
-  color: #fffbf0;
+  border-color: var(--state-warn);
+  background: var(--state-warn);
+  color: var(--ink-paper);
 }
 
 .ink-node.is-camp {
@@ -11949,9 +11949,9 @@ body,
 }
 
 .ink-node.is-camp .ink-node-seal {
-  border-color: #255c40;
-  background: #2f7350;
-  color: #f4fbf7;
+  border-color: var(--state-success);
+  background: var(--state-success);
+  color: var(--ink-paper);
 }
 
 .ink-node.is-shop {
@@ -11960,9 +11960,9 @@ body,
 }
 
 .ink-node.is-shop .ink-node-seal {
-  border-color: #573570;
-  background: #6d468a;
-  color: #fbf7ff;
+  border-color: var(--dao-broken);
+  background: var(--dao-broken);
+  color: var(--ink-paper);
 }
 
 .ink-node.is-elite {
@@ -11971,9 +11971,9 @@ body,
 }
 
 .ink-node.is-elite .ink-node-seal {
-  border-color: #4d142b;
-  background: #6b1d3d;
-  color: #fff6f9;
+  border-color: var(--ink-cinnabar-deep);
+  background: var(--ink-cinnabar-deep);
+  color: var(--ink-paper);
 }
 
 .ink-node.current {
@@ -11996,9 +11996,9 @@ body,
 
 .event-modal-title {
   font-family: var(--font-display);
-  font-size: 19px;
+  font-size: var(--type-title);
   letter-spacing: 0.08em;
-  color: #2563a6;
+  color: var(--state-info);
 }
 
 .event-modal-body {
@@ -12010,7 +12010,7 @@ body,
 .event-modal-desc {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: 15px;
+  font-size: var(--type-body);
   line-height: 1.7;
   color: var(--ink-text);
 }
@@ -12040,12 +12040,12 @@ body,
 
 .event-option-card:hover:not(:disabled) {
   transform: translateY(-2px);
-  border-color: #2e4a6c;
+  border-color: var(--state-info);
   box-shadow: 0 6px 14px rgba(46, 74, 108, 0.18);
 }
 
 .event-option-card:focus-visible {
-  outline: 2px solid #2e4a6c;
+  outline: 2px solid var(--state-info);
   outline-offset: 2px;
 }
 
@@ -12057,34 +12057,28 @@ body,
 }
 
 .event-option-title {
-  font-size: 16px;
+  font-size: var(--type-subhead);
   font-weight: 700;
   letter-spacing: 0.02em;
-  color: #22384f;
+  color: var(--ink-text);
 }
 
 .event-option-cost {
-  font-size: 13px;
+  font-size: var(--type-caption);
   line-height: 1.45;
-  color: #8a2a22;
+  color: var(--ink-cinnabar-deep);
 }
 
 .event-option-reward {
-  font-size: 13px;
+  font-size: var(--type-caption);
   line-height: 1.45;
-  color: #3c5a44;
+  color: var(--state-success);
 }
 
 .event-option-reason {
-  font-size: 13px;
+  font-size: var(--type-caption);
   font-weight: 600;
   line-height: 1.45;
-  color: var(--ink-text-muted);
-}
-
-.event-modal-note {
-  font-size: 12px;
-  text-align: center;
   color: var(--ink-text-muted);
 }
 
@@ -12094,8 +12088,8 @@ body,
   align-items: center;
   padding: 1px 6px;
   border-radius: 3px;
-  background: #b33a2e;
-  color: #fffdf7;
+  background: var(--ink-cinnabar);
+  color: var(--ink-paper);
   font-size: 12px;
   font-weight: 700;
   line-height: 1.5;
@@ -12107,14 +12101,14 @@ body,
 .breakthrough-ready-badge {
   border-color: rgba(160, 52, 38, 0.62);
   background: rgba(250, 232, 224, 0.96);
-  color: #9e2a20;
+  color: var(--state-danger);
   font-weight: 700;
 }
 
 .tribulation-luck-badge {
   border-color: rgba(156, 120, 42, 0.62);
   background: rgba(248, 240, 214, 0.96);
-  color: #6a4a12;
+  color: var(--state-warn);
   font-weight: 700;
 }
 
@@ -12163,7 +12157,7 @@ body,
 .breakthrough-target {
   border-color: rgba(160, 52, 38, 0.55);
   background: rgba(250, 234, 226, 0.96);
-  color: #8a2a22;
+  color: var(--ink-cinnabar-deep);
   font-weight: 700;
 }
 
@@ -12221,16 +12215,16 @@ body,
 }
 
 .breakthrough-card-title {
-  font-size: 17px;
+  font-size: var(--type-subhead);
   font-weight: 700;
   letter-spacing: 0.03em;
   color: var(--ink-text);
 }
 
 .breakthrough-cost {
-  font-size: 13px;
+  font-size: var(--type-caption);
   font-weight: 700;
-  color: #8a2a22;
+  color: var(--ink-cinnabar-deep);
   white-space: nowrap;
 }
 
@@ -12274,7 +12268,7 @@ body,
 }
 
 .breakthrough-treasure-btn.is-selected {
-  border-color: #9e2a20;
+  border-color: var(--state-danger);
   background: rgba(250, 232, 222, 0.98);
   box-shadow: 0 0 0 1px rgba(158, 42, 32, 0.32) inset;
 }
@@ -12282,7 +12276,7 @@ body,
 .breakthrough-treasure-tier {
   font-size: 12px;
   font-weight: 700;
-  color: #8a6a2a;
+  color: var(--state-warn);
 }
 
 .breakthrough-treasure-name {
@@ -12308,9 +12302,9 @@ body,
 
 .breakthrough-rate-value {
   font-family: var(--font-num);
-  font-size: 22px;
+  font-size: var(--type-title);
   font-weight: 700;
-  color: #9e2a20;
+  color: var(--state-danger);
 }
 
 .breakthrough-rate-formula {
@@ -12330,19 +12324,13 @@ body,
   font-size: 13px;
   font-weight: 600;
   line-height: 1.4;
-  color: #9e2a20;
+  color: var(--state-danger);
 }
 
-.breakthrough-note {
-  font-size: 13px;
-  text-align: center;
-  color: var(--ink-text-muted);
-}
-
-/* M3：弟子主执念徽章与心魔投影暗墨紫重影 */
+/* M3：弟子主执念徽章与心魔化身暗墨紫重影 */
 .ink-badge.obsession-badge {
   border-color: rgba(106, 62, 138, 0.5);
-  color: #4a2f63;
+  color: var(--dao-broken);
   background: linear-gradient(180deg, rgba(244, 238, 250, 0.96), rgba(230, 218, 240, 0.9));
 }
 
@@ -12359,7 +12347,7 @@ body,
     drop-shadow(0 8px 14px rgba(20, 12, 26, 0.44));
 }
 
-/* M4：宗门英灵殿侧抽屉与底栏朱砂提示点 */
+/* M4：宗门英灵碑侧抽屉与底栏朱砂提示点 */
 .sect-memorial-btn {
   position: relative;
 }
@@ -12422,7 +12410,7 @@ body,
 }
 
 .memorial-section-title {
-  font-family: var(--font-display);
+  font-family: var(--font-serif);
   font-size: var(--type-subhead);
   letter-spacing: var(--tracking-heading);
   color: var(--ink-text);
@@ -12513,18 +12501,26 @@ body,
 }
 
 .memorial-high-options {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
 }
 
 .memorial-high-option {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 6px 8px;
-  border: 1px dashed rgba(110, 94, 72, 0.32);
-  border-radius: 4px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--ink-line);
+}
+
+.memorial-high-option:first-child {
+  padding-top: 2px;
+}
+
+.memorial-high-option:last-child {
+  padding-bottom: 2px;
+  border-bottom: none;
 }
 
 .memorial-option-title {

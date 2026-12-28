@@ -516,14 +516,14 @@ describe('SPEC-019：友方纯增益技能专属特写与增益角标', () => {
   });
 });
 describe('SPEC-020：道心三态全幅特写与魔化特写标记', () => {
-  it('showCutIn 三态默认标签为 通明 / 蒙尘 / 魔化', () => {
+  it('showCutIn 三态默认标签为 通明 / 蒙尘 / 破碎', () => {
     const director = createDirector();
     director.showCutIn('enlightened', 'player:metal');
     expect(director.getSnapshot().cutIn?.label).toBe('通明');
     director.showCutIn('dusty', 'player:wood');
     expect(director.getSnapshot().cutIn?.label).toBe('蒙尘');
     director.showCutIn('broken', 'player:fire');
-    expect(director.getSnapshot().cutIn?.label).toBe('魔化');
+    expect(director.getSnapshot().cutIn?.label).toBe('破碎');
   });
 
   it('队列按 (unitId, kind) 去重，魔化阶段+转阵营不重复，不同单位/阶段依次播放', () => {
@@ -534,7 +534,7 @@ describe('SPEC-020：道心三态全幅特写与魔化特写标记', () => {
       director.dispatch({ type: 'BERSERK_CONVERTED', data: { unitIds: ['player:metal'] } });
       expect(director.getSnapshot().cutIn?.kind).toBe('broken');
       expect(director.getSnapshot().cutIn?.unitId).toBe('player:metal');
-      expect(director.getSnapshot().cutIn?.label).toBe('魔化');
+      expect(director.getSnapshot().cutIn?.label).toBe('破碎');
       expect(director.hasActiveCutIn()).toBe(true);
 
       director.dispatch({ type: 'DAOHART_PHASE_SHIFT', unitId: 'player:wood', label: 'dusty' });

@@ -108,7 +108,7 @@ export function ExpeditionShopScene(): JSX.Element {
           <VermilionSealButton ghost onClick={() => setScene(SCENE_IDS.expeditionPrep)}>
             返回整备
           </VermilionSealButton>
-          <span className="ink-topbar-title">战前补给</span>
+          <span className="ink-topbar-title">行前筹备</span>
           <span className="ink-badge">{profile.shopBadgeText}</span>
           <span className="ink-topbar-spacer" />
           <span className="ink-stat">
@@ -184,7 +184,7 @@ export function ExpeditionShopScene(): JSX.Element {
                 slots={preview}
                 maxSlots={maxSlots}
                 interactive
-                discardHint="点击退回"
+                discardHint="点击归架"
                 onDiscard={(slotIndex) => {
                   const slot = preview[slotIndex];
                   if (!slot) return;
@@ -201,7 +201,7 @@ export function ExpeditionShopScene(): JSX.Element {
               </div>
               <div className="shop-pack-footer">
                 <span className="shop-total-spend">
-                  本次消耗 <strong>{totalCost.toLocaleString()}</strong> 灵石
+                  此行耗费 <strong>{totalCost.toLocaleString()}</strong> 灵石
                 </span>
                 <VermilionSealButton disabled={remaining < 0} onClick={() => launchExpedition()}>
                   秘境出征

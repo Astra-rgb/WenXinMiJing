@@ -76,7 +76,7 @@ function finalize(state: CombatState, events: GameEvent[], rngState: number): { 
     events.push({ type: 'DEFEAT' });
     return { state: { ...state, outcome: 'defeat' }, rngState };
   }
-  // M3：破碎不再转阵营，改为在敌方空位剥离具象心魔投影（敌方 4 人上限 / 每弟子每场 1 次）
+  // M3：破碎不再转阵营，改为在敌方空位具象心魔化身（敌方 4 人上限 / 每弟子每场 1 次）
   let next = state;
   let rng = rngState;
   if (berserk.length > 0) {
@@ -141,7 +141,7 @@ function nextActor(state: CombatState, rngState: number, events: GameEvent[]): {
       rng = turnStart.rngState;
       events.push(...turnStart.events);
     }
-    // M3：畏死心魔投影回合开始获得 15% 最大生命护盾
+    // M3：畏死心魔化身回合开始获得 15% 最大生命护盾
     if (afterStart.isHeartDemonProjection && afterStart.obsessionId === 'fear_death') {
       const gainAmount = Math.round(afterStart.maxHp * 0.15);
       const cap = Math.round(afterStart.maxHp * SHIELD_RATIO_CAP);

@@ -18,7 +18,7 @@ export const TIER_EVENT_STONE_MUL: Record<ExpeditionTier, number> = {
   ancient: 3.5,
 };
 
-/** 鬼市黑拍盲盒定价（按档位） */
+/** 鬼市暗拍古匣定价（按档位） */
 export const AUCTION_BLINDBOX_PRICES: Record<ExpeditionTier, number> = {
   outer: 350,
   deep: 650,
@@ -26,7 +26,7 @@ export const AUCTION_BLINDBOX_PRICES: Record<ExpeditionTier, number> = {
   ancient: 1800,
 };
 
-/** 鬼市黑拍盲盒品阶权重（按档位） */
+/** 鬼市暗拍古匣品阶权重（按档位） */
 export const AUCTION_BLINDBOX_WEIGHTS: Record<ExpeditionTier, Record<QualityTier, number>> = {
   outer: { huang: 48, xuan: 36, di: 14, tian: 2 },
   deep: { huang: 20, xuan: 44, di: 28, tian: 8 },
@@ -164,12 +164,12 @@ export const EVENT_LIST: readonly ExpeditionEventDef[] = [
   {
     id: 'evt_shadow_auction',
     title: '鬼市黑拍',
-    description: '雾中现出一处不见天日的鬼市，摊主兜帽遮面，只推销盲盒古匣与七折典当。',
+    description: '雾中现出一处不见天日的鬼市，摊主兜帽遮面，只售封缄古匣与七折典当。',
     options: [
       {
         id: 'blindbox',
-        label: '盲拍蒙尘古匣',
-        costSummary: '支付盲盒费（350 / 650 / 1100 / 1800）且迷障 +10',
+        label: '暗拍蒙尘古匣',
+        costSummary: '出价暗拍（350 / 650 / 1100 / 1800）且迷障 +10',
         rewardSummary: '按本档概率开启 1 件随机品阶法宝',
       },
       {

@@ -37,7 +37,6 @@ export function EventModal(): JSX.Element | null {
               </button>
             ))}
           </div>
-          <div className="event-modal-note">奇遇当前，须择一应对，不可回避</div>
         </div>
       </div>
     </div>

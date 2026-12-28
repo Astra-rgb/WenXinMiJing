@@ -776,7 +776,7 @@ export class VfxDirector {
         kind,
         assetKey: `disciple.${el}.cutin_${kind}` as AssetKey,
         bgAssetKey: CUT_IN_BG_ASSETS[kind],
-        label: label ?? (kind === 'enlightened' ? '通明' : kind === 'dusty' ? '蒙尘' : '魔化'),
+        label: label ?? (kind === 'enlightened' ? '通明' : kind === 'dusty' ? '蒙尘' : '破碎'),
       },
     });
     this.after(CUT_IN_LIFETIME, () => {

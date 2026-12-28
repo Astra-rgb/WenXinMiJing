@@ -16,7 +16,7 @@ import { randomInt } from '../../core/utils/rng';
 import { resolveDiscipleObsession } from '../../data/tables/obsessions.table';
 import { applyDaoHeartChange } from '../disciples/DaoHeartSystem';
 
-/** 敌方存活单位上限：心魔投影同样占用敌方 4 人上限 */
+/** 敌方存活单位上限：心魔化身同样占用敌方 4 人上限 */
 export const MAX_HEART_DEMON_ENEMIES = 4;
 
 const SLOT_POOL: readonly PositionSlot[] = [1, 2, 3, 4];
@@ -57,7 +57,7 @@ function pickInheritedSkills(
   return { skillIds: picked, rngState: rng };
 }
 
-/** 具象单名弟子的心魔投影：继承本体 55% 生命、70% 灵力、全额速度与 2 个已装配技能 */
+/** 具象单名弟子的心魔化身：继承本体 55% 生命、70% 灵力、全额速度与 2 个已装配技能 */
 export function buildHeartDemonProjection(
   owner: CombatUnit,
   ownerStats: ComputedStats,
@@ -125,7 +125,7 @@ function isAlive(unit: CombatUnit): boolean {
 }
 
 /**
- * 战斗中同步心魔投影：本场尚未具象且道心 <= -200 的存活弟子，在敌方空位剥离具象投影。
+ * 战斗中同步心魔化身：本场尚未具象且道心 <= -200 的存活弟子，在敌方空位具象心魔化身。
  * 敌方存活单位达到 4 人时不再新增；每名弟子每场至多具象 1 次（hasSpawnedHeartDemon）。
  */
 export function syncHeartDemonProjections(
@@ -168,7 +168,7 @@ export function syncHeartDemonProjections(
     events.push({
       type: 'BERSERK_CONVERTED',
       unitId: built.unit.unitId,
-      label: '心魔投影',
+      label: '心魔化身',
       data: { unitIds: [built.unit.unitId], ownerUnitId: owner.unitId },
     });
   }
@@ -181,7 +181,7 @@ export function syncHeartDemonProjections(
   };
 }
 
-/** 心魔幻境全员心魔战：为当前存活全员（1–4 人）逐一具象执念心魔投影作为敌方阵容 */
+/** 心魔幻境全员心魔战：为当前存活全员（1–4 人）逐一具象执念心魔化身作为敌方阵容 */
 export function buildAllPartyHeartDemons(
   playerUnits: readonly CombatUnit[],
   stats: Record<string, ComputedStats>,
@@ -214,7 +214,7 @@ export function buildAllPartyHeartDemons(
 }
 
 /**
- * 击杀心魔投影的正反馈：本体回复 +50 道心、+2 灵气，派发 DAOHART_SHIFT / AP_GAINED / BERSERK_CLEARED。
+ * 击杀心魔化身的正反馈：本体回复 +50 道心、+2 灵气，派发 DAOHART_SHIFT / AP_GAINED / BERSERK_CLEARED。
  * 严禁改写任何负面性格。
  */
 export function resolveHeartDemonKill(
@@ -255,12 +255,12 @@ export function isHeartDemonProjectionUnit(unit: CombatUnit): boolean {
   return unit.isHeartDemonProjection === true;
 }
 
-/** 供调试/测试：将心魔投影血量与道心钳制导出（避免魔法数散落） */
+/** 供调试/测试：将心魔化身血量与道心钳制导出（避免魔法数散落） */
 export function clampHeartDemonDaoHeart(value: number): number {
   return Math.round(clamp(value, DAO_HEART_MIN, DAO_HEART_MAX));
 }
 
-/** 供心魔投影侧计算最大护盾上限 */
+/** 供心魔化身侧计算最大护盾上限 */
 export function heartDemonShieldCap(maxHp: number): number {
   return Math.floor(maxHp * SHIELD_RATIO_CAP);
 }

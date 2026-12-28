@@ -588,7 +588,7 @@ describe('SPEC-055 不变量：修仙境界突破三原则', () => {
     expect(settled.nextState.activeExpedition).toBeNull();
     expect(settled.nextState.recruitPool.length).toBeGreaterThan(0);
 
-    // 旧弟子满经验停在 Lv.2 时可直接走稳定破境
+    // 旧弟子满经验停在 Lv.2 时可直接走守正破境
     const idleLegacySave: GameSave = { ...legacySave, activeExpedition: null };
     expect(canAttemptBreakthrough(idleLegacySave, id, 'stable').ok).toBe(true);
     const result = attemptBreakthrough(idleLegacySave, id, 'stable', 9);
@@ -600,7 +600,7 @@ describe('SPEC-055 不变量：修仙境界突破三原则', () => {
   });
 });
 
-describe('SPEC-057 M3 不变量：心魔投影上限 · 不误删负面性格 · 不转阵营 · 自主行为防吞噬防死循环', () => {
+describe('SPEC-057 M3 不变量：心魔化身上限 · 不误删负面性格 · 不转阵营 · 自主行为防吞噬防死循环', () => {
   async function readSrc(relativePath: string): Promise<string> {
     const moduleName = 'node:fs';
     const fs = (await import(/* @vite-ignore */ moduleName)) as {
@@ -609,7 +609,7 @@ describe('SPEC-057 M3 不变量：心魔投影上限 · 不误删负面性格 ·
     return fs.readFileSync(`${process.cwd().replace(/\\/g, '/')}/${relativePath}`, 'utf8');
   }
 
-  it('心魔投影受敌方存活 4 人上限约束，且单名弟子每场至多具象 1 次', () => {
+  it('心魔化身受敌方存活 4 人上限约束，且单名弟子每场至多具象 1 次', () => {
     const owner = makeUnit('owner', 'player', 1, { daoHeart: -200, maxHp: 200, hasSpawnedHeartDemon: false });
     const enemies = [1, 2, 3, 4].map((slot) => makeUnit(`foe${slot}`, 'enemy', slot as PositionSlot));
     const full = makeCombatState([owner, ...enemies], 'owner');
@@ -626,7 +626,7 @@ describe('SPEC-057 M3 不变量：心魔投影上限 · 不误删负面性格 ·
     expect(twice.state.units.filter((unit) => unit.isHeartDemonProjection)).toHaveLength(1);
   });
 
-  it('击杀心魔投影只回本体道心与灵气，不误删负面性格（源码级 + 运行时）', async () => {
+  it('击杀心魔化身只回本体道心与灵气，不误删负面性格（源码级 + 运行时）', async () => {
     const heartDemonSrc = await readSrc('src/modules/combat/HeartDemonSystem.ts');
     const skillExecutorSrc = await readSrc('src/modules/combat/SkillExecutor.ts');
     expect(heartDemonSrc.includes('negativeTraits')).toBe(false);

@@ -158,7 +158,7 @@ describe('SPEC-057：六大执念表与旧档确定性补齐', () => {
   });
 });
 
-describe('SPEC-057：心魔投影生成、4 人上限与击杀正反馈', () => {
+describe('SPEC-057：心魔化身生成、4 人上限与击杀正反馈', () => {
   it('buildHeartDemonProjection 继承模板属性与随机 2 个已装配技能', () => {
     const owner = mkUnit('player:o', 'player', 2, {
       sourceId: 'o',
@@ -268,7 +268,7 @@ describe('SPEC-057：心魔投影生成、4 人上限与击杀正反馈', () => 
     expect(state.turnOrder).toHaveLength(4);
   });
 
-  it('击杀心魔投影：本体 +50 道心、+2 灵气，派发三事件且保留本体负面状态', () => {
+  it('击杀心魔化身：本体 +50 道心、+2 灵气，派发三事件且保留本体负面状态', () => {
     const owner = mkUnit('player:o', 'player', 1, {
       daoHeart: -200,
       ap: 1,
@@ -553,7 +553,7 @@ describe('SPEC-057：蒙尘六执念双刃偏执', () => {
   });
 });
 
-describe('SPEC-057：心魔投影执念被动', () => {
+describe('SPEC-057：心魔化身执念被动', () => {
   it('贪婪投影：本击灵力 +15% 并窃取目标 1 点灵气', () => {
     const caster = projection('enemy:heart_demon:g', 1, { obsessionId: 'greed', skillCooldowns: { skill_metal_1: 0 }, ap: 3, maxAp: 7 });
     const target = mkUnit('player:t', 'player', 2, { hp: 200, maxHp: 200, ap: 3, maxAp: 7 });

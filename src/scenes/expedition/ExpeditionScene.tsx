@@ -367,7 +367,7 @@ export function ExpeditionScene(): JSX.Element {
       const overflowEvent = events.find((event) => event.type === 'ITEM_ADDED' && (event.data?.overflow as number) > 0);
 
       // FIFO 入队：节点事件 → 干粮 → 背包满，关闭队首自动出队，避免覆盖
-      // 宝箱改为二选一弹窗（稳妥启箱 / 深探秘匣），由全局 LootPickModal 承接后续拾取
+      // 宝箱改为二选一弹窗（稳妥启匣 / 深探秘匣），由全局 LootPickModal 承接后续拾取
       const enqueue: Exclude<SceneModal, null>[] = [];
       if (node.type === 'camp') {
         const latestCamp = useGameStore.getState().save?.activeExpedition?.nodes[node.id];
@@ -438,17 +438,17 @@ export function ExpeditionScene(): JSX.Element {
               className="ink-btn"
               onClick={() =>
                 requestConfirm({
-                  title: '撤回宗门',
+                  title: '返宗',
                   body: expedition.objectiveCompleted
-                    ? '悬赏已达成：撤回不扣道心、保留 100% 经验与悬赏奖励（放弃镇境大妖通关奖励）。'
-                    : '未达成悬赏：撤回全队道心 -50 且经验折损至 40%，按 40% 回收未用完补给。',
-                  confirmLabel: '确认撤回',
+                    ? '悬赏已达成：返宗不扣道心、保留 100% 经验与悬赏奖励（放弃镇境大妖通关奖励）。'
+                    : '未达成悬赏：返宗全队道心 -50 且经验折损至 40%，按 40% 回收未用完补给。',
+                  confirmLabel: '决意返宗',
                   cancelLabel: '继续探索',
                   onConfirm: retreatToSect,
                 })
               }
             >
-              撤回
+              返宗
             </button>
             <button type="button" className="ink-btn" onClick={() => setPaused(true)}>
               设置
@@ -576,7 +576,7 @@ export function ExpeditionScene(): JSX.Element {
                       aria-disabled={!isNext}
                     >
                       <span className="ink-node-seal">{NODE_ICON[node.type]}</span>
-                      <span className="ink-strong" style={{ fontSize: 14 }}>
+                      <span className="ink-strong ink-small">
                         {tutorialLinear && node.type === 'elite' ? '试炼首领' : NODE_LABEL[node.type]}
                       </span>
                     </button>
@@ -630,7 +630,7 @@ export function ExpeditionScene(): JSX.Element {
                           <div className="ink-slot-thumb">
                             <InkAssetImage assetKey={`disciple.${disciple.element}.portrait` as AssetKey} fit="cover" hideLabel />
                           </div>
-                          <div className="ink-strong" style={{ fontSize: 14 }}>{disciple.name}</div>
+                          <div className="ink-strong ink-small">{disciple.name}</div>
                           <div className="ink-small">
                             {spiritRootLabelOf(disciple)} · {formatRealmName(disciple.level)}
                           </div>
@@ -695,7 +695,7 @@ export function ExpeditionScene(): JSX.Element {
                     const risky = slot.kind === 'relic' || slot.kind === 'treasure';
                     if (risky) {
                       requestConfirm({
-                        title: '丢弃高价值物品',
+                        title: '舍弃重宝',
                         body: `确定丢弃 ${itemSlotLabel(slot)}？此操作不可撤销。`,
                         confirmLabel: '确认丢弃',
                         cancelLabel: '保留',

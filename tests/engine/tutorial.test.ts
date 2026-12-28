@@ -588,7 +588,7 @@ describe('SPEC-049：新手引导全流程 store 闭环（零死锁）', () => {
     store().advanceTutorial('map_overview');
     expect(store().save!.tutorial?.step).toBe('map_visit_chest');
 
-    // 8) 点击宝箱 → 稳妥启箱 → 关闭拾取（对应 ExpeditionScene 保护：宝箱已清且无待拾取 → 商店）
+    // 8) 点击宝箱 → 稳妥启匣 → 关闭拾取（对应 ExpeditionScene 保护：宝箱已清且无待拾取 → 商店）
     store().moveToNode(TUTORIAL_NODE_IDS.chest);
     expect(store().save!.tutorial?.step).toBe('map_visit_chest');
     expect(store().chooseChestOption('safe')).toBe(true);

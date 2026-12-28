@@ -59,7 +59,7 @@ function lootMetaOf(item: PendingLootItem): LootMeta {
   };
 }
 
-/** 朱砂主按钮与右上角 × 共用的「收下离开」确认：先自动领取全部待拾取，满包则阻断关闭并提示 */
+/** 朱砂主按钮与右上角 × 共用的「纳囊启程」确认：先自动领取全部待拾取，满包则阻断关闭并提示 */
 export function confirmClosePendingLoot(): void {
   const state = useGameStore.getState();
   const hasPendingNow = state.pendingLoot?.items.some((item) => item.status === 'pending') ?? false;
@@ -132,14 +132,14 @@ export function LootPickModal(): JSX.Element | null {
             className={`chest-interactive-btn is-${chestStage}`}
             onClick={handleOpenChest}
             disabled={chestStage === 'opening'}
-            aria-label="点击开启灵匣"
+            aria-label="点击启封古匣"
           >
             <span className="chest-burst-glow" aria-hidden="true" />
             <span className="chest-art-closed">
               <InkAssetImage assetKey="ui.chest_closed" fit="contain" transparent hideLabel />
             </span>
             <span className="chest-tap-hint">
-              {chestStage === 'opening' ? '灵匣开启中…' : '点击开启灵匣'}
+              {chestStage === 'opening' ? '古匣开启中…' : '点击启封古匣'}
             </span>
           </button>
         </div>
@@ -167,7 +167,7 @@ export function LootPickModal(): JSX.Element | null {
     const risky = slot.kind === 'relic' || slot.kind === 'treasure';
     if (risky) {
       requestConfirm({
-        title: '丢弃高价值物品',
+        title: '舍弃重宝',
         body: `确定丢弃 ${itemSlotLabel(slot)} 以腾出格位？此操作不可撤销。`,
         confirmLabel: '确认丢弃',
         cancelLabel: '保留',
@@ -230,7 +230,7 @@ export function LootPickModal(): JSX.Element | null {
                 </span>
               )
             )}
-            {pending.ambush && <span className="loot-pick-ambush">箱中藏有伏击，收好战利品后迎战</span>}
+            {pending.ambush && <span className="loot-pick-ambush">匣中暗藏伏击，收好战利品后迎战</span>}
           </div>
 
           {pending.items.length > 0 && (
@@ -299,12 +299,12 @@ export function LootPickModal(): JSX.Element | null {
               <span className="loot-pick-capacity">行囊 {backpack.length}/{maxSlots}</span>
               {pending.items.length > 0 && (
                 <button type="button" className="ink-btn" onClick={claimAllPendingLoot} disabled={!hasPending}>
-                  全部收入
+                  悉数纳囊
                 </button>
               )}
             </div>
             <VermilionSealButton onClick={confirmClosePendingLoot}>
-              {pending.ambush ? '迎战伏击' : '收下离开'}
+              {pending.ambush ? '迎战伏击' : '纳囊启程'}
             </VermilionSealButton>
           </footer>
         </div>

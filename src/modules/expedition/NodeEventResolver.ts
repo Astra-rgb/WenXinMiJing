@@ -260,7 +260,7 @@ export interface ChestChoiceResult {
   loot: ChestLoot;
 }
 
-/** 宝箱二选一：稳妥启箱（安全/普通池） vs 深探秘匣（+12 迷障/-10 道心/40% 伏击/精英池） */
+/** 宝箱二选一：稳妥启匣（安全/普通池） vs 深探秘匣（+12 迷障/-10 道心/40% 伏击/精英池） */
 export function resolveChestChoice(
   exp: ExpeditionState,
   disciples: Record<string, Disciple>,

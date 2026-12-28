@@ -55,7 +55,7 @@ export function BackpackFullModal({ itemId, overflow, onClose }: BackpackFullMod
                   onClick={() => {
                     if (risky) {
                       requestConfirm({
-                        title: '丢弃高价值物品',
+                        title: '舍弃重宝',
                         body: `确定丢弃 ${name} ×${slot.quantity}（估值 ${value} 灵石）？此操作不可撤销。`,
                         confirmLabel: '确认丢弃',
                         cancelLabel: '保留',
@@ -78,7 +78,7 @@ export function BackpackFullModal({ itemId, overflow, onClose }: BackpackFullMod
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <VermilionSealButton ghost onClick={onClose}>
-              暂不处理
+              暂且搁置
             </VermilionSealButton>
           </div>
         </div>

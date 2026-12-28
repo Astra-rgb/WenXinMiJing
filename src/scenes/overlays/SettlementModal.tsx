@@ -28,7 +28,7 @@ const DAO_HEART_PHASE_LABELS: Record<'enlightened' | 'clear' | 'dusty' | 'broken
   enlightened: '通明',
   clear: '澄澈',
   dusty: '蒙尘',
-  broken: '魔化',
+  broken: '破碎',
 };
 
 const TIER_RANK_LABELS: Record<'huang' | 'xuan' | 'di' | 'tian', string> = {
@@ -229,7 +229,7 @@ function SettlementStage({ settlement }: { settlement: SettlementSummary }): JSX
               <span>灵石奖励</span>
               <strong
                 className="settlement-hero-delta"
-                style={{ color: settlement.gained >= 0 ? '#43603f' : '#8f3229' }}
+                style={{ color: settlement.gained >= 0 ? 'var(--state-success)' : 'var(--state-danger)' }}
               >
                 {settlement.gained >= 0 ? '+' : ''}
                 {settlement.gained.toLocaleString()}（现有 {settlement.spiritStones.toLocaleString()}

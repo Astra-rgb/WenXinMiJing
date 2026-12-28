@@ -701,7 +701,7 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
       if (candidate.unitId === unitId) return updatedUnit;
       return updatedById.get(candidate.unitId) ?? candidate;
     });
-    // M3：破碎不再转阵营，统一走心魔投影同步（敌方 4 人上限 / 每人每场 1 次）
+    // M3：破碎不再转阵营，统一走心魔化身同步（敌方 4 人上限 / 每人每场 1 次）
     const synced = syncHeartDemonProjections({ ...combat, units }, result.rngState);
     events.push(...synced.events);
     set({ combat: { ...synced.state, units: synced.state.units }, combatRng: synced.rngState });

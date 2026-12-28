@@ -2060,7 +2060,7 @@ describe('SPEC-054：秘境奇遇事件系统（8 个正交事件 + 单趟去重
     expect(forced.nextSave.activeExpedition!.miasma).toBe(18);
   });
 
-  it('evt_shadow_auction：盲盒按档定价/扣款/品阶权重、七折典当最高估值宝物、速离鬼市', () => {
+  it('evt_shadow_auction：暗拍古匣按档定价/扣款/品阶权重、七折典当最高估值宝物、速离鬼市', () => {
     const rich = makeEventSetup('evt_shadow_auction', {
       tier: 'ancient',
       overrides: { earnedSpiritStones: 500, miasma: 0 },
@@ -2074,7 +2074,7 @@ describe('SPEC-054：秘境奇遇事件系统（8 个正交事件 + 单趟去重
     expect(boxed.nextSave.activeExpedition!.miasma).toBe(10);
     expect(boxed.pendingLoot?.items).toHaveLength(1);
     expect(boxed.pendingLoot?.items[0].kind).toBe('treasure');
-    // 太古盲盒黄阶权重为 0
+    // 太古古匣黄阶权重为 0
     expect(TREASURES[boxed.pendingLoot!.items[0].itemId].tier).not.toBe('huang');
 
     const poor = makeEventSetup('evt_shadow_auction', {

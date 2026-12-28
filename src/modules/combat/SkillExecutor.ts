@@ -71,7 +71,7 @@ interface DamageParams {
   preResolvedShield?: SplitShieldDamageResult;
   /** 情劫执念按大轮限次；调用方传入当前回合数 */
   round?: number;
-  /** 情劫心魔投影的 25% 伤害波及不得再次触发波及 */
+  /** 情劫心魔化身的 25% 伤害波及不得再次触发波及 */
   isSplash?: boolean;
 }
 
@@ -182,7 +182,7 @@ export function effectiveUnitStats(state: CombatState, unit: CombatUnit): Comput
       if (hasEnlightenedAlly) stats.skillMultiplier *= 1.12;
     }
   }
-  // M3：心魔投影被动（杀念更易暴击；求道免疫控制、五行抗性 -20%）
+  // M3：心魔化身被动（杀念更易暴击；求道免疫控制、五行抗性 -20%）
   if (unit.isHeartDemonProjection) {
     if (unit.obsessionId === 'bloodlust') stats.critRate += 20;
     if (unit.obsessionId === 'dao_seeking') {
@@ -261,7 +261,7 @@ function applyDamage(params: DamageParams): { units: CombatUnit[]; rngState: num
       params.events.push({ type: 'DEATH', unitId: target.unitId });
       killed = true;
       units = replace(units, target);
-      // M3：击杀心魔投影 → 本体 +50 道心、+2 灵气，不动任何负面性格
+      // M3：击杀心魔化身 → 本体 +50 道心、+2 灵气，不动任何负面性格
       if (target.isHeartDemonProjection) {
         const reward = resolveHeartDemonKill(units, target, rngState, params.events);
         units = reward.units;
@@ -330,7 +330,7 @@ function applyDamage(params: DamageParams): { units: CombatUnit[]; rngState: num
     }
   }
 
-  // M3：情劫心魔投影 —— 本体受伤时，将 25% 伤害波及一名随机存活队友（不二次波及）
+  // M3：情劫心魔化身 —— 本体受伤时，将 25% 伤害波及一名随机存活队友（不二次波及）
   if (hpDamage > 0 && target.faction === 'player' && !params.isSplash && !killed) {
     const splashProjection = units.find((candidate) => candidate.isHeartDemonProjection
       && candidate.obsessionId === 'love_trial'
@@ -461,7 +461,7 @@ function applyStatusEffects(
   // 敌向技能携带 heal/shield 时，治疗/护盾对象回施法者，且只施加一次（不按敌人数重复）
   const benefitSelf = skill.targetKind === 'enemy' || skill.targetKind === 'all_enemies' || skill.targetKind === 'enemies_in_slots';
   const controlledFor = (targetUnit: CombatUnit): boolean => {
-    // M3 求道心魔投影：绝尘道躯，免疫控制
+    // M3 求道心魔化身：绝尘道躯，免疫控制
     if (targetUnit.isHeartDemonProjection && targetUnit.obsessionId === 'dao_seeking') return false;
     const resist = clamp(effectiveUnitStats(state, targetUnit).controlResist ?? 0, 0, 0.9);
     const finalChance = clamp(effective.controlChance * (1 - resist), 0, 1);
@@ -678,7 +678,7 @@ export function executeSkill(
   if (casterTraitFlags.includes('skill_damage_10')) {
     effective = { ...effective, power: effective.power * 0.9 };
   }
-  // M3：求道蒙尘偏执（apCost >= 2 技能伤害 +15%）与贪婪心魔投影（本击灵力 +15%）
+  // M3：求道蒙尘偏执（apCost >= 2 技能伤害 +15%）与贪婪心魔化身（本击灵力 +15%）
   if (caster.faction === 'player'
     && !caster.isHeartDemonProjection
     && caster.obsessionId === 'dao_seeking'
@@ -755,7 +755,7 @@ export function executeSkill(
         ? targetStats.resistances[skill.element]
         : 0;
       const damageTakenUp = target.statuses.find((status) => status.kind === 'damage_taken_up')?.potency ?? 0;
-      // M3 杀念心魔投影：自身承受伤害 +15%
+      // M3 杀念心魔化身：自身承受伤害 +15%
       const projectionVulnerability = target.isHeartDemonProjection && target.obsessionId === 'bloodlust' ? 1.15 : 1;
       const split = computeSplitDamage({
         atk: casterStats.atk,
@@ -773,7 +773,7 @@ export function executeSkill(
       rngState = result.rngState;
       killedAny = killedAny || result.killed;
       if (result.killedVictim) killedVictims.push(result.killedVictim);
-      // M3：心魔投影命中被动（贪婪窃灵、杀念易伤、嫉妒夺心）
+      // M3：心魔化身命中被动（贪婪窃灵、杀念易伤、嫉妒夺心）
       if (caster.isHeartDemonProjection) {
         if (caster.obsessionId === 'greed') {
           const hitUnit = find(units, targetId);

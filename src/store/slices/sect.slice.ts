@@ -327,7 +327,7 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
     if (!save) return;
     const result = setEquippedSkillsFn(save, discipleId, skillIds);
     if (!result.ok) {
-      get().pushToast(result.reason ?? '技能配置失败', 'warn');
+      get().pushToast(result.reason ?? '出战灵技调整失败', 'warn');
       return;
     }
     get().adoptSave(result.nextSave);

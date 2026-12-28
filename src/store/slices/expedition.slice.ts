@@ -255,7 +255,7 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
     const nodeDaoHeart = getMiasmaTier(moved.expedition.miasma).daoHeartPerNode;
     get().openPendingLoot({
       source: 'chest',
-      title: choice === 'deep' ? '深探秘匣 · 所得' : '稳妥启箱 · 所得',
+      title: choice === 'deep' ? '深探秘匣 · 所得' : '稳妥启匣 · 所得',
       spiritStones: loot.spiritStones,
       daoHeartChange: loot.daoHeartChange,
       stepDaoHeartChange: nodeDaoHeart < 0 ? nodeDaoHeart : undefined,

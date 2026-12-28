@@ -788,7 +788,7 @@ describe('SPEC-019：调试直达秘境任意节点', () => {
   });
 });
 
-describe('SPEC-032：P0-3 战利品弹窗收下离开不静默丢宝', () => {
+describe('SPEC-032：P0-3 战利品弹窗纳囊启程不静默丢宝', () => {
   beforeEach(() => {
     globalScope.localStorage = new MemoryStorage();
     clearSave();
@@ -796,7 +796,7 @@ describe('SPEC-032：P0-3 战利品弹窗收下离开不静默丢宝', () => {
     store().startNewGame();
   });
 
-  it('未满包点「收下离开」自动领取全部待拾取物品并关闭弹窗', () => {
+  it('未满包点「纳囊启程」自动领取全部待拾取物品并关闭弹窗', () => {
     const save = store().save!;
     useGameStore.setState({
       save: {

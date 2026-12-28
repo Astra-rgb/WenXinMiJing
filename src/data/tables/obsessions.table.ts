@@ -115,6 +115,6 @@ export function formatObsessionTooltip(id: ObsessionId): { title: string; conten
   const def = getObsession(id);
   return {
     title: `执念 · ${def.name}（${def.tagline}）`,
-    content: `蒙尘偏执 · ${def.dustyBiasTitle}：${def.dustyBiasDesc}\n心魔投影 · ${def.projectionPassiveTitle}：${def.projectionPassiveDesc}`,
+    content: `蒙尘偏执 · ${def.dustyBiasTitle}：${def.dustyBiasDesc}\n心魔化身 · ${def.projectionPassiveTitle}：${def.projectionPassiveDesc}`,
   };
 }

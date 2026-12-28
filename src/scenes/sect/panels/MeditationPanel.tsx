@@ -84,7 +84,7 @@ export function MeditationPanel(): JSX.Element {
       return;
     }
     if (idleDisciples.length === 0) {
-      pushToast('暂无空闲弟子', 'warn');
+      pushToast('宗内暂无待命弟子', 'warn');
       return;
     }
     setPickerKey(key);
@@ -186,7 +186,7 @@ export function MeditationPanel(): JSX.Element {
                       return (
                         <li key={index} className={`meditation-step is-next${short ? ' is-short' : ''}`}>
                           <Tooltip
-                            title={`第${STEP_NUMERALS[index]}阶 · 待升级`}
+                            title={`第${STEP_NUMERALS[index]}阶 · 待修`}
                             content={
                               <>
                                 <div>效果：{label}</div>
@@ -201,7 +201,7 @@ export function MeditationPanel(): JSX.Element {
                               className="meditation-step-btn"
                               disabled={short}
                               onClick={() => upgradeMeditationActivity(activity)}
-                              aria-label={`第${STEP_NUMERALS[index]}阶，待升级，${label}，消耗 ${nextCost} 灵石`}
+                              aria-label={`第${STEP_NUMERALS[index]}阶，待修，${label}，消耗 ${nextCost} 灵石`}
                             >
                               <UpgradeStepIcon state="next" />
                             </button>
@@ -213,13 +213,13 @@ export function MeditationPanel(): JSX.Element {
                       return (
                         <li key={index} className="meditation-step is-done">
                           <Tooltip
-                            title={`第${STEP_NUMERALS[index]}阶 · 已升级`}
+                            title={`第${STEP_NUMERALS[index]}阶 · 已修成`}
                             content={<div>已生效：{label}</div>}
                           >
                             <span
                               className="meditation-step-node"
                               tabIndex={0}
-                              aria-label={`第${STEP_NUMERALS[index]}阶，已升级，${label}`}
+                              aria-label={`第${STEP_NUMERALS[index]}阶，已修成，${label}`}
                             >
                               <UpgradeStepIcon state="done" />
                             </span>
@@ -387,7 +387,7 @@ export function MeditationPanel(): JSX.Element {
                             onClick={(event) => event.stopPropagation()}
                           >
                             {idleDisciples.length === 0 ? (
-                              <span className="cushion-quick-picker-empty">暂无空闲弟子</span>
+                              <span className="cushion-quick-picker-empty">宗内暂无待命弟子</span>
                             ) : (
                               idleDisciples.map((candidate) => (
                                 <button

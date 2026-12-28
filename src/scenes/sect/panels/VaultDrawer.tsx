@@ -136,7 +136,7 @@ export function VaultDrawer({ onClose, embedded = false, inline = false }: { onC
             </div>
           );
         })}
-        {inventory.length === 0 && <div className="ink-muted">暂无库存法宝</div>}
+        {inventory.length === 0 && <div className="ink-muted">宝库尚空</div>}
       </div>
     </>
   );

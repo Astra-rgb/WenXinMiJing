@@ -55,7 +55,7 @@ function MemorialCard({ record }: { record: MemorialRecord }): JSX.Element {
   );
 }
 
-/** 英灵殿宣纸侧抽屉：仅含「先贤录」与「宗门薪火」两分区 */
+/** 英灵碑宣纸侧抽屉：仅含「先贤录」与「宗门薪火」两分区 */
 export function MemorialDrawer({ onClose }: { onClose: () => void }): JSX.Element | null {
   const save = useGameStore((state) => state.save);
   const equipLegacyWill = useGameStore((state) => state.equipLegacyWill);
@@ -74,10 +74,10 @@ export function MemorialDrawer({ onClose }: { onClose: () => void }): JSX.Elemen
   const highTierRecords = memorials.filter((record) => record.highTierEligible);
 
   return (
-    <aside className="sect-memorial-overlay" data-ui-id="sect.memorial-drawer" aria-label="英灵殿">
+    <aside className="sect-memorial-overlay" data-ui-id="sect.memorial-drawer" aria-label="英灵碑">
       <div className="sect-memorial-panel">
         <header className="ink-modal-head">
-          <span>英灵殿</span>
+          <span>英灵碑</span>
           <button type="button" className="ink-close" onClick={onClose} aria-label="关闭">
             ×
           </button>
@@ -97,7 +97,7 @@ export function MemorialDrawer({ onClose }: { onClose: () => void }): JSX.Elemen
             <div className="memorial-section-title">宗门薪火</div>
             {memorials.length === 0 && <div className="ink-muted">待有先贤陨落，薪火方始相传</div>}
 
-            <div className="memorial-subtitle">遗志印记 · 全宗唯一生效</div>
+            <div className="memorial-subtitle">先贤遗志 · 全宗择一奉行</div>
             {activeWill ? (
               <div className="memorial-active-will">
                 <span>
@@ -184,7 +184,7 @@ export function MemorialDrawer({ onClose }: { onClose: () => void }): JSX.Elemen
                     受传后直承 {selectedSkill?.name ?? selectedSkillId} Lv.{inheritLevel}，耗 {scrollCost} 灵石
                   </div>
                   {candidates.length === 0 ? (
-                    <div className="memorial-hint">暂无同五行、空闲且未习此技的弟子</div>
+                    <div className="memorial-hint">宗内暂无可承此技的同脉待命弟子</div>
                   ) : (
                     <div className="memorial-option-row">
                       {candidates.map((disciple) => (
@@ -212,7 +212,7 @@ export function MemorialDrawer({ onClose }: { onClose: () => void }): JSX.Elemen
                 </div>
                 {record.highTierLegacyChoice ? (
                   <div className="memorial-reward">
-                    已择{record.highTierLegacyChoice === 'relic' ? '本命遗物' : '师徒薪火'}（锁定不可更改）
+                    已定{record.highTierLegacyChoice === 'relic' ? '本命遗物' : '师徒薪火'}（既定难改）
                     {record.highTierRewardSummary ? `：${record.highTierRewardSummary}` : ''}
                   </div>
                 ) : (

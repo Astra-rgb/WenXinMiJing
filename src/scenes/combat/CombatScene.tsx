@@ -104,8 +104,8 @@ function daoPhaseChipOf(unit: CombatUnit): DaoPhaseChip | null {
   return {
     kind: 'broken',
     label: '破碎',
-    title: '道心破碎 · 心魔投影',
-    content: '道心跌破 -200 时将在敌方空位具象【心魔投影】；击杀投影可令本体回复 +50 道心、+2 灵气',
+    title: '道心破碎 · 心魔化身',
+    content: '道心跌破 -200 时将在敌方空位具象【心魔化身】；击杀化身可令本体回复 +50 道心、+2 灵气',
   };
 }
 

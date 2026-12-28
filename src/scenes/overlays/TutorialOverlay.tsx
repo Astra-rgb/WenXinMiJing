@@ -158,7 +158,7 @@ function resolveCoach(step: TutorialStep | undefined, ctx: CoachContext): CoachV
         step,
         scene: 'expedition_shop',
         placement: 'bottom-left',
-        title: '战前补给',
+        title: '行前筹备',
         body: `干粮每 ${FOOD_CHECK_INTERVAL} 个新节点消耗一次，破障珠每颗降 ${WARD_ORB_MIASMA_REDUCTION} 迷障，丹药可应急回复。可按需选购，也可直接点击「秘境出征」进入序章试炼。`,
         selector: '.shop-shelf-panel',
       };
@@ -177,7 +177,7 @@ function resolveCoach(step: TutorialStep | undefined, ctx: CoachContext): CoachV
         scene: 'expedition_map',
         placement: 'page-top',
         title: '开启古匣',
-        body: '点击「古匣」节点开启秘匣，稳妥启箱或深探秘匣任选其一。',
+        body: '点击「古匣」节点启封古匣，稳妥启匣或深探秘匣任选其一。',
         selector: '[data-node-id="tut_chest"]',
       };
     case 'map_visit_shop': {

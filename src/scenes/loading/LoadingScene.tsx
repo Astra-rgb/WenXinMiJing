@@ -44,7 +44,7 @@ const TIPS = [
   `迷障一档·清朗时我方命中 +${CLEAR_MIASMA_HIT_BONUS}%、暴击 +${CLEAR_MIASMA_CRIT_BONUS}%，道心扣减 -${Math.round(CLEAR_MIASMA_DAO_HEART_REDUCTION * 100)}%`,
   `食物每 ${FOOD_CHECK_INTERVAL} 个新节点判定一次（序章与终点首领节点豁免），断粮全队道心 -30`,
   `丹药各自独立 ${POTION_COOLDOWN} 调息，可在战斗中直接点击行囊服用`,
-  '道心破碎将在敌方空位具象【心魔投影】，击杀投影可令本体回复 +50 道心与 +2 灵气',
+  '道心破碎将在敌方空位具象【心魔化身】，击杀化身可令本体回复 +50 道心与 +2 灵气',
 ];
 
 /** 加载页：按目标场景 manifest 预加载，底部毛笔墨迹进度条 */

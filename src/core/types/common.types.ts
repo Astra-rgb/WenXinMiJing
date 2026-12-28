@@ -6,14 +6,14 @@ export type QualityTier = 'huang' | 'xuan' | 'di' | 'tian';
 export type DaoHeartPhase = 'broken' | 'dusty' | 'clear' | 'enlightened';
 export type PositionSlot = 1 | 2 | 3 | 4;
 export type Faction = 'player' | 'enemy';
-/** 弟子主执念（6 大执念之一，决定蒙尘偏执与心魔投影被动） */
+/** 弟子主执念（6 大执念之一，决定蒙尘偏执与心魔化身被动） */
 export type ObsessionId = 'greed' | 'fear_death' | 'envy' | 'bloodlust' | 'dao_seeking' | 'love_trial';
 
 /** 修仙境界标识（Lv.1–2 炼气 / Lv.3–4 筑基 / Lv.5 金丹 / Lv.6 元婴） */
 export type RealmId = 'qi_refining' | 'foundation' | 'golden_core' | 'nascent_soul';
 /** 三大破境瓶颈阶段 */
 export type BreakthroughStage = 'foundation' | 'golden_core' | 'nascent_soul';
-/** 闭关破境三选一方式：稳定破境 / 洗髓灵根 / 问心雷劫 */
+/** 闭关破境三选一方式：守正破境 / 洗髓灵根 / 问心雷劫 */
 export type BreakthroughMode = 'stable' | 'wash_root' | 'tribulation';
 /** 破境命格（问心雷劫成功觉醒，全局唯一） */
 export type RealmPerkId =
@@ -120,7 +120,7 @@ export interface Disciple {
   obsessionId?: ObsessionId;
   /** 历战出征次数（防刷死传承校验；旧存档缺省视为 0） */
   expeditionsCompleted?: number;
-  /** 师徒薪火来源的英灵殿记录 ID */
+  /** 师徒薪火来源的英灵碑记录 ID */
   mentorRecordId?: string | null;
 }
 
@@ -206,13 +206,13 @@ export interface CombatUnit {
   hasTriggeredBrokenChain: boolean;
   scarecrowUsedInRun: boolean;
   statuses: StatusInstance[];
-  /** 主执念（心魔投影与蒙尘偏执依据） */
+  /** 主执念（心魔化身与蒙尘偏执依据） */
   obsessionId?: ObsessionId;
-  /** 是否为心魔投影敌方单位 */
+  /** 是否为心魔化身敌方单位 */
   isHeartDemonProjection?: boolean;
-  /** 心魔投影对应的我方本体 unitId */
+  /** 心魔化身对应的我方本体 unitId */
   projectionOwnerUnitId?: string;
-  /** 本场战斗是否已具象过心魔投影（每名弟子每场限 1 次） */
+  /** 本场战斗是否已具象过心魔化身（每名弟子每场限 1 次） */
   hasSpawnedHeartDemon?: boolean;
   /** 通明自主高光剩余触发次数（每场至多 2 次） */
   autonomousTriggersLeft?: number;

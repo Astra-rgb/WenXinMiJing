@@ -25,7 +25,7 @@ export function FoodCheckModal({ starved, required, onClose }: FoodCheckModalPro
               <span>需求</span>
               <strong>每名存活弟子 {FOOD_PER_DISCIPLE_PER_CHECK} 份（共 {required} 份）</strong>
               <span>结果</span>
-              <strong style={{ color: starved ? '#8f3229' : '#43603f' }}>
+              <strong style={{ color: starved ? 'var(--state-danger)' : 'var(--state-success)' }}>
                 {starved ? '断粮困顿：全队道心 -30、生命 -20%' : '粮草充沛：全队道心 +15、生命 +15%'}
               </strong>
             </div>

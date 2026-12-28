@@ -86,7 +86,7 @@ export function CourtyardPanel(): JSX.Element {
         <div className="courtyard-pool-scroll" data-ui-id="courtyard.pool-list">
           {save.recruitPool.length === 0 ? (
             <div className="building-empty-guide">
-              本轮待选已清空
+              本轮访客已尽
             </div>
           ) : (
             <div className="courtyard-pool-grid">
@@ -98,7 +98,7 @@ export function CourtyardPanel(): JSX.Element {
                     disabled={roster.length >= cap}
                     onClick={() => recruit(candidate.id)}
                   >
-                    {roster.length >= cap ? '内门已满' : '收入内门（免费）'}
+                    {roster.length >= cap ? '内门已满' : '收入内门'}
                   </VermilionSealButton>
                 </div>
               ))}

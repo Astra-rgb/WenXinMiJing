@@ -18,7 +18,7 @@ export interface BreakthroughModalProps {
   onClose: () => void;
 }
 
-/** 宗门闭关破境三选一：稳定破境 / 洗髓灵根（含宝库法宝选择）/ 问心雷劫（实时成功率） */
+/** 宗门闭关破境三选一：守正破境 / 洗髓灵根（含宝库法宝选择）/ 问心雷劫（渡劫成算） */
 export function BreakthroughModal({ discipleId, onClose }: BreakthroughModalProps): JSX.Element | null {
   const save = useGameStore((state) => state.save);
   const attemptBreakthrough = useGameStore((state) => state.attemptBreakthrough);
@@ -85,13 +85,13 @@ export function BreakthroughModal({ discipleId, onClose }: BreakthroughModalProp
           <div className="breakthrough-status-line">
             <span>当前道心 <strong>{disciple.daoHeart}</strong>（{daoClear ? '道心≥0' : '道心为负'}）</span>
             <span>渡劫机缘：<strong>{hasLuck ? '有（+20%）' : '无'}</strong></span>
-            <span>经验：<strong>{disciple.exp}</strong></span>
+            <span>修为：<strong>{disciple.exp}</strong></span>
           </div>
 
           <div className="breakthrough-options">
             <section className="breakthrough-card">
               <header className="breakthrough-card-head">
-                <span className="breakthrough-card-title">稳定破境</span>
+                <span className="breakthrough-card-title">守正破境</span>
                 <span className="breakthrough-cost">{config.stableCost.toLocaleString()} 灵石</span>
               </header>
               <p className="breakthrough-desc">
@@ -100,10 +100,11 @@ export function BreakthroughModal({ discipleId, onClose }: BreakthroughModalProp
               <div className="breakthrough-foot">
                 {!checkStable.ok && <span className="breakthrough-reason">{checkStable.reason}</span>}
                 <VermilionSealButton
+                  ghost
                   disabled={!checkStable.ok}
                   onClick={() => handleAttempt('stable')}
                 >
-                  稳定破境
+                  守正破境
                 </VermilionSealButton>
               </div>
             </section>
@@ -141,6 +142,7 @@ export function BreakthroughModal({ discipleId, onClose }: BreakthroughModalProp
               <div className="breakthrough-foot">
                 {!checkWash.ok && <span className="breakthrough-reason">{checkWash.reason}</span>}
                 <VermilionSealButton
+                  ghost
                   disabled={!checkWash.ok}
                   onClick={() => handleAttempt('wash_root')}
                 >
@@ -156,10 +158,10 @@ export function BreakthroughModal({ discipleId, onClose }: BreakthroughModalProp
               </header>
               <p className="breakthrough-desc">
                 以天雷淬炼道基。成功晋入<strong>{config.targetRealmName}</strong>并觉醒破境命格「{perkDef.name}」（{perkDef.effectText}）；
-                失败绝不致死：道心 -60、调息 1 回合、经验退回 80%，并获负面性格「渡劫余悸」。
+                失败绝不致死：道心 -60、静养 1 轮、修为退回 80%，并获负面性格「渡劫余悸」。
               </p>
               <div className="breakthrough-rate">
-                <span className="breakthrough-rate-label">实时成功率</span>
+                <span className="breakthrough-rate-label">渡劫成算</span>
                 <strong className="breakthrough-rate-value">{tribulationPct}%</strong>
                 <span className="breakthrough-rate-formula">
                   基础 65%{hasLuck ? ' + 渡劫机缘 20%' : ''}{daoClear ? ' + 道心≥0 10%' : ''}（上限 95%）
@@ -175,10 +177,6 @@ export function BreakthroughModal({ discipleId, onClose }: BreakthroughModalProp
                 </VermilionSealButton>
               </div>
             </section>
-          </div>
-
-          <div className="breakthrough-note">
-            闭关破境仅在宗门闲置且秘境未启时可行；渡劫机缘无论成败均会消耗。
           </div>
         </div>
       </div>

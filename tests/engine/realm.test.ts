@@ -205,7 +205,7 @@ describe('SPEC-055：修仙境界映射与瓶颈', () => {
 });
 
 describe('SPEC-055：闭关破境校验与结算', () => {
-  it('canAttemptBreakthrough：仅宗门闲置、可破境且有足够灵石/法宝时可尝试', () => {
+  it('canAttemptBreakthrough：仅宗内待命、可破境且有足够灵石/法宝时可尝试', () => {
     const base = makeBaseSave();
     const { save, discipleId } = withDisciple(base.save, base.discipleId, {
       level: 2,
@@ -218,7 +218,7 @@ describe('SPEC-055：闭关破境校验与结算', () => {
 
     const busy = withDisciple(save, discipleId, { status: 'meditating' }).save;
     expect(canAttemptBreakthrough(busy, discipleId, 'stable').ok).toBe(false);
-    expect(canAttemptBreakthrough(busy, discipleId, 'stable').reason).toContain('闲置');
+    expect(canAttemptBreakthrough(busy, discipleId, 'stable').reason).toContain('待命');
 
     const inExpedition: GameSave = { ...save, activeExpedition: makePartyExpedition().save.activeExpedition };
     expect(canAttemptBreakthrough(inExpedition, discipleId, 'stable').ok).toBe(false);
@@ -239,7 +239,7 @@ describe('SPEC-055：闭关破境校验与结算', () => {
     expect(canAttemptBreakthrough(veryPoor, discipleId, 'tribulation').ok).toBe(false);
   });
 
-  it('稳定破境：扣灵石、晋阶、清 breakthroughReady、全满回血且不附命格', () => {
+  it('守正破境：扣灵石、晋阶、清 breakthroughReady、全满回血且不附命格', () => {
     const base = makeBaseSave();
     const { save, discipleId } = withDisciple(base.save, base.discipleId, {
       level: 2,
@@ -356,7 +356,7 @@ describe('SPEC-055：闭关破境校验与结算', () => {
     expect(next.hp).toBe(next.maxHp);
   });
 
-  it('问心雷劫失败：绝不致死、道心 -60、调息 1 回合、经验退回 80%、附渡劫余悸并消耗机缘', () => {
+  it('问心雷劫失败：绝不致死、道心 -60、静养 1 轮、修为退回 80%、附渡劫余悸并消耗机缘', () => {
     const base = makeBaseSave();
     const { save, discipleId } = withDisciple(base.save, base.discipleId, {
       level: 2,

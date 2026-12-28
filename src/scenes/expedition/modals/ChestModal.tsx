@@ -16,7 +16,7 @@ interface ChestOptionMeta {
 const CHEST_OPTIONS: readonly ChestOptionMeta[] = [
   {
     choice: 'safe',
-    title: '稳妥启箱',
+    title: '稳妥启匣',
     risk: '无风险',
     effects: ['灵石 50–80', '必得 1 件普通宝物', '15% 概率附带法宝', '0 伏击 · 0 迷障 · 0 道心'],
   },
@@ -28,7 +28,7 @@ const CHEST_OPTIONS: readonly ChestOptionMeta[] = [
   },
 ];
 
-/** 宝箱二选一：稳妥启箱（安全/普通池） vs 深探秘匣（高风险高回报/精英池） */
+/** 宝箱二选一：稳妥启匣（安全/普通池） vs 深探秘匣（高风险高回报/精英池） */
 export function ChestModal({ onClose }: ChestModalProps): JSX.Element {
   const chooseChestOption = useGameStore((state) => state.chooseChestOption);
   const handleChoose = (choice: ChestChoice): void => {

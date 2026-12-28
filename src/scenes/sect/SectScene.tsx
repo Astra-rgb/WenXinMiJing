@@ -382,7 +382,7 @@ export function SectScene(): JSX.Element {
                 data-ui-id="sect.btn-memorial"
                 onClick={() => setMemorialOpen(!memorialOpen)}
               >
-                英灵殿
+                英灵碑
                 {hasPendingMemorialAction(save) && <span className="sect-memorial-dot" aria-label="有未领传承" />}
               </button>
               <button type="button" className="ink-btn ink-btn-bar" data-ui-id="sect.btn-glossary" onClick={() => setGlossaryOpen(true)}>

@@ -80,7 +80,7 @@ function replaceUnit(units: CombatUnit[], updated: CombatUnit): CombatUnit[] {
   return units.map((candidate) => (candidate.unitId === updated.unitId ? updated : candidate));
 }
 
-/** 对敌方目标施加一次原始伤害（心魔投影、回合末偏执追加攻击等无技能上下文场景） */
+/** 对敌方目标施加一次原始伤害（心魔化身、回合末偏执追加攻击等无技能上下文场景） */
 function applyRawDamage(
   state: CombatState,
   units: CombatUnit[],
