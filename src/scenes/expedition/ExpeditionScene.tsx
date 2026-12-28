@@ -366,9 +366,12 @@ export function ExpeditionScene(): JSX.Element {
       const foodEvent = events.find((event) => event.type === 'FOOD_CHECK');
       const overflowEvent = events.find((event) => event.type === 'ITEM_ADDED' && (event.data?.overflow as number) > 0);
 
-      // FIFO 入队：节点事件 → 干粮 → 背包满，关闭队首自动出队，避免覆盖
+      // FIFO 入队：先结算扎营分食（food 必须排在古匣/营地/宝肆之前，避免被压底），再节点交互弹窗，最后背包满提示
       // 宝箱改为二选一弹窗（稳妥启匣 / 深探秘匣），由全局 LootPickModal 承接后续拾取
       const enqueue: Exclude<SceneModal, null>[] = [];
+      if (foodEvent) {
+        enqueue.push({ kind: 'food', starved: foodEvent.label === 'starved', required: foodEvent.value ?? 0 });
+      }
       if (node.type === 'camp') {
         const latestCamp = useGameStore.getState().save?.activeExpedition?.nodes[node.id];
         if (!latestCamp?.cleared) enqueue.push({ kind: 'camp' });
@@ -377,9 +380,6 @@ export function ExpeditionScene(): JSX.Element {
       } else if (node.type === 'chest') {
         const latestChest = useGameStore.getState().save?.activeExpedition?.nodes[node.id];
         if (!latestChest?.cleared) enqueue.push({ kind: 'chest' });
-      }
-      if (foodEvent) {
-        enqueue.push({ kind: 'food', starved: foodEvent.label === 'starved', required: foodEvent.value ?? 0 });
       }
       if (overflowEvent) {
         enqueue.push({ kind: 'backpackFull', itemId: overflowEvent.label ?? null, overflow: (overflowEvent.data?.overflow as number) ?? 0 });
@@ -631,9 +631,8 @@ export function ExpeditionScene(): JSX.Element {
                             <InkAssetImage assetKey={`disciple.${disciple.element}.portrait` as AssetKey} fit="cover" hideLabel />
                           </div>
                           <div className="ink-strong ink-small">{disciple.name}</div>
-                          <div className="ink-small">
-                            {spiritRootLabelOf(disciple)} · {formatRealmName(disciple.level)}
-                          </div>
+                          <div className="ink-small ink-slot-line">{spiritRootLabelOf(disciple)}</div>
+                          <div className="ink-small ink-slot-line ink-slot-realm">{formatRealmName(disciple.level)}</div>
                           <div className="ink-hpbar" style={{ height: 5 }}>
                             <span style={{ width: `${disciple.maxHp > 0 ? Math.max(0, Math.min(100, (disciple.hp / disciple.maxHp) * 100)) : 0}%` }} />
                           </div>

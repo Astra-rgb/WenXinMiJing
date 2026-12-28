@@ -124,7 +124,7 @@ export function ActionClashOverlay({ clash, usePixiVfx = false }: ActionClashOve
                 return (
                   <div
                     key={target.unitId}
-                    className={`action-clash-sub-target faction-${target.faction}${target.berserk ? ' is-berserk-unit' : ''}`}
+                    className={`action-clash-sub-target faction-${target.faction}${target.berserk ? ' is-berserk-unit' : ''}${target.isHeartDemonProjection ? ' is-heart-demon-projection' : ''}`}
                     style={{ ['--fx-delay' as string]: `${index * 60}ms` }}
                   >
                     <span className="action-clash-sub-art" data-clash-unit-id={target.unitId}>
@@ -141,7 +141,7 @@ export function ActionClashOverlay({ clash, usePixiVfx = false }: ActionClashOve
               })}
             </div>
           ) : (
-            <div className={`action-clash-support-single faction-${singleFaction}${(firstTarget?.berserk ?? clash.targetBerserk) ? ' is-berserk-unit' : ''}`}>
+            <div className={`action-clash-support-single faction-${singleFaction}${(firstTarget?.berserk ?? clash.targetBerserk) ? ' is-berserk-unit' : ''}${(firstTarget?.isHeartDemonProjection ?? clash.targetIsHeartDemonProjection) ? ' is-heart-demon-projection' : ''}`}>
               <span className="action-clash-sub-art" data-clash-unit-id={firstTarget?.unitId ?? clash.targetId ?? clash.attackerId}>
                 {singleArtKey && <InkAssetImage assetKey={singleArtKey} transparent hideLabel />}
                 {!usePixiVfx && <CombatEffectLayer effects={singleEffects} />}
@@ -181,7 +181,7 @@ export function ActionClashOverlay({ clash, usePixiVfx = false }: ActionClashOve
       <div className="action-clash-banner">{clash.skillName}</div>
       <div className="action-clash-stage">
         {!usePixiVfx && <span className="action-clash-impact-flash" />}
-        <div className={`action-clash-fighter is-attacker faction-${clash.attackerFaction}${clash.attackerBerserk ? ' is-berserk-unit' : ''}`}>
+        <div className={`action-clash-fighter is-attacker faction-${clash.attackerFaction}${clash.attackerBerserk ? ' is-berserk-unit' : ''}${clash.attackerIsHeartDemonProjection ? ' is-heart-demon-projection' : ''}`}>
           <span className="action-clash-art" data-clash-unit-id={clash.attackerId}>
             {!usePixiVfx && <span className="action-clash-caster-halo" aria-hidden="true" />}
             <InkAssetImage assetKey={clash.attackerArtKey} transparent hideLabel />
@@ -193,7 +193,7 @@ export function ActionClashOverlay({ clash, usePixiVfx = false }: ActionClashOve
             {targets.map((target, index) => (
               <div
                 key={target.unitId}
-                className={`action-clash-sub-target faction-${target.faction}${target.missed ? ' is-missed' : ''}${target.berserk ? ' is-berserk-unit' : ''}`}
+                className={`action-clash-sub-target faction-${target.faction}${target.missed ? ' is-missed' : ''}${target.berserk ? ' is-berserk-unit' : ''}${target.isHeartDemonProjection ? ' is-heart-demon-projection' : ''}`}
                 style={{ ['--fx-delay' as string]: `${index * 60}ms` }}
               >
                 <span className="action-clash-sub-art" data-clash-unit-id={target.unitId}>
@@ -207,7 +207,7 @@ export function ActionClashOverlay({ clash, usePixiVfx = false }: ActionClashOve
         ) : (
           <>
             {!isSelfSupport && clash.targetArtKey && (
-              <div className={`action-clash-fighter is-target faction-${clash.targetFaction ?? 'enemy'} is-struck${firstTarget?.missed ? ' is-missed' : ''}${clash.targetBerserk ? ' is-berserk-unit' : ''}`}>
+              <div className={`action-clash-fighter is-target faction-${clash.targetFaction ?? 'enemy'} is-struck${firstTarget?.missed ? ' is-missed' : ''}${clash.targetBerserk ? ' is-berserk-unit' : ''}${(firstTarget?.isHeartDemonProjection ?? clash.targetIsHeartDemonProjection) ? ' is-heart-demon-projection' : ''}`}>
                 <span className="action-clash-art" data-clash-unit-id={clash.targetId}>
                   <InkAssetImage assetKey={clash.targetArtKey} transparent hideLabel />
                   {!usePixiVfx && <CombatEffectLayer effects={targetEffects} />}

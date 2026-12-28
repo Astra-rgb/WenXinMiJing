@@ -174,6 +174,17 @@ export interface SettlementTraitGain {
   traits: SettlementTraitItem[];
 }
 
+/** 结算弹窗展示的「本趟陨落先贤」摘要（仅统计本趟阵亡者，不含历史先贤） */
+export interface SettlementFallenSummary {
+  discipleId: string;
+  name: string;
+  element: ElementType;
+  levelAtDeath: number;
+  hasLegacyScroll: boolean;
+  legacyWillName?: string;
+  highTierEligible: boolean;
+}
+
 export function settleExpedition(save: GameSave, outcome: 'victory' | 'retreat' | 'wipe'): EngineResult<GameSave> {
   const events: GameEvent[] = [];
   let nextSave = cloneSave(save);
@@ -181,9 +192,11 @@ export function settleExpedition(save: GameSave, outcome: 'victory' | 'retreat' 
   const expedition = save.activeExpedition;
   const isTutorialRun = expedition?.isTutorial === true;
   // 结算兜底：补录任何在战斗同步阶段漏记的非教学局阵亡弟子（已入碑者按 discipleId 去重）
+  const newlyRecordedFallenIds: string[] = [];
   if (expedition && !isTutorialRun) {
+    const existingMemorialDiscipleIds = new Set((nextSave.memorials ?? []).map((record) => record.discipleId));
     const deadIds = Object.values(nextSave.disciples)
-      .filter((disciple) => disciple.status === 'dead')
+      .filter((disciple) => disciple.status === 'dead' && !existingMemorialDiscipleIds.has(disciple.id))
       .map((disciple) => disciple.id);
     if (deadIds.length > 0) {
       nextSave = recordFallenDisciples(nextSave, deadIds, {
@@ -191,7 +204,25 @@ export function settleExpedition(save: GameSave, outcome: 'victory' | 'retreat' 
         deathTurn: 0,
         isTutorial: false,
       });
+      newlyRecordedFallenIds.push(...deadIds);
     }
+  }
+  // 本趟陨落先贤摘要：仅取本趟阵亡 id（战斗同步精确记录 + 结算兜底补录），绝不复用历史先贤
+  const fallenIdSet = new Set<string>([...(expedition?.fallenDiscipleIds ?? []), ...newlyRecordedFallenIds]);
+  const memorialByDisciple = new Map((nextSave.memorials ?? []).map((record) => [record.discipleId, record]));
+  const fallenMemorials: SettlementFallenSummary[] = [];
+  for (const discipleId of fallenIdSet) {
+    const record = memorialByDisciple.get(discipleId);
+    if (!record) continue;
+    fallenMemorials.push({
+      discipleId: record.discipleId,
+      name: record.name,
+      element: record.element,
+      levelAtDeath: record.levelAtDeath,
+      hasLegacyScroll: Boolean(record.legacyScroll),
+      ...(record.legacyWill ? { legacyWillName: record.legacyWill.name } : {}),
+      highTierEligible: record.highTierEligible,
+    });
   }
   let settlementValue = 0;
   let objectiveCompleted = false;
@@ -377,6 +408,7 @@ export function settleExpedition(save: GameSave, outcome: 'victory' | 'retreat' 
         penaltyFreeRetreat,
         ...(objectiveExpBonusPct !== undefined ? { objectiveExpBonusPct } : {}),
         ...(objectiveRewardTreasureId ? { objectiveRewardTreasureId } : {}),
+        ...(fallenMemorials.length > 0 ? { fallenMemorials } : {}),
       },
     });
   } else if (traitGains.length > 0) {

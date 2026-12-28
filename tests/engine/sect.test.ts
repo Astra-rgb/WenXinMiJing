@@ -16,6 +16,7 @@ import { TREASURE_TIER_WEIGHTS_BY_EXPEDITION } from '../../src/modules/items/Loo
 import { equipTreasure, returnTreasuresToInventory } from '../../src/modules/items/EquipmentService';
 import { canEquipTreasure } from '../../src/core/utils/validator';
 import { settleExpedition } from '../../src/modules/sect/SettlementService';
+import { createMemorialRecord } from '../../src/modules/sect/MemorialService';
 import { computeDiscipleStats, syncDisciplePanel } from '../../src/modules/stats/AttributeAggregator';
 import { DiscipleEntity } from '../../src/modules/disciples/DiscipleEntity';
 import { createDisciple, generateCultivatorName } from '../../src/modules/disciples/DiscipleFactory';
@@ -1012,5 +1013,92 @@ describe('SPEC-037 P0-5：团灭没收本趟收益', () => {
     const retreat = settleExpedition(save, 'retreat');
     expect(retreat.nextState.spiritStones).toBeGreaterThan(base.spiritStones);
     expect(retreat.nextState.inventoryTreasureIds).toContain('treasure_001');
+  });
+});
+
+describe('SPEC-059：结算事件携带本趟陨落先贤摘要', () => {
+  it('SETTLEMENT.fallenMemorials 仅列本趟阵亡先贤，并带传功玉简/遗志/高阶资格', () => {
+    const base = createInitialSave(5901);
+    const ids = Object.keys(base.disciples);
+    const fallenId = ids[0];
+    const otherId = ids[1];
+    // 历史先贤（上一趟入碑），不得被误列为本趟陨落
+    const historical = createMemorialRecord(
+      { ...base.disciples[otherId], status: 'dead' },
+      { deathTier: 'outer', deathTurn: 1 },
+    );
+    const save: GameSave = {
+      ...base,
+      memorials: [historical],
+      disciples: {
+        ...base.disciples,
+        [fallenId]: {
+          ...base.disciples[fallenId],
+          element: 'metal',
+          level: 5,
+          expeditionsCompleted: 4,
+          status: 'dead',
+          learnedSkillIds: ['skill_metal_1'],
+          skillLevels: { skill_metal_1: 2 },
+          treasureIds: ['treasure_002', null, null],
+        },
+      },
+      activeExpedition: {
+        tier: 'deep',
+        objectiveType: 'explore',
+        objectiveCompleted: false,
+        nodes: createOuterNodes(),
+        currentNodeId: 'n0',
+        unlockedNewNodeCount: 0,
+        miasma: 0,
+        partyOrder: [fallenId],
+        backpack: [],
+        earnedSpiritStones: 0,
+        droppedTreasureIds: [],
+        fallenDiscipleIds: [fallenId],
+      },
+    };
+    const result = settleExpedition(save, 'retreat');
+    const settlement = result.events.find((event) => event.type === 'SETTLEMENT')!;
+    const fallen = settlement.data?.fallenMemorials as Array<Record<string, unknown>>;
+    expect(fallen).toHaveLength(1);
+    expect(fallen[0].discipleId).toBe(fallenId);
+    expect(fallen[0].name).toBe(save.disciples[fallenId].name);
+    expect(fallen[0].element).toBe('metal');
+    expect(fallen[0].levelAtDeath).toBe(5);
+    expect(fallen[0].hasLegacyScroll).toBe(true);
+    expect(typeof fallen[0].legacyWillName).toBe('string');
+    expect(fallen[0].highTierEligible).toBe(true);
+    expect(fallen.some((item) => item.discipleId === otherId)).toBe(false);
+    expect(result.nextState.memorials?.some((record) => record.discipleId === historical.discipleId)).toBe(true);
+  });
+
+  it('无本趟阵亡时 SETTLEMENT 不附带 fallenMemorials（不误报历史先贤）', () => {
+    const base = createInitialSave(5902);
+    const ids = Object.keys(base.disciples);
+    const historical = createMemorialRecord(
+      { ...base.disciples[ids[0]], status: 'dead' },
+      { deathTier: 'outer', deathTurn: 1 },
+    );
+    const save: GameSave = {
+      ...base,
+      memorials: [historical],
+      activeExpedition: {
+        tier: 'outer',
+        objectiveType: 'explore',
+        objectiveCompleted: false,
+        nodes: createOuterNodes(),
+        currentNodeId: 'n0',
+        unlockedNewNodeCount: 0,
+        miasma: 0,
+        partyOrder: [ids[1]],
+        backpack: [],
+        earnedSpiritStones: 0,
+        droppedTreasureIds: [],
+      },
+    };
+    const result = settleExpedition(save, 'retreat');
+    const settlement = result.events.find((event) => event.type === 'SETTLEMENT')!;
+    expect(settlement.data?.fallenMemorials).toBeUndefined();
   });
 });

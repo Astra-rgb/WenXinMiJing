@@ -446,13 +446,13 @@ export function ExpeditionPrepScene(): JSX.Element {
                       <div
                         key={disciple.id}
                         className={`prep-roster-item${unavailable ? ' is-unavailable' : ''}`}
-                        draggable={canDrag}
-                        onDragStart={(event) => canDrag && handleRosterDragStart(event, disciple.id)}
                       >
                         <DiscipleCard
                           disciple={disciple}
                           illegal={illegal}
                           active={selected}
+                          draggable={canDrag}
+                          onDragStart={(event) => handleRosterDragStart(event, disciple.id)}
                           onClick={() => {
                             if (!illegal && disciple.status === 'idle') togglePrepParty(disciple.id);
                             else openDisciplePanel(disciple.id);

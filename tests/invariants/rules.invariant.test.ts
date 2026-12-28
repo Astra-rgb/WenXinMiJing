@@ -70,6 +70,14 @@ async function readInkThemeCss(): Promise<string> {
   return fs.readFileSync(`${process.cwd().replace(/\\/g, '/')}/src/ui/theme/inkTheme.css`, 'utf8');
 }
 
+async function readProjectFile(relativePath: string): Promise<string> {
+  const moduleName = 'node:fs';
+  const fs = (await import(/* @vite-ignore */ moduleName)) as {
+    readFileSync(path: string, encoding: string): string;
+  };
+  return fs.readFileSync(`${process.cwd().replace(/\\/g, '/')}/${relativePath}`, 'utf8');
+}
+
 function makeUnit(
   unitId: string,
   faction: CombatUnit['faction'],
@@ -810,5 +818,37 @@ describe('SPEC-058 M4 不变量：防刷死传承 · 全宗唯一遗志 · 高�
     const lowSave: GameSave = { ...base, memorials: [low] };
     expect(claimHighTierRelic(lowSave, low.id, 'treasure_002').ok).toBe(false);
     expect(claimHighTierHeir(lowSave, low.id, heir.id).ok).toBe(false);
+  });
+});
+
+describe('SPEC-059 不变量：弹层层级、提示安全区与行囊文案对齐', () => {
+  it('BackpackGrid 干粮兜底提示按 FOOD_CHECK_INTERVAL 生成，不含过期「每 4 节点」', async () => {
+    const src = await readProjectFile('src/ui/widgets/BackpackGrid.tsx');
+    expect(src).not.toContain('每 4 节点');
+    expect(src).toContain('每 ${FOOD_CHECK_INTERVAL} 节点消耗');
+    expect(src).toContain('FOOD_CHECK_INTERVAL');
+  });
+
+  it('inkTheme.css：场景隔离层叠、宝匣弹窗不透明底与高 z-index、Toast 置顶安全区', async () => {
+    const css = await readInkThemeCss();
+    const blockOf = (selector: string): string => {
+      const start = css.indexOf(selector);
+      expect(start).toBeGreaterThanOrEqual(0);
+      const end = css.indexOf('}', start);
+      return css.slice(start, end);
+    };
+    const scene = blockOf('.wxmj-scene {');
+    expect(scene).toContain('isolation: isolate;');
+    expect(scene).toContain('z-index: 1;');
+    expect(blockOf('.ink-modal-mask.loot-pick-mask {')).toContain('calc(var(--ink-z-modal) + 10)');
+    expect(blockOf('.loot-pick-modal {')).toContain('background: var(--ink-paper-soft)');
+    expect(blockOf('.ink-modal {')).toContain('background: var(--ink-paper-soft)');
+    const toast = blockOf('.ink-toast-stack {');
+    expect(toast).toContain('top: 72px;');
+    expect(toast).toContain('bottom: auto;');
+    expect(css).toContain('.cushion-quick-picker.is-floating');
+    expect(css).toContain('.action-clash-fighter.is-heart-demon-projection');
+    expect(css).toContain('.ink-intent-pill.is-acted');
+    expect(css).toContain('.settlement-fallen-section');
   });
 });

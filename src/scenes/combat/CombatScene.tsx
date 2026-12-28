@@ -539,6 +539,12 @@ export function CombatScene(): JSX.Element {
     const intent = unit.faction === 'enemy' && alive(unit)
       ? previewEnemyIntent(unit, opponents, liveStats, combat.skillLevelsByUnit?.[unit.unitId])
       : null;
+    // 本回合已行动完毕的敌方：在 turnOrder 中已越过当前行动者（或不在剩余队列）→ 意图柔化并标注「下轮」
+    const turnOrderIndex = unit.faction === 'enemy' ? combat.turnOrder.indexOf(unit.unitId) : -1;
+    const hasActedThisRound = unit.faction === 'enemy'
+      && unit.unitId !== combat.activeUnitId
+      && turnOrderIndex >= 0
+      && turnOrderIndex < combat.turnIndex;
     const daoPhaseChip = daoPhaseChipOf(unit);
     const maxVisibleStatuses = (unit.statuses.length > 6 ? 5 : 6) - (daoPhaseChip ? 1 : 0);
     const shownStatuses = unit.statuses.slice(0, Math.max(0, maxVisibleStatuses));
@@ -613,8 +619,8 @@ export function CombatScene(): JSX.Element {
         <span className="ink-unit-art">
           {intent ? (
             <span
-              className={`ink-intent-pill is-${intent.kind}`}
-              title={intent.summary}
+              className={`ink-intent-pill is-${intent.kind}${hasActedThisRound ? ' is-acted' : ''}`}
+              title={hasActedThisRound ? `${intent.summary}（本回合已行动完毕，下轮再动）` : intent.summary}
               onMouseEnter={() => setHoveredIntentUnitId(unit.unitId)}
               onMouseLeave={() => setHoveredIntentUnitId((prev) => (prev === unit.unitId ? null : prev))}
               onClick={(event) => {
@@ -623,6 +629,7 @@ export function CombatScene(): JSX.Element {
                 setHoveredIntentUnitId((prev) => (prev === unit.unitId ? null : unit.unitId));
               }}
             >
+              {hasActedThisRound && <span className="ink-intent-next">下轮</span>}
               <span className="ink-intent-tag">{INTENT_LABEL[intent.kind]}</span>
               <span>{intent.skillName}</span>
               {intent.estimatedDamage !== undefined && <span className="ink-intent-dmg">约{intent.estimatedDamage}伤</span>}
@@ -633,7 +640,11 @@ export function CombatScene(): JSX.Element {
               )}
             </span>
           ) : (isEnemyMonster || berserk) && alive(unit) ? (
-            <span className="ink-intent-pill is-idle" title="当前站位无可施放技能或均在调息">
+            <span
+              className={`ink-intent-pill is-idle${hasActedThisRound ? ' is-acted' : ''}`}
+              title={hasActedThisRound ? '本回合已行动完毕，下轮待机' : '当前站位无可施放技能或均在调息'}
+            >
+              {hasActedThisRound && <span className="ink-intent-next">下轮</span>}
               <span className="ink-intent-tag">待</span>
               <span>待机</span>
             </span>

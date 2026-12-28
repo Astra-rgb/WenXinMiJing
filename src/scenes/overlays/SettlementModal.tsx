@@ -7,6 +7,7 @@ import { ITEMS } from '../../data/tables/items.table';
 import { TREASURES } from '../../data/tables/treasures.table';
 import { getTrait } from '../../data/tables/traits.table';
 import { getDaoHeartPhase } from '../../modules/disciples/DaoHeartSystem';
+import { formatRealmName } from '../../modules/disciples/RealmSystem';
 import { ELEMENT_LABELS } from '../../core/constants/taxonomy.constants';
 import type { AssetKey } from '../../core/types/asset.types';
 import { getItemAssetKey, getTreasureAssetKey } from '../../data/manifests/assetRegistry';
@@ -180,6 +181,7 @@ function SettlementStage({ settlement }: { settlement: SettlementSummary }): JSX
   const closeSettlement = useGameStore((state) => state.closeSettlement);
   const setScene = useGameStore((state) => state.setScene);
   const gains = settlement.traitGains.filter((gain) => gain.traits.length > 0);
+  const fallenMemorials = settlement.fallenMemorials ?? [];
   const hasTheater = gains.length > 0;
   const [phase, setPhase] = useState<'theater' | 'summary'>(hasTheater ? 'theater' : 'summary');
 
@@ -251,6 +253,30 @@ function SettlementStage({ settlement }: { settlement: SettlementSummary }): JSX
               <strong>推进至第 {settlement.turnCount} 轮</strong>
             </div>
           </section>
+
+          {fallenMemorials.length > 0 && (
+            <section className="ink-modal-section settlement-fallen-section">
+              <div className="ink-modal-section-head">
+                <h3 className="ink-modal-section-title">本趟陨落先贤（{fallenMemorials.length}）</h3>
+              </div>
+              <div className="settlement-fallen-list">
+                {fallenMemorials.map((record) => (
+                  <div key={record.discipleId} className="settlement-fallen-row">
+                    <span className="ink-strong">{record.name}</span>
+                    <span className="ink-small">
+                      {ELEMENT_LABELS[record.element]} · {formatRealmName(record.levelAtDeath)}
+                    </span>
+                    {record.hasLegacyScroll && <span className="settlement-fallen-tag">传功玉简</span>}
+                    {record.legacyWillName && (
+                      <span className="settlement-fallen-tag is-will">遗志 · {record.legacyWillName}</span>
+                    )}
+                    {record.highTierEligible && <span className="settlement-fallen-tag is-high">高阶传承待择</span>}
+                  </div>
+                ))}
+              </div>
+              <div className="settlement-fallen-hint">可前往宗门英灵碑查看先贤录与传承</div>
+            </section>
+          )}
 
           <section className="ink-modal-section">
             <div className="ink-modal-section-head">

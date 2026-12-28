@@ -426,6 +426,7 @@ export function CombatBottomBar({ pendingPotion, onSelectPotion }: CombatBottomB
               columns={4}
               interactive={!resolving && isPlayerTurn}
               activeAp={active.ap}
+              miasma={combat.miasma}
               potionCooldowns={active.potionCooldowns}
               onUseWardOrb={useWardOrbInCombat}
               onUsePotion={(itemId) => {

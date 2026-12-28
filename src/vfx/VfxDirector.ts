@@ -26,6 +26,7 @@ export interface UnitVfxMeta {
   faction: 'player' | 'enemy';
   originalFaction: 'player' | 'enemy';
   sourceId: string;
+  isHeartDemonProjection?: boolean;
 }
 
 export interface ActionClashTarget {
@@ -37,6 +38,7 @@ export interface ActionClashTarget {
   missed?: boolean;
   berserk?: boolean;
   debuffed?: boolean;
+  isHeartDemonProjection?: boolean;
   statusKinds?: StatusInstance['kind'][];
   daoHeartText?: string;
 }
@@ -61,6 +63,8 @@ export interface ActionClashState {
   targets?: ActionClashTarget[];
   attackerBerserk?: boolean;
   targetBerserk?: boolean;
+  attackerIsHeartDemonProjection?: boolean;
+  targetIsHeartDemonProjection?: boolean;
   supportStatusKinds?: StatusInstance['kind'][];
 }
 
@@ -153,7 +157,6 @@ const EVENT_TEXT: Partial<Record<GameEvent['type'], (event: GameEvent) => { text
   CORRUPTION_CHAIN: () => ({ text: '道心震荡', tone: 'dao' }),
   BERSERK_CHAIN: () => ({ text: '入魔连锁', tone: 'dao' }),
   FOOD_CHECK: (event) => ({ text: event.label === 'starved' ? '断粮' : '分粮', tone: event.label === 'starved' ? 'dao' : 'heal' }),
-  MIASMA_CHANGED: (event) => (event.value !== undefined ? { text: `迷障 ${Math.round(event.value)}`, tone: 'info' } : null),
 };
 
 /** 正向状态 / 增益事件到中文角标的映射（供友方特写与攻击特写共用） */
@@ -391,7 +394,7 @@ export class VfxDirector {
   }
 
   private artKeyOf(unitId: string, meta: UnitVfxMeta, pose: 'attack' | 'hit' | 'idle'): AssetKey {
-    if (meta.originalFaction === 'player') {
+    if (meta.originalFaction === 'player' || meta.isHeartDemonProjection) {
       return `disciple.${this.elementOf(unitId, meta)}.${pose}` as AssetKey;
     }
     const monster = meta.sourceId.replace(/^monster_/, '').replace(/:\d+$/, '') || 'rotten_wood_puppet';
@@ -457,6 +460,7 @@ export class VfxDirector {
             missed: isMiss ? true : undefined,
             berserk: this.isBerserkMeta(meta) || undefined,
             debuffed: debuffIds.has(unitId) || undefined,
+            isHeartDemonProjection: meta.isHeartDemonProjection || undefined,
             daoHeartText,
           });
         } else {
@@ -495,6 +499,8 @@ export class VfxDirector {
         targets,
         attackerBerserk: this.isBerserkMeta(attackerMeta) || undefined,
         targetBerserk: targetMeta ? this.isBerserkMeta(targetMeta) || undefined : undefined,
+        attackerIsHeartDemonProjection: attackerMeta.isHeartDemonProjection || undefined,
+        targetIsHeartDemonProjection: targetMeta?.isHeartDemonProjection || undefined,
       }, isCrit ? CLASH_CRIT_DURATION : CLASH_ATTACK_DURATION);
       this.triggerUnitEffect(attackerId, 'cast_aura', 920);
       for (const damage of batch.damages) {
@@ -623,6 +629,7 @@ export class VfxDirector {
           artKey: this.artKeyOf(unitId, meta, 'idle'),
           valueText,
           berserk: this.isBerserkMeta(meta) || undefined,
+          isHeartDemonProjection: meta.isHeartDemonProjection || undefined,
           statusKinds: entry.statusKinds.length > 0 ? entry.statusKinds : undefined,
         };
       });
@@ -652,6 +659,8 @@ export class VfxDirector {
         targets,
         attackerBerserk: this.isBerserkMeta(attackerMeta) || undefined,
         targetBerserk: this.isBerserkMeta(targetMeta) || undefined,
+        attackerIsHeartDemonProjection: attackerMeta.isHeartDemonProjection || undefined,
+        targetIsHeartDemonProjection: targetMeta.isHeartDemonProjection || undefined,
         supportStatusKinds: supportStatusKinds.length > 0 ? supportStatusKinds : undefined,
       }, CLASH_SUPPORT_DURATION);
       if (this.snapshot.unitPoses[attackerId] === 'attack') this.clearPose(attackerId);
@@ -702,9 +711,12 @@ export class VfxDirector {
           artKey: targetArtKey,
           valueText: supportText,
           berserk: this.isBerserkMeta(targetMeta) || undefined,
+          isHeartDemonProjection: targetMeta.isHeartDemonProjection || undefined,
         }],
         attackerBerserk: this.isBerserkMeta(attackerMeta) || undefined,
         targetBerserk: this.isBerserkMeta(targetMeta) || undefined,
+        attackerIsHeartDemonProjection: attackerMeta.isHeartDemonProjection || undefined,
+        targetIsHeartDemonProjection: targetMeta.isHeartDemonProjection || undefined,
       }, CLASH_SUPPORT_DURATION);
       if (this.snapshot.unitPoses[attackerId] === 'attack') this.clearPose(attackerId);
       this.triggerUnitEffect(targetId, effectKind, 920);

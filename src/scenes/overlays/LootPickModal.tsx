@@ -125,7 +125,7 @@ export function LootPickModal(): JSX.Element | null {
 
   if (isInteractiveChest && chestStage !== 'revealed') {
     return (
-      <div className="ink-modal-mask">
+      <div className="ink-modal-mask loot-pick-mask">
         <div className="chest-interactive-stage">
           <button
             type="button"
@@ -179,7 +179,7 @@ export function LootPickModal(): JSX.Element | null {
   };
 
   return (
-    <div className="ink-modal-mask">
+    <div className="ink-modal-mask loot-pick-mask">
       <div className={`ink-modal loot-pick-modal${isInteractiveChest ? ' is-chest-revealed' : ''}`}>
         <header className="ink-modal-head">
           <span>{pending.title}</span>
@@ -201,10 +201,12 @@ export function LootPickModal(): JSX.Element | null {
             className={`loot-pick-reward-row${isInteractiveChest ? ' chest-loot-pop' : ''}`}
             style={isInteractiveChest ? ({ '--pop-delay': '40ms' } as CSSProperties) : undefined}
           >
-            <span className="loot-pick-reward">
-              <InkAssetImage assetKey="icon.item.spirit_stone" size="xs" transparent hideLabel />
-              灵石 <strong>+{pending.spiritStones}</strong>
-            </span>
+            {pending.spiritStones > 0 && (
+              <span className="loot-pick-reward">
+                <InkAssetImage assetKey="icon.item.spirit_stone" size="xs" transparent hideLabel />
+                灵石 <strong>+{pending.spiritStones}</strong>
+              </span>
+            )}
             {typeof pending.daoHeartChange === 'number' && (pending.daoHeartChange !== 0 || stepDaoHeartChange !== null) && (
               stepDaoHeartChange !== null && netDaoHeartChange !== null ? (
                 <span className={`loot-pick-reward${netDaoHeartChange < 0 ? ' is-negative' : ''}`}>

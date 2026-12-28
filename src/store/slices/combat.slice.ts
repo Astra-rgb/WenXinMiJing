@@ -15,7 +15,7 @@ import { getLegalSkillTargets } from '../../modules/combat/SkillAvailability';
 import { syncCombatOutcomeWithLoot } from '../../modules/expedition/NodeEventResolver';
 import { addItemToBackpack, resolveMaxSlots } from '../../modules/items/BackpackManager';
 import { OUTER_BOSS_NODE_ID } from '../../data/levels/outer.level';
-import type { SettlementTraitGain } from '../../modules/sect/SettlementService';
+import type { SettlementFallenSummary, SettlementTraitGain } from '../../modules/sect/SettlementService';
 import { getActiveLegacyWill } from '../../modules/sect/MemorialService';
 import { isTutorialActive, setTutorialStateStep } from '../../modules/tutorial/TutorialSystem';
 
@@ -38,6 +38,8 @@ export interface SettlementSummary {
   objectiveRewardTreasureId?: string;
   /** 达标无损返宗 / 撤回标记 */
   penaltyFreeRetreat?: boolean;
+  /** 本趟阵亡先贤摘要（含传功玉简/遗志/高阶传承资格） */
+  fallenMemorials?: SettlementFallenSummary[];
 }
 
 let nextPendingLootId = 1;
@@ -569,6 +571,18 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
     }
     const traitGains = get().settleRun(outcome);
     const after = get().save;
+    const fallenIdSet = new Set(expBefore?.fallenDiscipleIds ?? []);
+    const fallenMemorials: SettlementFallenSummary[] = (after?.memorials ?? [])
+      .filter((record) => fallenIdSet.has(record.discipleId))
+      .map((record) => ({
+        discipleId: record.discipleId,
+        name: record.name,
+        element: record.element,
+        levelAtDeath: record.levelAtDeath,
+        hasLegacyScroll: Boolean(record.legacyScroll),
+        ...(record.legacyWill ? { legacyWillName: record.legacyWill.name } : {}),
+        highTierEligible: record.highTierEligible,
+      }));
     // 结算时将行囊法宝转入宝库等新增入库法宝也一并体现在结算战利品展示中（团灭没收不展示）
     const newInventoryIds: string[] = [];
     if (outcome !== 'wipe') {
@@ -607,6 +621,7 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
         objectiveExpBonusPct,
         objectiveRewardTreasureId,
         penaltyFreeRetreat,
+        ...(fallenMemorials.length > 0 ? { fallenMemorials } : {}),
       },
       combat: null,
       pendingLoot: null,

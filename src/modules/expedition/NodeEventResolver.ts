@@ -480,6 +480,9 @@ function cloneSaveDeep(save: GameSave): GameSave {
                 ),
               }
             : {}),
+          ...(save.activeExpedition.fallenDiscipleIds
+            ? { fallenDiscipleIds: save.activeExpedition.fallenDiscipleIds.slice() }
+            : {}),
         }
       : null,
   };
@@ -553,6 +556,8 @@ function applyCombatOutcome(save: GameSave, combat: CombatState, rngState = save
       deathTurn: combat.round,
       isTutorial: expedition.isTutorial === true,
     });
+    // 精确记录本趟阵亡弟子 id，供返宗结算摘要筛选（绝不复用历史先贤）
+    expedition.fallenDiscipleIds = Array.from(new Set([...(expedition.fallenDiscipleIds ?? []), ...fallenIds]));
   }
   const currentNode = expedition.nodes[expedition.currentNodeId];
   const pendingEventReward = expedition.pendingEventReward ?? null;

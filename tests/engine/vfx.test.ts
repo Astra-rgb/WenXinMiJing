@@ -1196,3 +1196,72 @@ describe('施法特写防丢帧回归：濒死致死、纯位移/满道心丹药
     expect(attackDirector.getSnapshot().unitPoses[attacker.unitId]).toBe('attack');
   });
 });
+
+describe('SPEC-059：心魔投影 VFX 资产 Key 合法性回归与迷障浮字收口', () => {
+  const ELEMENTS: ElementType[] = ['metal', 'wood', 'water', 'fire', 'earth'];
+
+  function setupProjectionDirector(): VfxDirector {
+    const director = createDirector();
+    director.setUnitMetaResolver((unitId) => {
+      const match = /^enemy:projection-(metal|wood|water|fire|earth):\d+$/.exec(unitId);
+      if (!match) return undefined;
+      const element = match[1] as ElementType;
+      return {
+        name: `心魔投影·${element}`,
+        element,
+        faction: 'enemy',
+        originalFaction: 'player',
+        sourceId: `projection-${element}`,
+        isHeartDemonProjection: true,
+      };
+    });
+    return director;
+  }
+
+  it('心魔投影攻击/受击/施法 artKey 必以 disciple. 开头且全部在 ASSET_REGISTRY 已注册', () => {
+    const director = setupProjectionDirector();
+    for (const element of ELEMENTS) {
+      for (const pose of ['attack', 'hit', 'idle'] as const) {
+        expect(IMPLEMENTED_ASSET_KEYS).toContain(`disciple.${element}.${pose}`);
+      }
+      director.resetTransient();
+      const attackerId = `enemy:projection-${element}:1`;
+      const targetId = `enemy:projection-${element}:2`;
+      director.dispatch({ type: 'SKILL_CAST', unitId: attackerId, label: '心魔侵扰' });
+      director.dispatch({ type: 'DAMAGE', unitId: targetId, value: 12 });
+      director.flushPendingBatch();
+
+      const clash = director.getSnapshot().clash!;
+      expect(clash.kind).toBe('attack');
+      expect(clash.attackerIsHeartDemonProjection).toBe(true);
+      expect(clash.targetIsHeartDemonProjection).toBe(true);
+      expect(clash.attackerArtKey).toBe(`disciple.${element}.attack`);
+      expect(clash.targetArtKey).toBe(`disciple.${element}.hit`);
+      expect(clash.attackerArtKey.startsWith('disciple.')).toBe(true);
+      expect(clash.targetArtKey?.startsWith('disciple.')).toBe(true);
+      expect(IMPLEMENTED_ASSET_KEYS).toContain(clash.attackerArtKey);
+      expect(IMPLEMENTED_ASSET_KEYS).toContain(clash.targetArtKey);
+      expect(clash.targets?.[0]?.isHeartDemonProjection).toBe(true);
+      expect(clash.targets?.[0]?.artKey).toBe(`disciple.${element}.hit`);
+    }
+  });
+
+  it('心魔投影闪避（未命中）回退 idle 姿态同样使用 disciple.<五行>.idle', () => {
+    const director = setupProjectionDirector();
+    director.dispatch({ type: 'SKILL_CAST', unitId: 'player:metal', label: '金刃诀' });
+    director.dispatch({ type: 'MISS', unitId: 'player:metal', targetId: 'enemy:projection-fire:1' });
+    director.flushPendingBatch();
+    const clash = director.getSnapshot().clash!;
+    expect(clash.targetId).toBe('enemy:projection-fire:1');
+    expect(clash.targetArtKey).toBe('disciple.fire.idle');
+    expect(IMPLEMENTED_ASSET_KEYS).toContain(clash.targetArtKey);
+  });
+
+  it('MIASMA_CHANGED 不再推入全屏中心浮字层，避免跨弹窗水印与进战残影', () => {
+    const director = createDirector();
+    director.dispatch({ type: 'MIASMA_CHANGED', value: 42 });
+    director.dispatch({ type: 'DAMAGE', unitId: 'enemy:monster_rotten_wood_puppet:1', value: 8 });
+    expect(director.getSnapshot().floats.some((item) => item.text.startsWith('迷障'))).toBe(false);
+    expect(director.getSnapshot().floats.some((item) => item.text === '-8')).toBe(true);
+  });
+});

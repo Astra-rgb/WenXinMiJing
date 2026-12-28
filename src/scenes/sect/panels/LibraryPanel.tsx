@@ -33,6 +33,7 @@ export function LibraryPanel(): JSX.Element {
   const claimLegacyScroll = useGameStore((state) => state.claimLegacyScroll);
   const upgradeSkill = useGameStore((state) => state.upgradeSkill);
   const upgradeLibraryTrack = useGameStore((state) => state.upgradeLibraryTrack);
+  const requestConfirm = useGameStore((state) => state.requestConfirm);
   const pushToast = useGameStore((state) => state.pushToast);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -279,7 +280,15 @@ export function LibraryPanel(): JSX.Element {
                         data-ui-id={`library.skill-${skillId}`}
                         disabled={isMax || short}
                         aria-label={`${skill.name} Lv.${currentLevel}`}
-                        onClick={() => upgradeSkill(disciple.id, skillId)}
+                        onClick={() => {
+                          requestConfirm({
+                            title: '研习升级',
+                            body: `研习升级 · ${skill.name} Lv.${currentLevel} → Lv.${nextLevel}，消耗 ${finalCost} 灵石`,
+                            confirmLabel: '确认研习',
+                            cancelLabel: '暂不',
+                            onConfirm: () => upgradeSkill(disciple.id, skillId),
+                          });
+                        }}
                       >
                         {iconKey && <InkAssetImage assetKey={iconKey} fit="cover" transparent hideLabel className="skill-icon-img" />}
                         <span className="skill-corner-badge">{isMax ? '满级' : `Lv.${currentLevel}`}</span>

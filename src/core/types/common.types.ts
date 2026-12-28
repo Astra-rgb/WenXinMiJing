@@ -277,6 +277,8 @@ export interface ExpeditionState {
   pendingEventReward?: EventBattleReward | null;
   /** 「散修求救」救下、待返宗结算后置顶加入前院的散修（团灭没收） */
   rescuedDisciples?: Disciple[];
+  /** 本趟秘境中阵亡的弟子 id（用于结算「本趟陨落先贤」摘要，避免误报历史先贤） */
+  fallenDiscipleIds?: string[];
 }
 
 export interface CombatState {

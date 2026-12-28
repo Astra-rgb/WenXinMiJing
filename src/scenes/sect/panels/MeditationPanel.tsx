@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { DragEvent } from 'react';
 import { useGameStore } from '../../../store/useGameStore';
 import { selectRoster } from '../../../store/selectors';
@@ -62,7 +63,25 @@ export function MeditationPanel(): JSX.Element {
 
   const [pending, setPending] = useState<Record<string, string>>({});
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
-  const [pickerKey, setPickerKey] = useState<string | null>(null);
+  const [picker, setPicker] = useState<{
+    key: string;
+    activity: MeditationActivityId;
+    slotIndex: number;
+    left: number;
+    top: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!picker) return undefined;
+    const handlePointerDown = (event: MouseEvent): void => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('.cushion-quick-picker')) return;
+      if (target?.closest('.meditation-cushion')) return;
+      setPicker(null);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [picker]);
 
   if (!save) return <div className="ink-muted">无存档</div>;
 
@@ -76,18 +95,26 @@ export function MeditationPanel(): JSX.Element {
     slotIndex: number,
     locked: boolean,
     occupied: boolean,
+    anchor?: HTMLElement,
   ): void => {
     if (locked || occupied) return;
     const key = cushionKey(activity, slotIndex);
-    if (pickerKey === key) {
-      setPickerKey(null);
+    if (picker?.key === key) {
+      setPicker(null);
       return;
     }
     if (idleDisciples.length === 0) {
       pushToast('宗内暂无待命弟子', 'warn');
       return;
     }
-    setPickerKey(key);
+    const rect = anchor?.getBoundingClientRect();
+    setPicker({
+      key,
+      activity,
+      slotIndex,
+      left: rect ? rect.left + rect.width / 2 : (typeof window !== 'undefined' ? window.innerWidth / 2 : 0),
+      top: rect ? rect.bottom + 6 : 200,
+    });
   };
 
   const chooseForPending = (activity: MeditationActivityId, slotIndex: number, discipleId: string): void => {
@@ -288,11 +315,22 @@ export function MeditationPanel(): JSX.Element {
                           : ' is-empty';
                     const pendingShort = Boolean(pendingDisciple) && stones < cost;
                     const shownDisciple = resident ?? pendingDisciple;
+                    const clickableCushion = !locked && !resident;
                     return (
                       <div
                         key={slotIndex}
                         className={`meditation-cushion${stateClass}${dragOver && !locked && !resident ? ' is-drag-over' : ''}`}
                         data-ui-id={`meditation.cushion-${activity}-${slotIndex}`}
+                        role={clickableCushion ? 'button' : undefined}
+                        tabIndex={clickableCushion ? 0 : undefined}
+                        aria-label={clickableCushion ? `${def.name} 空席蒲团，点击选择待命弟子` : undefined}
+                        aria-expanded={clickableCushion ? picker?.key === key : undefined}
+                        onKeyDown={(event) => {
+                          if (!clickableCushion) return;
+                          if (event.key !== 'Enter' && event.key !== ' ') return;
+                          event.preventDefault();
+                          handleCushionClick(activity, slotIndex, locked, Boolean(resident), event.currentTarget);
+                        }}
                         onDragOver={(event) => {
                           if (locked || resident) return;
                           event.preventDefault();
@@ -301,7 +339,7 @@ export function MeditationPanel(): JSX.Element {
                         }}
                         onDragLeave={() => setDragOverKey((prev) => (prev === key ? null : prev))}
                         onDrop={(event) => handleDrop(event, activity, slotIndex, Boolean(locked || resident))}
-                        onClick={() => handleCushionClick(activity, slotIndex, locked, Boolean(resident))}
+                        onClick={(event) => handleCushionClick(activity, slotIndex, locked, Boolean(resident), event.currentTarget)}
                       >
                         <div className="meditation-cushion-meta">
                           {locked ? (
@@ -379,33 +417,6 @@ export function MeditationPanel(): JSX.Element {
                           </div>
                         )}
 
-                        {pickerKey === key && !locked && !resident && (
-                          <div
-                            className="cushion-quick-picker"
-                            role="group"
-                            aria-label="选择空闲弟子"
-                            onClick={(event) => event.stopPropagation()}
-                          >
-                            {idleDisciples.length === 0 ? (
-                              <span className="cushion-quick-picker-empty">宗内暂无待命弟子</span>
-                            ) : (
-                              idleDisciples.map((candidate) => (
-                                <button
-                                  key={candidate.id}
-                                  type="button"
-                                  className="cushion-quick-picker-btn"
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    chooseForPending(activity, slotIndex, candidate.id);
-                                    setPickerKey(null);
-                                  }}
-                                >
-                                  {candidate.name}
-                                </button>
-                              ))
-                            )}
-                          </div>
-                        )}
                       </div>
                     );
                   })}
@@ -416,6 +427,42 @@ export function MeditationPanel(): JSX.Element {
         </div>
         <p className="meditation-col-foot">确定后即扣除灵石并进入疗养，秘境返程结算时按所择动作恢复道心。</p>
       </section>
+
+      {picker && (() => {
+        const pickerSlot = picker.slotIndex;
+        const pickerLocked = pickerSlot >= getMeditationUnlockedCushions(save.meditationUpgrades?.[picker.activity] ?? 0);
+        const pickerOccupants = resolveOccupants(roster, picker.activity);
+        if (pickerLocked || pickerOccupants[pickerSlot]) return null;
+        const node = (
+          <div
+            className="cushion-quick-picker is-floating"
+            role="group"
+            aria-label="选择空闲弟子"
+            style={{ left: picker.left, top: picker.top, zIndex: 500 }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            {idleDisciples.length === 0 ? (
+              <span className="cushion-quick-picker-empty">宗内暂无待命弟子</span>
+            ) : (
+              idleDisciples.map((candidate) => (
+                <button
+                  key={candidate.id}
+                  type="button"
+                  className="cushion-quick-picker-btn"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    chooseForPending(picker.activity, picker.slotIndex, candidate.id);
+                    setPicker(null);
+                  }}
+                >
+                  {candidate.name}
+                </button>
+              ))
+            )}
+          </div>
+        );
+        return typeof document !== 'undefined' ? createPortal(node, document.body) : node;
+      })()}
     </div>
   );
 }

@@ -104,6 +104,7 @@ export function OverlayManager(): JSX.Element {
         faction: unit.faction,
         originalFaction: unit.originalFaction,
         sourceId: unit.sourceId,
+        isHeartDemonProjection: Boolean(unit.isHeartDemonProjection),
       };
     });
   }, [save]);
