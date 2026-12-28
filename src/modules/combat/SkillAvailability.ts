@@ -93,7 +93,7 @@ export function evaluateSkillAvailability(
     return { ...base, usable: false, blockReason: 'not_active_turn', reasonText: '未轮到我方行动' };
   }
   if (cooldown > 0) {
-    return { ...base, usable: false, blockReason: 'cooldown', reasonText: `冷却 ${cooldown}` };
+    return { ...base, usable: false, blockReason: 'cooldown', reasonText: `调息 ${cooldown}` };
   }
   if (!slotOk) {
     return { ...base, usable: false, blockReason: 'slot_mismatch', reasonText: '站位不符' };

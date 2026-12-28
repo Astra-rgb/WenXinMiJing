@@ -347,7 +347,7 @@ export interface CampChoiceResult {
   events: GameEvent[];
 }
 
-/** 荒野营地三选一策略结算：每处营地仅可休整一次，成功后置 cleared 锁定 */
+/** 山石歇处三选一策略结算：每处营地仅可休整一次，成功后置 cleared 锁定 */
 export function resolveCampChoice(
   exp: ExpeditionState,
   disciples: Record<string, Disciple>,
@@ -356,7 +356,7 @@ export function resolveCampChoice(
 ): CampChoiceResult {
   const target = exp.nodes[nodeId];
   if (!target || target.type !== 'camp' || target.cleared) {
-    return { ok: false, reason: '该营地已休整过', expedition: exp, disciples, events: [] };
+    return { ok: false, reason: '该歇处已休整过', expedition: exp, disciples, events: [] };
   }
   let backpack = exp.backpack.map((slot) => ({ ...slot }));
   if (choice === 'feast' && countItem(backpack, 'food') < 3) {
@@ -454,7 +454,7 @@ function cloneSaveDeep(save: GameSave): GameSave {
   };
 }
 
-/** 秘境商店：宗门总灵石 + 本趟已获灵石购买法宝，装入行囊 */
+/** 秘境宝肆：宗门总灵石 + 本趟已获灵石购买法宝，装入行囊 */
 export function buyDungeonTreasure(
   save: GameSave,
   treasureId: string,
@@ -547,7 +547,7 @@ function applyCombatOutcome(save: GameSave, combat: CombatState, rngState = save
   // 战斗中降下的迷障（如破障珠）必须保留回秘境大地图，避免战后回弹
   expedition.miasma = clamp(combat.miasma, 0, 100);
 
-  // 奇遇触发战斗的专属奖励：仅胜利兑现一次并立即清零，战败/逃跑不发奖
+  // 奇遇触发战斗的专属奖励：仅胜利兑现一次并立即清零，战败/遁走不发奖
   const eventRelicIds: string[] = [];
   if (combat.outcome === 'victory' && pendingEventReward) {
     if (typeof pendingEventReward.spiritStones === 'number') {

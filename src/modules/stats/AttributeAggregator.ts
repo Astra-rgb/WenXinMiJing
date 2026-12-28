@@ -125,6 +125,23 @@ export function computeDiscipleStats(disciple: Disciple, context: AggregateConte
     if (mod.apBonus) apBonus += mod.apBonus;
   }
 
+  // 破境命格（问心雷劫觉醒，去重后逐项生效）
+  for (const perkId of new Set(disciple.realmPerks ?? [])) {
+    switch (perkId) {
+      case 'perk_foundation_ap_max':
+        apMax += 1;
+        break;
+      case 'perk_golden_core_dao_guard':
+        daoHeartTakenMultiplier *= 0.85;
+        break;
+      case 'perk_nascent_soul_body':
+        deathDoorResist += 12;
+        break;
+      default:
+        break;
+    }
+  }
+
   if (context.position === 1 && traitFlags.includes('frontline_resist_12')) {
     for (const element of ELEMENTS) resistances[element] += 12;
   }

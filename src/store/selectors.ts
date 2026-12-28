@@ -26,10 +26,10 @@ export const TIER_NAMES: Record<ExpeditionTier, string> = {
 };
 
 export const TIER_LEVEL_TEXT: Record<ExpeditionTier, string> = {
-  outer: 'Lv.1–2',
-  deep: 'Lv.3–4',
-  abyss: 'Lv.5–6',
-  ancient: 'Lv.6（满级）',
+  outer: '炼气期（炼气初期–圆满）',
+  deep: '筑基期（筑基初期–圆满）',
+  abyss: '金丹–元婴期',
+  ancient: '元婴期（满境）',
 };
 
 export const TIER_REWARD_TEXT: Record<ExpeditionTier, string> = {

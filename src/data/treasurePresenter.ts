@@ -10,13 +10,13 @@ const MODIFIER_FORMATTERS: Record<string, (value: number) => string> = {
   speedPct: (value) => `速度 ${value > 0 ? '+' : ''}${Math.round(value * 100)}%`,
   resistPct: (value) => `全抗 ${value > 0 ? '+' : ''}${Math.round(value * 100)}%`,
   deathDoorResist: (value) => `濒死抗性 ${value > 0 ? '+' : ''}${value}%`,
-  apBonus: (value) => `开局行动点 ${value > 0 ? '+' : ''}${value}`,
+  apBonus: (value) => `开局灵气 ${value > 0 ? '+' : ''}${value}`,
 };
 
 const FLAG_TEXT: Record<string, string> = {
   post_battle_dao_heart_15: '战后回复道心 +15',
   metal_pierce_20: '金系技能无视 20% 抗性',
-  control_ap_refund: '控制命中后返还 1 行动点',
+  control_ap_refund: '控制命中后返还 1 灵气',
   heal_cleanse: '治疗时额外净化 1 个负面状态',
   burn_double_chance: '灼烧有概率额外叠加一层',
   taunt_immune_forced_move: '嘲讽期间免疫强制位移',

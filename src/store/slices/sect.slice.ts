@@ -1,5 +1,6 @@
 import type { GameSave } from '../../core/types/save.types';
 import type {
+  BreakthroughMode,
   CourtyardUpgradeTrackId,
   DisciplineUpgradeTrackId,
   ForgeAttrId,
@@ -32,6 +33,7 @@ import {
   upgradeSkill as upgradeSkillFn,
 } from '../../modules/sect/BuildingService';
 import { settleExpedition, type SettlementTraitGain } from '../../modules/sect/SettlementService';
+import { attemptBreakthrough as attemptBreakthroughFn } from '../../modules/disciples/RealmSystem';
 import { equipTreasure as equipTreasureFn } from '../../modules/items/EquipmentService';
 import {
   advanceTutorialState,
@@ -73,6 +75,7 @@ export interface SectSlice {
   upgradeDisciplineTrack: (track: DisciplineUpgradeTrackId) => void;
   changeEquippedSkills: (discipleId: string, skillIds: string[]) => void;
   equipTreasure: (discipleId: string, slotIndex: 0 | 1 | 2, treasureId: string | null) => void;
+  attemptBreakthrough: (discipleId: string, mode: BreakthroughMode, treasureId?: string) => boolean;
   dismissDisciple: (discipleId: string) => void;
   settleRun: (outcome: 'victory' | 'retreat' | 'wipe') => SettlementTraitGain[];
   canResume: () => boolean;
@@ -326,6 +329,20 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
     }
     get().adoptSave(result.nextSave);
     gameBus.emit({ type: treasureId ? 'EQUIP' : 'UNEQUIP', unitId: discipleId, label: treasureId ?? undefined });
+  },
+
+  attemptBreakthrough: (discipleId, mode, treasureId) => {
+    const save = get().save;
+    if (!save) return false;
+    const result = attemptBreakthroughFn(save, discipleId, mode, save.rngSeed, treasureId);
+    if (!result.ok) {
+      get().pushToast(result.reason ?? '无法破境', 'warn');
+      return false;
+    }
+    get().adoptSave(result.nextSave);
+    gameBus.emitAll(result.events);
+    get().pushToast(result.summaryText, result.succeeded ? undefined : 'warn');
+    return result.succeeded;
   },
 
   dismissDisciple: (discipleId) => {

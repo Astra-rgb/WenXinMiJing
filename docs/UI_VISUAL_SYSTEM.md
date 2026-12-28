@@ -54,7 +54,7 @@ F2 编辑器仅应在 `1600×900` 逻辑坐标系内微调宗门舞台建筑或�
 ### 2.1 字体族令牌与使用红线
 | Token | 字体回退栈 | 唯一适用范围与禁用边界 |
 | :--- | :--- | :--- |
-| `--font-display` | `"STXingkai", "华文行楷", "STKaiti", "KaiTi", "Kaiti SC", "Noto Serif SC", serif` | **仅限 `≥ 20px` 的装饰性大字**（结算/逃跑横幅、加载页标题、宗门建筑名牌、启动篆印、主菜单无图回退字）；**严禁用于正文、按钮描述或密集数据表**。 |
+| `--font-display` | `"STXingkai", "华文行楷", "STKaiti", "KaiTi", "Kaiti SC", "Noto Serif SC", serif` | **仅限 `≥ 20px` 的装饰性大字**（结算/遁走横幅、加载页标题、宗门建筑名牌、启动篆印、主菜单无图回退字）；**严禁用于正文、按钮描述或密集数据表**。 |
 | `--font-serif` | `"Noto Serif SC", "Source Han Serif SC", "STZhongsong", "Songti SC", "STSong", serif` | 全站正文、弹窗标题、卡片主名、按钮、技能描述、Tooltip、导航标签。 |
 | `--font-num` | `"Noto Serif SC", "Georgia", serif` | 配合 `font-variant-numeric: tabular-nums; letter-spacing: 0;` 用于灵石余额、HP/道心/迷障数值、倍率/概率、AP 计数。 |
 
@@ -76,12 +76,12 @@ F2 编辑器仅应在 `1600×900` 逻辑坐标系内微调宗门舞台建筑或�
 #### 七级离散字号标尺
 | 层级 Token | 字号 | 字重 | 行高 | 字间距 | 字体族 | 适用场景 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| `--type-micro` | `12px` | `500` | `1.2` | `0.02em` | `--font-serif` | 仅品阶/冷却/数量角标（`×N`）、快捷键 `1–4`、横幅英文/小副标 |
+| `--type-micro` | `12px` | `500` | `1.2` | `0.02em` | `--font-serif` | 仅品阶/调息/数量角标（`×N`）、快捷键 `1–4`、横幅英文/小副标 |
 | `--type-caption` | `13px` | `400` | `1.45` | `0.02em` | `--font-serif` | 属性键值、技能消耗、强化/修习附注、Tooltip 正文 |
 | `--type-body` | `14px` | `400` | `1.5` | `0.04em` | `--font-serif` | 全站默认正文、列表项、常规按钮（`MD`）、技能/性格标签 |
 | `--type-subhead` | `16px` | `600` | `1.35` | `0.04em` / `0.14em` | `--font-serif` | 卡片主名与弟子姓名（`0.04em`）、`XuanPanel` 与顶栏标题（`0.14em`）、`LG` 按钮字 |
 | `--type-title` | `20px` | `600` | `1.35` | `0.14em` | `--font-display` | 弹窗主标题、宗门建筑悬浮名牌、战斗飘字基准 |
-| `--type-banner` | `24px` | `600` | `1.2` | `0.20em` | `--font-display` | 结算/逃跑横幅主字、加载页场景名、Cut-in 印文、暴击飘字 |
+| `--type-banner` | `24px` | `600` | `1.2` | `0.20em` | `--font-display` | 结算/遁走横幅主字、加载页场景名、Cut-in 印文、暴击飘字 |
 | `--type-hero` | `56px` | `600` | `1.1` | `0.20em` | `--font-display` | 仅主菜单 `ui.title_logo` 缺失时的回退文字标题 |
 
 ---
@@ -99,7 +99,7 @@ F2 编辑器仅应在 `1600×900` 逻辑坐标系内微调宗门舞台建筑或�
 | | `--ink-silk` | `#efe9dc` | 素绢次级底色、槽位与按钮常规底 |
 | **20% 徽墨与淡彩** | `--ink-text` | `#1e242b` | 主墨正文字、标题、强调数值 |
 | | `--ink-text-soft` | `#52575c` | 副标题、次级标签、属性名 |
-| | `--ink-text-muted` | `#645f57` | 辅助说明、冷却/消耗提示、空槽引导（满足 `≥ 4.5:1`） |
+| | `--ink-text-muted` | `#645f57` | 辅助说明、调息/消耗提示、空槽引导（满足 `≥ 4.5:1`） |
 | | `--ink-line` | `rgba(68, 61, 51, 0.22)` | 极细内框分割线、渐隐分隔线、内容图标细墨框 |
 | | `--ink-line-strong` | `rgba(68, 61, 51, 0.48)` | 铁线外框、卡片高亮边、按钮描边 |
 | | `--ink-jade` | `#5a7d65` | 我方气血条、正向气韵、安全状态 |
@@ -119,7 +119,7 @@ F2 编辑器仅应在 `1600×900` 逻辑坐标系内微调宗门舞台建筑或�
    | `--state-success` | `#4d7354` | 疗养/强化成功、合规就绪态 |
    | `--state-info` | `#3f6a82` | 中性指引、常规提示、清朗加成 |
    | `--state-warn` | `#9e7338` | 灵石紧张提醒、双刃性格警示 |
-   | `--state-danger` | `#a8352b` | 规则拦截红框（重名/超天级/超等级）、危险操作（外门置业/逃跑/覆盖存档）、灵石不足高亮 |
+   | `--state-danger` | `#a8352b` | 规则拦截红框（重名/超天级/超等级）、危险操作（外门置业/遁走/覆盖存档）、灵石不足高亮 |
    | `--state-danger-soft` | `rgba(168, 53, 43, 0.10)` | 危险/冲突态浅晕底色 |
    | `--state-disabled-fg` | `#8c867c` | 禁用态文字与图标色 |
    | `--state-disabled-bg` | `rgba(239, 235, 227, 0.58)` | 禁用态底色 |
@@ -175,7 +175,7 @@ F2 编辑器仅应在 `1600×900` 逻辑坐标系内微调宗门舞台建筑或�
   1. **Primary（朱砂主印）**：`ui.btn_seal_vermilion` 九宫格贴图 + 纸白字，仅用于每屏主推进 CTA；
   2. **Secondary（素绢横条）**：`ui.btn_silk_secondary` 九宫格云纹底 + 朱砂字（`VermilionSealButton ghost / variant="secondary"`）；
   3. **Default（素宣细墨）**：`.ink-btn`，浅宣纸渐变底 + 雕纹微边；
-  4. **Danger（朱砂警示）**：`.ink-btn.is-danger` 或 `VermilionSealButton variant="danger"`，用于「外门置业」「战斗逃跑」「覆盖存档」，边框与文字采用 `--state-danger`，悬停铺 `--state-danger-soft`；
+  4. **Danger（朱砂警示）**：`.ink-btn.is-danger` 或 `VermilionSealButton variant="danger"`，用于「外门置业」「战斗遁走」「覆盖存档」，边框与文字采用 `--state-danger`，悬停铺 `--state-danger-soft`；
   5. **Ghost / Icon（透明图标钮）**：`.ink-close` / `.settlement-banner-close` / `.sect-single-cushion-clear`，固定 `28×28px`、圆角 `3px`（横幅内圆形 `50%`）。
 - **按钮配图标**：`SM` 配 `16px`（`--ink-icon-xs`），`MD / LG` 配 `20px`（`--ink-icon-sm`），图文间距统一 `6px`。
 
@@ -187,7 +187,7 @@ F2 编辑器仅应在 `1600×900` 逻辑坐标系内微调宗门舞台建筑或�
 | `--ink-icon-xs` | `16px × 16px` | 无框透底 | 性格固化金印（`ui.trait_lock_seal`）、行内灵根微标、SM 按钮图标 |
 | `--ink-icon-sm` | `20px × 20px` | 无框透底 | 顶栏灵石、战利品胶囊、战斗底栏已装备法宝微标、迷障云徽、地标锁印、MD 按钮图标 |
 | `--ink-icon-md` | `32px × 32px` | `1px solid var(--ink-line)` + `3px` 圆角 | 战斗招式图标、藏经阁技能卡、弟子面板出战/备选技能格、属性/异常图标 |
-| `--ink-icon-lg` | `44px × 44px` | 细墨框或方槽框 | 战前商店货架、12 格行囊槽主视觉（`BackpackGrid`）、宗门宝库与秘境商店法宝卡 |
+| `--ink-icon-lg` | `44px × 44px` | 细墨框或方槽框 | 战前商店货架、12 格行囊槽主视觉（`BackpackGrid`）、宗门宝库与秘境宝肆法宝卡 |
 | `--ink-icon-xl` | `56px × 56px` | 回纹方框 / 无框透底 | 九州大地图地标印记、宗门建筑内景动作方图、炼器属性图标（收口原 `64px`） |
 | `--ink-icon-2xl` | `84px × 84px` | 双墨方槽框 | 静心观/戒律院/炼器坊/藏经阁蒲团槽位与半身像替换位（收口原 `92px`） |
 
@@ -288,12 +288,12 @@ F2 编辑器仅应在 `1600×900` 逻辑坐标系内微调宗门舞台建筑或�
    - 中间大地图接入 **`scene.world_map` 九州山河舆图** + SVG 淡墨虚线航路串联 4 档可点击地标印记 **`ui.world_landmark.{outer,deep,abyss,ancient}`**（未解锁态叠加 **`ui.world_landmark.lock`**）；中下 1–4 号位线性站位栏展示半身头像、姓名与灵根徽标。
 6. **战前商店（`ExpeditionShopScene`）**：
    - 背景叠加柔雾 **`scene.expedition_shop`**，顶栏展示实时剩余灵石（带 `icon.item.spirit_stone`）；
-   - 左栏补给货架展示 `--ink-icon-lg`（`44×44`）物品图标与单格上限说明，**点击货架条目直接扣款入囊**；右栏标题为**「行囊」**（支持点击已购格退回 1 份），下方展示按秘境规模的动态携带建议与右下「秘境出征」朱砂大印。
+   - 左栏宗门库架展示 `--ink-icon-lg`（`44×44`）物品图标与单格上限说明，**点击货架条目直接扣款入囊**；右栏标题为**「行囊」**（支持点击已购格退回 1 份），下方展示按秘境规模的动态随行建言与右下「秘境出征」朱砂大印。
 7. **秘境探索（`ExpeditionScene` + 5 节点弹窗）**：
    - `.ink-map` 接入 `scene.expedition_map` 舆图底景，各层节点采用国风单字篆印；`CampModal` 与 `ShopModal` 分别嵌入 `scene.camp` 与 `scene.shop` 16:9 横幅，`ShopModal` 法宝卡接入 `44×44` 法宝实图。
 8. **横版战斗（`CombatScene` + `CombatHud`）**：
-   - 背景 `scene.combat_outer`（`opacity: 0.9`），舞台左右阵营对峙，脚底叠加 `ui.combat_target_ring`，战场底角提供 `[逃跑]` 警示按钮；
+   - 背景 `scene.combat_outer`（`opacity: 0.9`），舞台左右阵营对峙，脚底叠加 `ui.combat_target_ring`，战场底角提供 `[遁走]` 警示按钮；
    - 底栏左侧为 4 枚带 `32px` 技能实图与 `1–4` 角标的国风招式笺 + 换位/结束回合印，右侧为当前行动者属性与 `20px` 法宝徽标 + **12 格 `BackpackGrid`（`44×44` 主视觉图标槽，丹药高亮可点、其余灰显只读）**。
 9. **全局覆盖层（`PauseModal` / `ConfirmDialog` / `SettlementModal` / `ToastBanner`）**：
    - `SettlementModal` 顶部采用单层无字水墨横幅 **`ui.banner.{victory,retreat,wipe}`** 居中叠放状态标题并内置右上角 `28×28` 关闭钮（不重复渲染第二个标题栏），战利品胶囊前置 `20px` 实图；
-   - `CombatScene` 点击「逃跑」弹出的 `ConfirmDialog` 顶部复用 **`ui.banner.flee`** 横幅。
+   - `CombatScene` 点击「遁走」弹出的 `ConfirmDialog` 顶部复用 **`ui.banner.flee`** 横幅。

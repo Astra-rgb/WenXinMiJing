@@ -101,7 +101,7 @@ function pickDiscipleTarget(
   return { unitId: roll.value?.unitId ?? sorted[0].unitId, rngState: roll.rngState };
 }
 
-/** 魔化弟子按自身技能表、灵气、冷却、站位与合法目标选技；先严格站位，空则放宽站位回退 */
+/** 魔化弟子按自身技能表、灵气、调息、站位与合法目标选技；先严格站位，空则放宽站位回退 */
 function chooseDiscipleAction(
   unit: CombatUnit,
   allies: CombatUnit[],
@@ -216,7 +216,7 @@ export function previewEnemyIntent(
       targetsPlayers: isAttackTargetKind(picked.skill.targetKind),
     };
   }
-  // 预告面向下一回合：回合开始冷却 -1，按 effectiveCd 判断下回合可用技能
+  // 预告面向下一回合：回合开始调息 -1，按 effectiveCd 判断下回合可用技能
   const selected = selectMonsterSkill(unit, monster, true);
   if (!selected) return null;
 

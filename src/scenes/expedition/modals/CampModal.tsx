@@ -32,7 +32,7 @@ const CAMP_OPTIONS: readonly CampOption[] = [
   },
 ];
 
-/** 荒野营地：三选一策略抉择，每处限休整 1 次；可暂不休整保留营地待回溯 */
+/** 山石歇处：三选一策略抉择，每处限休整 1 次；可暂不休整保留歇处待回溯 */
 export function CampModal({ onClose }: { onClose: () => void }): JSX.Element {
   const save = useGameStore((state) => state.save);
   const chooseCampOption = useGameStore((state) => state.chooseCampOption);
@@ -58,7 +58,7 @@ export function CampModal({ onClose }: { onClose: () => void }): JSX.Element {
     <div className="ink-modal-mask">
       <div className="ink-modal camp-modal">
         <header className="ink-modal-head">
-          <span>荒野营地</span>
+          <span>山石歇处</span>
           <button type="button" className="ink-close" onClick={onClose} aria-label="关闭">
             ×
           </button>

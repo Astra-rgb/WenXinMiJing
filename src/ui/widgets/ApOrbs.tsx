@@ -4,7 +4,7 @@ export interface ApOrbsProps {
   pending?: number;
 }
 
-/** 行动点玉珠：纯 CSS 高对比朱砂/鎏金实心玉珠，预扣态跃动高光，已耗态极淡空心墨环 */
+/** 灵气玉珠：纯 CSS 高对比朱砂/鎏金实心玉珠，预扣态跃动高光，已耗态极淡空心墨环 */
 export function ApOrbs({ ap, maxAp, pending = 0 }: ApOrbsProps): JSX.Element {
   const total = Math.max(maxAp, ap, 1);
 

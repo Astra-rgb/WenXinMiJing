@@ -5,9 +5,9 @@ import { VermilionSealButton } from '../../../ui/primitives/VermilionSealButton'
 import type { SelectableObjectiveType } from '../../../core/types/common.types';
 
 const BOUNTY_NAMES: Record<SelectableObjectiveType, string> = {
-  battle_hardened: '以战养战 · 发育向',
-  slay_miniboss: '斩首强敌 · 装备向',
-  slay_elite: '诛灭终敌 · 全通暴富向',
+  battle_hardened: '以战养战',
+  slay_miniboss: '斩首强敌',
+  slay_elite: '诛灭终敌',
 };
 
 /** 悬赏达成二选一：立即无损返宗 vs 继续探险（后续撤回同样免惩罚） */
@@ -48,7 +48,7 @@ export function BountyCompleteModal(): JSX.Element | null {
             )}
           </div>
           <div className="ink-muted" style={{ marginTop: 8 }}>
-            悬赏已达成：无论立即返宗还是继续探险，撤回均不扣道心、保留 100% 经验与悬赏奖励（放弃终点 Boss 通关奖励）。
+            悬赏已达成：无论立即返宗还是继续探险，撤回均不扣道心、保留 100% 经验与悬赏奖励（放弃镇境大妖 通关奖励）。
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
             <VermilionSealButton ghost onClick={dismissBountyPrompt}>

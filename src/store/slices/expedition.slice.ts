@@ -213,7 +213,7 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
         if (items.length > 0 || (chestEvent.value ?? 0) > 0 || ambush) {
           get().openPendingLoot({
             source: 'chest',
-            title: ambush ? '宝箱战利品（伏击）' : '宝箱战利品',
+            title: ambush ? '古匣战利品（伏击）' : '古匣战利品',
             spiritStones: chestEvent.value ?? 0,
             daoHeartChange: typeof chestEvent.data?.daoHeartChange === 'number' ? chestEvent.data.daoHeartChange : undefined,
             stepDaoHeartChange,
@@ -274,7 +274,7 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
     const nodeId = expedition.currentNodeId;
     const result = resolveCampChoice(expedition, save.disciples, nodeId, choice);
     if (!result.ok) {
-      get().pushToast(result.reason ?? '营地休整失败', 'warn');
+      get().pushToast(result.reason ?? '歇处休整失败', 'warn');
       return false;
     }
     get().adoptSave({
@@ -425,9 +425,9 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
         if (!targetNode.cleared) get().moveToNode(resolvedNodeId, true);
       } else if (targetNode.type === 'camp') {
         get().moveToNode(resolvedNodeId, true);
-        get().pushToast('已抵达营地，可自由休整');
+        get().pushToast('已抵达山石歇处，可自由休整');
       } else if (targetNode.type === 'shop') {
-        get().pushToast('已抵达秘境商店');
+        get().pushToast('已抵达秘境宝肆');
       }
     }
 

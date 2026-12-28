@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { DragEvent } from 'react';
 import { useGameStore } from '../../../store/useGameStore';
 import { spiritRootLabelOf } from '../../../store/selectors';
+import { formatRealmName } from '../../../modules/disciples/RealmSystem';
 import type { ForgeAttrId, ForgeUpgradeTrackId } from '../../../core/types/common.types';
 import {
   FORGE_ATTRS,
@@ -142,7 +143,7 @@ export function ForgePanel(): JSX.Element {
                 <>
                   <div className="sect-single-cushion-name">
                     <span className="meditation-meta-title is-inline">{disciple.name}</span>
-                    <span className="meditation-meta-pill is-active">Lv.{disciple.level}</span>
+                    <span className="meditation-meta-pill is-active">{formatRealmName(disciple.level)}</span>
                     <span className="meditation-meta-pill">{spiritRootLabelOf(disciple)}</span>
                   </div>
                   <div className="sect-single-cushion-stats">
@@ -254,7 +255,7 @@ export function ForgePanel(): JSX.Element {
                         {tier >= 5
                           ? '已臻五阶圆满'
                           : locked
-                            ? `受等级限制，需升至 Lv.${disciple.level + 1}`
+                            ? `受等级限制，需升至 ${formatRealmName(disciple.level + 1)}`
                             : `下阶效果：${def.unitLabel}加成 +${(tier + 1) * 10}%`}
                       </span>
                       <VermilionSealButton
@@ -264,7 +265,7 @@ export function ForgePanel(): JSX.Element {
                         {tier >= 5
                           ? '已满阶'
                           : locked
-                            ? `需 Lv.${disciple.level + 1} 解锁`
+                            ? `需 ${formatRealmName(disciple.level + 1)} 解锁`
                             : `强化 · ${cost} 灵石`}
                       </VermilionSealButton>
                     </div>

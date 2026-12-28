@@ -58,7 +58,7 @@ const EXPEDITION_SHOP_BADGE: Record<ExpeditionTier, string> = {
 const TUTORIAL_PROFILE = {
   displayTitle: '序章 · 问心试炼',
   shopBadgeText: '序章 · 问心试炼（4 节点）',
-  taskSummary: '单线 4 节点（宝箱 → 商店 → 营地 → 试炼首领）',
+  taskSummary: '单线 4 节点（古匣 → 秘境宝肆 → 山石歇处 → 试炼首领）',
   bountySectionTitle: '序章悬赏（试炼锁定）',
   carryAdviceText: '序章免分粮，按需选购破障珠或丹药即可',
   recommendedSupplies: { food: 0, ward_orb: 1 },

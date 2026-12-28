@@ -168,9 +168,9 @@ describe('矩阵7：Layer3 Store 完整闭环', () => {
     store().setPrepTier('outer');
     party.forEach((id) => store().togglePrepParty(id));
     expect(store().prep.partyIds).toHaveLength(2);
-    // 模拟前几趟秘境积累的灵石，保证补给、破障珠与秘境商店都能覆盖
+    // 模拟前几趟秘境积累的灵石，保证补给、破障珠与秘境宝肆都能覆盖
     useGameStore.setState({ save: { ...store().save!, spiritStones: store().save!.spiritStones + 600 } });
-    // 模拟前几趟秘境积累的灵石，保证补给、破障珠与秘境商店都能覆盖
+    // 模拟前几趟秘境积累的灵石，保证补给、破障珠与秘境宝肆都能覆盖
     useGameStore.setState({ save: { ...store().save!, spiritStones: store().save!.spiritStones + 600 } });
     store().setSupplyQty('food', 1);
     store().setSupplyQty('ward_orb', 1);
@@ -1005,7 +1005,7 @@ describe('SPEC-041：悬赏达标弹窗与终局 Boss 直结', () => {
     backpack: [],
   });
 
-  it('slay_elite 斩杀终点 Boss：isFinalBossVictory=true、objectiveJustCompleted=false，finishCombat 直接结算且 bountyPromptOpen=false', () => {
+  it('slay_elite 斩杀镇境大妖：isFinalBossVictory=true、objectiveJustCompleted=false，finishCombat 直接结算且 bountyPromptOpen=false', () => {
     store().startNewGame();
     const save = store().save!;
     const party = Object.keys(save.disciples).slice(0, 2);
@@ -1152,7 +1152,7 @@ describe('SPEC-041：悬赏达标弹窗与终局 Boss 直结', () => {
     backpack: [],
   });
 
-  it('slay_elite 斩杀终点 Boss：isFinalBossVictory=true、objectiveJustCompleted=false，finishCombat 直接结算且 bountyPromptOpen=false', () => {
+  it('slay_elite 斩杀镇境大妖：isFinalBossVictory=true、objectiveJustCompleted=false，finishCombat 直接结算且 bountyPromptOpen=false', () => {
     store().startNewGame();
     const save = store().save!;
     const party = Object.keys(save.disciples).slice(0, 2);

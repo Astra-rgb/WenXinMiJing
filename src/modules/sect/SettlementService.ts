@@ -21,6 +21,7 @@ import {
 } from '../../data/tables/buildings.table';
 import { TRAIT_LIST, type TraitPolarity } from '../../data/tables/traits.table';
 import { createDisciple } from '../disciples/DiscipleFactory';
+import { applyDiscipleExperience } from '../disciples/RealmSystem';
 import { syncDisciplePanel } from '../stats/AttributeAggregator';
 import { pickObjectiveBonusTreasure } from '../items/LootGenerator';
 import { rollTierRewards } from './SectManager';
@@ -70,24 +71,43 @@ function cloneSave(save: GameSave): GameSave {
       highTierRate: save.courtyardUpgrades?.highTierRate ?? 0,
     },
     disciples: Object.fromEntries(
-      Object.entries(save.disciples).map(([id, disciple]) => [id, { ...disciple, positiveTraits: disciple.positiveTraits.slice(), negativeTraits: disciple.negativeTraits.slice(), treasureIds: disciple.treasureIds.slice() }]),
+      Object.entries(save.disciples).map(([id, disciple]) => [id, {
+        ...disciple,
+        positiveTraits: disciple.positiveTraits.slice(),
+        negativeTraits: disciple.negativeTraits.slice(),
+        treasureIds: disciple.treasureIds.slice(),
+        ...(disciple.realmPerks ? { realmPerks: disciple.realmPerks.slice() } : {}),
+      }]),
     ),
     recruitPool: save.recruitPool.slice(),
     inventoryTreasureIds: save.inventoryTreasureIds.slice(),
+    ...(save.activeExpedition
+      ? {
+          activeExpedition: {
+            ...save.activeExpedition,
+            ...(save.activeExpedition.rescuedDisciples
+              ? {
+                  rescuedDisciples: save.activeExpedition.rescuedDisciples.map((rescued) => ({
+                    ...rescued,
+                    positiveTraits: rescued.positiveTraits.slice(),
+                    negativeTraits: rescued.negativeTraits.slice(),
+                    treasureIds: rescued.treasureIds.slice(),
+                  })),
+                }
+              : {}),
+          },
+        }
+      : {}),
   };
 }
 
-function grantExperience(disciple: Disciple, exp: number, maxLevel = 6): void {
-  disciple.exp += exp;
-  while (disciple.level < maxLevel && disciple.exp >= EXP_THRESHOLDS[disciple.level - 1]) {
-    disciple.level += 1;
-    disciple.maxHp = Math.round(disciple.maxHp * 1.1);
-    disciple.hp = disciple.maxHp;
-    disciple.atk = Math.round(disciple.atk * 1.1 * 100) / 100;
-    disciple.speed += 1;
-    disciple.hitRate += 1;
-    disciple.critRate += 1;
-  }
+function grantExperience(
+  disciple: Disciple,
+  exp: number,
+  maxLevel = 6,
+  allowBreakthroughCap = true,
+): void {
+  applyDiscipleExperience(disciple, exp, { maxLevel, allowBreakthroughCap });
   // 与属性聚合器保持一致，避免逐级 *1.1 与动态加成叠加产生面板漂移
   Object.assign(disciple, syncDisciplePanel(disciple));
 }
@@ -169,14 +189,13 @@ export function settleExpedition(save: GameSave, outcome: 'victory' | 'retreat' 
     if (party.length > 0) {
       const perDisciple = Math.floor(exp / party.length);
       if (isTutorialRun && outcome === 'victory') {
-        // 教学局保底：参战存活弟子每人至少 +120 经验（保证升至 Lv.2）
+        // 教学局保底：参战存活弟子每人至少 +120 经验（保证升至 Lv.2，不触及筑基瓶颈）
         for (const disciple of party) {
-          grantExperience(disciple, Math.max(120, perDisciple), 6);
+          grantExperience(disciple, Math.max(120, perDisciple), OUTER_MAX_DISCIPLE_LEVEL, false);
         }
       } else {
         for (const disciple of party) {
-          grantExperience(disciple, perDisciple, cappedOuter ? OUTER_MAX_DISCIPLE_LEVEL : 6);
-          if (cappedOuter) disciple.exp = Math.min(disciple.exp, EXP_THRESHOLDS[1] - 1);
+          grantExperience(disciple, perDisciple, cappedOuter ? OUTER_MAX_DISCIPLE_LEVEL : 6, !cappedOuter);
         }
       }
     }
@@ -332,6 +351,10 @@ export function settleExpedition(save: GameSave, outcome: 'victory' | 'retreat' 
     const created = createDisciple(element, rng, { tierWeights });
     rng = created.rngState;
     nextSave.recruitPool.push(created.nextState);
+  }
+  // 奇遇「散修求救」获救的散修：非团灭结算后置顶保留在前院待选池（团灭没收）
+  if (outcome !== 'wipe' && expedition?.rescuedDisciples?.length) {
+    nextSave.recruitPool = [...expedition.rescuedDisciples.map((rescued) => ({ ...rescued })), ...nextSave.recruitPool];
   }
   nextSave.rngSeed = rng >>> 0;
   // 轮次推进后自动刷新下一轮各档确定性通关奖励

@@ -56,7 +56,7 @@ function makeDisciple(id: string, speed: number): Disciple {
   };
 }
 
-describe('矩阵2/3：AP 多动、冷却、编队与站位', () => {
+describe('矩阵2/3：灵气多动、调息、编队与站位', () => {
   it('速度排序决定行动轴，同速我方优先且站位小者优先', () => {
     const slow = makeDisciple('slow', 8);
     const fast = makeDisciple('fast', 20);
@@ -259,16 +259,16 @@ describe('矩阵2/3：AP 多动、冷却、编队与站位', () => {
     expect(state.units.find((unit) => unit.unitId === fastUnit.unitId)!.skillCooldowns.skill_metal_4).toBe(0);
   });
 
-  it('全 30 个技能均可完整产出效果、数值、站位与冷却文案', () => {
+  it('全 30 个技能均可完整产出效果、数值、站位与调息文案', () => {
     expect(SKILL_LIST).toHaveLength(30);
-    expect(formatSkillCd(1)).toBe('冷却 1');
+    expect(formatSkillCd(1)).toBe('调息 1');
     for (const skill of SKILL_LIST) {
       const pres = describeSkillEffects(skill, 1, { atk: 30, skillMultiplier: 1 });
       expect(pres.compactSummary.trim().length).toBeGreaterThan(0);
       expect(pres.fullLines.length).toBeGreaterThan(0);
       expect(pres.positionText).toContain('施法');
       if (pres.cd === 1) {
-        expect(pres.cdText).toBe('冷却 1');
+        expect(pres.cdText).toBe('调息 1');
       }
     }
   });
@@ -340,7 +340,7 @@ describe('SPEC-010 P0：战斗运行时状态与通明结算闭环', () => {
     expect(result.units.find((unit) => unit.unitId === 'e')!.shield).toBe(0);
   });
 
-  it('潮汐退避（敌向带 heal）奶己方；甘霖咒治疗己方目标', () => {
+  it('踏浪回身（敌向带 heal）奶己方；甘霖咒治疗己方目标', () => {
     const tide = mkState([
       mkUnit('c', 'player', 1, { element: 'water', hp: 40 }),
       mkUnit('e', 'enemy', 1),
@@ -371,7 +371,7 @@ describe('SPEC-010 P0：战斗运行时状态与通明结算闭环', () => {
   });
 
   it('taunt 强制敌人 AI 锁定嘲讽者', () => {
-    // 放在 2 号位避开树皮硬化（castSlots[1,2] 但 targetSlots[1] 的自增益分支）
+    // 放在 2 号位避开古皮凝甲（castSlots[1,2] 但 targetSlots[1] 的自增益分支）
     const enemy = mkUnit('m', 'enemy', 2, { sourceId: 'monster_rotten_wood_puppet' });
     const opponents = [
       mkUnit('p1', 'player', 1),
@@ -381,7 +381,7 @@ describe('SPEC-010 P0：战斗运行时状态与通明结算闭环', () => {
     expect(decision.action?.targetUnitId).toBe('p2');
   });
 
-  it('通明祝福生效：atk_20 提伤、free_swap 零 AP 换位、cd_minus_1 缩短冷却', () => {
+  it('通明祝福生效：atk_20 提伤、free_swap 零 AP 换位、cd_minus_1 缩短调息', () => {
     const stats = { e: mkStats({ resistances: { metal: 80, wood: 0, water: 0, fire: 0, earth: 0 } }) };
     const dmg = (unit: CombatUnit) => executeSkill(mkState([unit, mkUnit('e', 'enemy', 1)], stats), 'c', 'skill_metal_1', ['e'], 8)
       .events.find((event) => event.type === 'DAMAGE')?.value ?? 0;
@@ -420,7 +420,7 @@ describe('SPEC-010 P0：战斗运行时状态与通明结算闭环', () => {
 });
 
 describe('SPEC-012：敌方意图确定性预告', () => {
-  it('腐木傀儡 1 号位无盾优先树皮硬化，有盾转藤蔓重击并给出预计伤害', () => {
+  it('腐木傀儡 1 号位无盾优先古皮凝甲，有盾转藤蔓重击并给出预计伤害', () => {
     const opponents = [mkUnit('p', 'player', 1)];
     const puppet = mkUnit('e', 'enemy', 1, { sourceId: 'monster_rotten_wood_puppet' });
     const defend = previewEnemyIntent(puppet, opponents);
@@ -452,7 +452,7 @@ describe('SPEC-012：敌方意图确定性预告', () => {
     expect(low?.estimatedDamage).toBeUndefined();
   });
 
-  it('蚀心妖鸦按站位区分鸦爪掠袭与凄厉魔音，碎石魔猿按冷却切换技能', () => {
+  it('蚀心妖鸦按站位区分鸦爪掠袭与凄厉魔音，碎石魔猿按调息切换技能', () => {
     const opponents = [mkUnit('p', 'player', 1)];
     const crow = mkUnit('e', 'enemy', 3, { sourceId: 'monster_heart_corrupt_crow' });
     const wail = previewEnemyIntent(crow, opponents);
@@ -475,7 +475,7 @@ describe('SPEC-012：敌方意图确定性预告', () => {
     expect(cooled?.estimatedDamage).toBe(17);
   });
 
-  it('冷却全满或未知怪物返回 null，且推导无副作用不消耗 RNG', () => {
+  it('调息全满或未知怪物返回 null，且推导无副作用不消耗 RNG', () => {
     const opponents = [mkUnit('p', 'player', 1)];
     const ape = mkUnit('a', 'enemy', 1, {
       sourceId: 'monster_stone_smash_ape',
@@ -511,7 +511,7 @@ describe('SPEC-015：AOE 群攻全量命中', () => {
     expect(isAoeSkill(SKILLS.skill_fire_1)).toBe(false);
   });
 
-  it('火海蔓延 / 焚天煮海即使误传单个 targetUnitId 仍命中全体敌方', () => {
+  it('业火燎原 / 焚天煮海即使误传单个 targetUnitId 仍命中全体敌方', () => {
     const state = mkAoeState();
     const spread = executeSkill(state, 'c', 'skill_fire_5', ['e1'], 101);
     expect(new Set(damageTargets(spread.events))).toEqual(new Set(['e1', 'e2', 'e3', 'e4']));
@@ -579,7 +579,7 @@ describe('SPEC-015：AOE 群攻全量命中', () => {
   });
 });
 
-describe('SPEC-016：逃跑稳定结算', () => {
+describe('SPEC-016：遁走稳定结算', () => {
   it('当前行动单位眩晕或敌方回合时触发 FLEE 依然扣全队 -40 道心并置 fled', () => {
     const p1 = mkUnit('p1', 'player', 1, {
       statuses: [{ id: 'stun_1', kind: 'stun', remainingTurns: 1, potency: 1 }],
@@ -650,7 +650,7 @@ describe('SPEC-020：魔化弟子入敌阵后正常施放技能', () => {
   });
   const playerUnit = (): CombatUnit => mkUnit('player:p1', 'player', 1, { hp: 100, maxHp: 100 });
 
-  it('stepSingleEnemyTurn 让魔化弟子消耗灵气、进入冷却并命中我方目标', () => {
+  it('stepSingleEnemyTurn 让魔化弟子消耗灵气、进入调息并命中我方目标', () => {
     const enemy = berserkUnit();
     const ally = playerUnit();
     const state: CombatState = {
@@ -861,7 +861,7 @@ describe('自身技能、单目标怪物技、位移方向与跳过阵亡回合�
     const adv = executeSkill(mkState([p1, p2, e1]), 'p2', 'skill_earth_5', [], 5);
     expect(adv.units.find((unit) => unit.unitId === 'p2')!.position).toBe(1);
 
-    // 1号位施放潮汐退避（self_retreat）应后撤至 2 号位
+    // 1号位施放踏浪回身（self_retreat）应后撤至 2 号位
     const ret = executeSkill(mkState([p1, p2, e1]), 'p1', 'skill_water_4', ['e1'], 5);
     expect(ret.units.find((unit) => unit.unitId === 'p1')!.position).toBe(2);
 
@@ -1140,7 +1140,7 @@ describe('SPEC-032：P0 止血修复与性格/法宝词条全量实装', () => {
     };
   }
 
-  it('P0-5：先锋 / 畏首畏尾 / 绝地反击在战中按站位与血量实时生效', () => {
+  it('P0-5：阵前无畏 / 畏首畏尾 / 绝地反击在战中按站位与血量实时生效', () => {
     const base = singleStrike();
     const incomingDamage = (traitFlags?: string[], metalResist = 0): number => {
       const enemy = mkUnit('e', 'enemy', 2);
@@ -1165,7 +1165,7 @@ describe('SPEC-032：P0 止血修复与性格/法宝词条全量实装', () => {
     expect(singleStrike({ critRate: 90, casterTraitFlags: ['low_hp_atk_25'], casterHp: 20, casterMaxHp: 100, seed: 10 }).crit).toBe(true);
   });
 
-  it('P0-5：破妄之瞳与通明 crit_damage_25 可叠加，灵躯漏气与裂甲针影响伤害', () => {
+  it('P0-5：破妄之瞳与通明 crit_damage_25 可叠加，灵脉漏泄与裂甲针影响伤害', () => {
     const plain = singleStrike({ critRate: 100 });
     const trait = singleStrike({ critRate: 100, casterTraitFlags: ['crit_damage_25'] });
     const enlight = singleStrike({ critRate: 100, casterEnlightenment: 'enlightenment_1' });
@@ -1591,7 +1591,7 @@ describe('SPEC-037 P0-3：道心循环闭环', () => {
 });
 
 describe('SPEC-037 P0-4：敌方意图诚实与 Boss 轮转', () => {
-  it('腐木傀儡 1 号位无盾时 chooseEnemyAction 100% 与 previewEnemyIntent 一致选树皮硬化', () => {
+  it('腐木傀儡 1 号位无盾时 chooseEnemyAction 100% 与 previewEnemyIntent 一致选古皮凝甲', () => {
     const opponents = [mkUnit('p', 'player', 1)];
     const puppet = mkUnit('e', 'enemy', 1, { sourceId: 'monster_rotten_wood_puppet' });
     const preview = previewEnemyIntent(puppet, opponents);
@@ -1602,16 +1602,16 @@ describe('SPEC-037 P0-4：敌方意图诚实与 Boss 轮转', () => {
     }
   });
 
-  it('碎石魔猿蛮力冲撞 CD 为 2，一阶段自然轮转蛮力冲撞与狂猿捶胸', () => {
+  it('碎石魔猿裂石冲撞 CD 为 2，一阶段自然轮转裂石冲撞与狂猿捶胸', () => {
     const apeDef = MONSTERS.monster_stone_smash_ape;
     const charge = apeDef.skills.find((skill) => skill.id === 'monster_skill_charge')!;
     expect(charge.cd).toBe(2);
     const ape = mkUnit('a', 'enemy', 1, { sourceId: 'monster_stone_smash_ape', hp: 260, maxHp: 260 });
     expect(selectMonsterSkill(ape, apeDef, false)?.id).toBe('monster_skill_charge');
-    // 蛮力冲撞后 CD=2；下一回合开始 -1 仍为 1，狂猿捶胸可用
+    // 裂石冲撞后 CD=2；下一回合开始 -1 仍为 1，狂猿捶胸可用
     expect(selectMonsterSkill({ ...ape, skillCooldowns: { monster_skill_charge: 1 } }, apeDef, false)?.id)
       .toBe('monster_skill_chest_beat');
-    // 狂猿捶胸后 CD=1；再下一回合开始两者都转好，回到蛮力冲撞
+    // 狂猿捶胸后 CD=1；再下一回合开始两者都转好，回到裂石冲撞
     expect(selectMonsterSkill({ ...ape, skillCooldowns: { monster_skill_charge: 0, monster_skill_chest_beat: 1 } }, apeDef, false)?.id)
       .toBe('monster_skill_charge');
   });
@@ -2020,7 +2020,7 @@ describe('魔化弟子敌方 AI 选技边界回归', () => {
     };
     const stepped = stepSingleEnemyTurn(state, 7);
     const cast = stepped.events.find((event) => event.type === 'SKILL_CAST');
-    expect(cast?.label).toBe('火弹术');
+    expect(cast?.label).toBe('赤焰诀');
     expect(stepped.events.some((event) => event.type === 'DAMAGE' || event.type === 'MISS')).toBe(true);
   });
 });
@@ -2212,7 +2212,7 @@ describe('SPEC-051：无目标技能原因判定与战利品批次 openId', () =
 
     useGameStore.getState().openPendingLoot({
       source: 'chest',
-      title: '开启宝箱 · 战利品',
+      title: '开启古匣 · 战利品',
       spiritStones: 20,
       items: [
         { key: 'c', itemId: 'relic_bronze_tripod', kind: 'relic', quantity: 1, status: 'pending' },

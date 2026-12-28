@@ -26,22 +26,22 @@ const CATEGORY_LABELS: Record<GlossaryCategory, string> = {
 
 const GLOSSARY_ENTRIES: readonly GlossaryEntry[] = [
   {
-    term: '行动点',
+    term: '灵气',
     category: 'combat',
-    brief: '单回合内施放技能、服用丹药或换位的行动消耗点数。',
-    detail: '弟子每回合获得固定行动点（上限受道心与词条影响），只要行动点充足且技能不在冷却中即可连续出手；手动结束回合后未用完的行动点可按上限保留。',
+    brief: '单回合内施放技能、服用丹药或换位的灵气消耗。',
+    detail: '弟子每回合获得固定灵气（上限受道心与词条影响），只要灵气充足且技能不在调息中即可连续出手；手动结束回合后未用完的灵气可按上限保留。',
   },
   {
-    term: '冷却',
+    term: '调息',
     category: 'combat',
     brief: '技能或丹药施放后需等待再次使用的回合间隔。',
-    detail: '冷却 1 表示仅本轮后续行动无法重复施放该技能，下一大轮轮到自己行动时立即清零可用；冷却 2 表示本轮与下一轮不可用，需隔 1 轮后方可使用。',
+    detail: '调息 1 表示仅本轮后续行动无法重复施放该技能，下一轮轮到自己行动时立即清零可用；调息 2 表示本轮与下一轮不可用，需隔 1 轮后方可使用。',
   },
   {
     term: '1–4 号位与换位',
     category: 'combat',
     brief: '我方由右至左、敌方由左至右的线性战阵站位。',
-    detail: `每个技能均有指定可施放站位与可命中目标站位；战中消耗 ${SWAP_AP_COST} 行动点可与相邻 1 格队友互换站位（被「定身」时禁止换位）。前排阵亡后后方自动向前补位。`,
+    detail: `每个技能均有指定可施放站位与可命中目标站位；战中消耗 ${SWAP_AP_COST} 灵气可与相邻 1 格队友互换站位（被「定身」时禁止换位）。前排阵亡后后方自动向前补位。`,
   },
   {
     term: '五行抗性',
@@ -110,10 +110,10 @@ const GLOSSARY_ENTRIES: readonly GlossaryEntry[] = [
     detail: `每探索 ${FOOD_CHECK_INTERVAL} 个新节点触发 1 次食物判定，队内每名存活弟子消耗 ${FOOD_PER_DISCIPLE_PER_CHECK} 份干粮（序章与终点首领节点豁免，断粮将大幅扣减全队道心）；破障珠可在秘境舆图或战斗中使用，直接降低 ${WARD_ORB_MIASMA_REDUCTION} 点迷障（战斗中不消耗灵气、不结束回合）。`,
   },
   {
-    term: '战斗丹药（回血丹 / 清心丹 / 净厄丹）',
+    term: '战斗丹药（回春丹 / 清心丹 / 净厄丹）',
     category: 'expedition',
     brief: '在战斗中可直接点击行囊服用的救场丹药。',
-    detail: `三种丹药各自独立占格且各自独立计算 ${POTION_COOLDOWN} 冷却（服用 1 种不会让另外 2 种进入冷却），消耗 ${POTION_AP_COST} 行动点即可为任意友方恢复生命、回复道心或净化负面状态。`,
+    detail: `三种丹药各自独立占格且各自独立计算 ${POTION_COOLDOWN} 调息（服用 1 种不会让另外 2 种进入调息），消耗 ${POTION_AP_COST} 灵气即可为任意友方恢复生命、回复道心或净化负面状态。`,
   },
 ];
 
@@ -163,7 +163,7 @@ export function GlossaryModal(): JSX.Element | null {
             <input
               type="search"
               className="glossary-search"
-              placeholder="搜索名词（如 行动点 / 冷却 / 迷障 / 濒死）"
+              placeholder="搜索名词（如 灵气 / 调息 / 迷障 / 濒死）"
               value={keyword}
               onChange={(event) => setKeyword(event.target.value)}
             />

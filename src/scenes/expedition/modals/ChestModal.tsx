@@ -38,7 +38,7 @@ export function ChestModal({ onClose }: ChestModalProps): JSX.Element {
     <div className="ink-modal-mask">
       <div className="ink-modal narrow">
         <header className="ink-modal-head">
-          <span>开启宝箱</span>
+          <span>开启古匣</span>
           <button type="button" className="ink-close" onClick={onClose} aria-label="关闭">
             ×
           </button>

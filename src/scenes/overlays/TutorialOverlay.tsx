@@ -168,7 +168,7 @@ function resolveCoach(step: TutorialStep | undefined, ctx: CoachContext): CoachV
         scene: 'expedition_map',
         placement: 'page-top',
         title: '序章舆图',
-        body: '序章是一条单线：宝箱开宝物与法宝，秘境商店可购法宝，营地疗伤清障，试炼首领一战即凯旋。留意顶部迷障刻度。',
+        body: '序章是一条单线：古匣开宝物与法宝，秘境宝肆可购法宝，山石歇处疗伤清障，试炼首领一战即凯旋。留意顶部迷障刻度。',
         action: { label: '开始探索', kind: 'advance' },
       };
     case 'map_visit_chest':
@@ -176,8 +176,8 @@ function resolveCoach(step: TutorialStep | undefined, ctx: CoachContext): CoachV
         step,
         scene: 'expedition_map',
         placement: 'page-top',
-        title: '开启宝箱',
-        body: '点击「宝箱」节点开启秘匣，稳妥启箱或深探秘匣任选其一。',
+        title: '开启古匣',
+        body: '点击「古匣」节点开启秘匣，稳妥启箱或深探秘匣任选其一。',
         selector: '[data-node-id="tut_chest"]',
       };
     case 'map_visit_shop': {
@@ -186,12 +186,12 @@ function resolveCoach(step: TutorialStep | undefined, ctx: CoachContext): CoachV
         step,
         scene: 'expedition_map',
         placement: 'page-top',
-        title: '秘境商店',
+        title: '秘境宝肆',
         body: atShop
-          ? '法宝可直接用灵石购入行囊，本趟不买也无妨。看完便可继续前往营地。'
-          : '前往「秘境商店」浏览法宝（购买可选）。',
+          ? '法宝可直接用灵石购入行囊，本趟不买也无妨。看完便可继续前往山石歇处。'
+          : '前往「秘境宝肆」浏览法宝（购买可选）。',
         selector: '[data-node-id="tut_shop"]',
-        action: atShop ? { label: '继续前往营地', kind: 'advance' } : undefined,
+        action: atShop ? { label: '继续前往山石歇处', kind: 'advance' } : undefined,
       };
     }
     case 'map_visit_camp':
@@ -199,8 +199,8 @@ function resolveCoach(step: TutorialStep | undefined, ctx: CoachContext): CoachV
         step,
         scene: 'expedition_map',
         placement: 'page-top',
-        title: '营地休整',
-        body: '前往「营地」体验休整：疗伤、清障或砺剑三选一。',
+        title: '山石歇处休整',
+        body: '前往「山石歇处」体验休整：疗伤、清障或砺剑三选一。',
         selector: '[data-node-id="tut_camp"]',
       };
     case 'map_visit_boss':

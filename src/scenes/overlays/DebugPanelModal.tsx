@@ -14,6 +14,7 @@ import { SKILL_LIST } from '../../data/tables/skills.table';
 import { TRAIT_LIST, TRAITS } from '../../data/tables/traits.table';
 import { ITEM_LIST } from '../../data/tables/items.table';
 import { createDisciple } from '../../modules/disciples/DiscipleFactory';
+import { formatRealmName } from '../../modules/disciples/RealmSystem';
 import { clamp } from '../../core/utils/math';
 import type { MapNode } from '../../core/types/common.types';
 
@@ -30,23 +31,23 @@ const STATUS_LABELS: Record<Disciple['status'], string> = {
 
 const MAP_NODE_TYPE_LABELS: Record<MapNode['type'], string> = {
   start: '起点',
-  battle: '战斗',
-  miniboss: '强敌',
+  battle: '妖氛',
+  miniboss: '煞敌',
   elite: '精英',
-  chest: '宝箱',
-  camp: '营地',
-  shop: '商店',
+  chest: '古匣',
+  camp: '山石歇处',
+  shop: '宝肆',
   event: '奇遇',
 };
 
 const DEBUG_QUICK_JUMP_TYPES: readonly { target: string; label: string; type: MapNode['type'] }[] = [
-  { target: 'n0', label: '入山口', type: 'start' },
-  { target: 'type:battle', label: '首个战斗', type: 'battle' },
+  { target: 'n0', label: '入画口', type: 'start' },
+  { target: 'type:battle', label: '首个妖氛', type: 'battle' },
   { target: 'type:event', label: '首个奇遇', type: 'event' },
-  { target: 'type:chest', label: '首个宝箱', type: 'chest' },
+  { target: 'type:chest', label: '首个古匣', type: 'chest' },
   { target: 'type:shop', label: '首个商店', type: 'shop' },
-  { target: 'type:camp', label: '首个营地', type: 'camp' },
-  { target: 'type:miniboss', label: '首个强敌', type: 'miniboss' },
+  { target: 'type:camp', label: '首个山石歇处', type: 'camp' },
+  { target: 'type:miniboss', label: '首个煞敌', type: 'miniboss' },
   { target: 'n19', label: '终局首领', type: 'elite' },
 ];
 
@@ -478,7 +479,7 @@ export function DebugPanelModal(): JSX.Element | null {
                   >
                     {disciples.map((d) => (
                       <option key={d.id} value={d.id}>
-                        {d.name}（{ELEMENT_LABELS[d.element]} · Lv.{d.level}{inCombatIds.has(d.id) ? ' · 出战中' : ''}）
+                        {d.name}（{ELEMENT_LABELS[d.element]} · {formatRealmName(d.level)}{inCombatIds.has(d.id) ? ' · 出战中' : ''}）
                       </option>
                     ))}
                   </select>
@@ -1137,10 +1138,10 @@ export function DebugPanelModal(): JSX.Element | null {
                                 ),
                               },
                             });
-                            pushToast('我方行动点已补满、冷却已清零');
+                            pushToast('我方灵气已补满、调息已清零');
                           }}
                         >
-                          我方满血满行动点清冷却
+                          我方满血满灵气清调息
                         </button>
                         <button
                           type="button"

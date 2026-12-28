@@ -896,7 +896,7 @@ describe('SPEC-037 P0-1：法宝与后天性格面板进战生效', () => {
     inventoryTreasureIds: ['treasure_041', 'treasure_002'],
   });
 
-  it('装备太虚八卦镜与磨砺短刃后面板与 getStats 同步生效，卸下后恢复', () => {
+  it('装备太虚八卦镜与淬锋短刃后面板与 getStats 同步生效，卸下后恢复', () => {
     const disciple = makeCleanDisciple('d_metal');
     const bare = computeDiscipleStats(disciple);
     const save = saveWith(disciple);

@@ -629,7 +629,7 @@ export function CombatScene(): JSX.Element {
               )}
             </span>
           ) : (isEnemyMonster || berserk) && alive(unit) ? (
-            <span className="ink-intent-pill is-idle" title="当前站位无可施放技能或均在冷却">
+            <span className="ink-intent-pill is-idle" title="当前站位无可施放技能或均在调息">
               <span className="ink-intent-tag">待</span>
               <span>待机</span>
             </span>

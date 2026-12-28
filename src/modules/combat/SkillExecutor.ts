@@ -247,7 +247,7 @@ function applyDamage(params: DamageParams): { units: CombatUnit[]; rngState: num
       const targetStats = params.stats[target.unitId];
       if (targetStats?.hasScarecrow && !target.scarecrowUsedInRun) {
         target = { ...target, hp: Math.round(target.maxHp * SCARECROW_RECOVERY_RATIO), isAtDeathsDoor: false, scarecrowUsedInRun: true };
-        params.events.push({ type: 'DEATH_DOOR_SAVE', unitId: target.unitId, label: '替死稻草人' });
+        params.events.push({ type: 'DEATH_DOOR_SAVE', unitId: target.unitId, label: '替命草人' });
       } else {
         killedVictim = target;
         target = { ...target, hp: 0, isAtDeathsDoor: false, ...(target.faction === 'enemy' ? { statuses: [] } : {}) };

@@ -195,6 +195,13 @@ export function createCombatState(
         shield: Math.min(Math.round(unit.maxHp * SHIELD_RATIO_CAP), unit.shield + Math.round(unit.maxHp * 0.2)),
       };
     }
+    // 破境命格「元婴道体」：开局叠加 20% 最大生命护盾，受 SHIELD_RATIO_CAP 约束
+    if ((disciple.realmPerks ?? []).includes('perk_nascent_soul_body')) {
+      unit = {
+        ...unit,
+        shield: Math.min(Math.round(unit.maxHp * SHIELD_RATIO_CAP), unit.shield + Math.round(unit.maxHp * 0.2)),
+      };
+    }
     playerUnits.push(unit);
     stats[unit.unitId] = entityStats;
     treasureByDisciple[disciple.id] = disciple.treasureIds.filter((id): id is string => id !== null);
@@ -265,7 +272,7 @@ export function dispatchCombatAction(
 
   if (next.outcome !== 'ongoing') return { nextState: next, events, rngState: rng };
 
-  // 逃跑不受当前行动者眩晕 / 阵亡 / 非玩家回合拦截，保证必扣全队 -40 道心并置 fled
+  // 遁走不受当前行动者眩晕 / 阵亡 / 非玩家回合拦截，保证必扣全队 -40 道心并置 fled
   if (action.type === 'FLEE') {
     let updated = next;
     for (const unit of next.units.filter((candidate) => candidate.faction === 'player' && (candidate.hp > 0 || candidate.isAtDeathsDoor))) {

@@ -3,7 +3,7 @@ import { XuanPanel } from '../../ui/primitives/XuanPanel';
 import { VermilionSealButton } from '../../ui/primitives/VermilionSealButton';
 import { InkAssetImage } from '../../ui/primitives/InkAssetImage';
 
-/** 统一二次确认：外门置业、逃跑、撤回、丢弃高价值物品、新开宗门覆盖存档 */
+/** 统一二次确认：外门置业、遁走、撤回、丢弃高价值物品、新开宗门覆盖存档 */
 export function ConfirmDialog(): JSX.Element | null {
   const confirm = useGameStore((state) => state.confirm);
   const resolveConfirm = useGameStore((state) => state.resolveConfirm);

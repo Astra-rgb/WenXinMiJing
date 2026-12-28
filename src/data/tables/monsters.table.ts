@@ -48,7 +48,7 @@ export const MONSTER_LIST: readonly MonsterDef[] = [
     resistances: { metal: 0, wood: 35, water: 20, fire: 0, earth: 20 }, exp: 10,
     skills: [
       { id: 'monster_skill_vine_slam', name: '藤蔓重击', cd: 1, element: 'wood', power: 1, castSlots: [1, 2], targetSlots: [1, 2], effects: ['damage', 'slow'] },
-      { id: 'monster_skill_bark_skin', name: '树皮硬化', cd: 2, element: 'none', power: 0, castSlots: [1, 2], targetSlots: [1], effects: ['shield', 'resist_up'] },
+      { id: 'monster_skill_bark_skin', name: '古皮凝甲', cd: 2, element: 'none', power: 0, castSlots: [1, 2], targetSlots: [1], effects: ['shield', 'resist_up'] },
     ],
   },
   {
@@ -75,7 +75,7 @@ export const MONSTER_LIST: readonly MonsterDef[] = [
     hp: 620, atk: 18, critRate: 14, hitRate: 90, evasion: 6, speed: 11,
     resistances: { metal: 20, wood: 5, water: 10, fire: 20, earth: 40 }, exp: 60,
     skills: [
-      { id: 'monster_skill_charge', name: '蛮力冲撞', cd: 2, element: 'earth', power: 1.25, castSlots: [1, 2], targetSlots: [1], effects: ['damage', 'push', 'crit_dao_heart'], daoHeart: -20 },
+      { id: 'monster_skill_charge', name: '裂石冲撞', cd: 2, element: 'earth', power: 1.25, castSlots: [1, 2], targetSlots: [1], effects: ['damage', 'push', 'crit_dao_heart'], daoHeart: -20 },
       { id: 'monster_skill_chest_beat', name: '狂猿捶胸', cd: 1, element: 'earth', power: 0.95, castSlots: [1, 2, 3], targetSlots: [1, 2], effects: ['damage', 'advance_self'] },
       { id: 'monster_skill_earth_quake', name: '裂地咆哮', cd: 3, element: 'earth', power: 0.9, castSlots: [1, 2, 3, 4], targetSlots: [1, 2, 3, 4], effects: ['damage', 'dao_heart', 'slow'], daoHeart: -15 },
     ],

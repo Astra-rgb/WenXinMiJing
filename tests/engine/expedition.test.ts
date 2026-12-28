@@ -630,7 +630,7 @@ describe('SPEC-019：打怪必爆多件宝物与 20 节点外围', () => {
   });
 });
 
-describe('SPEC-024：荒野营地三选一策略', () => {
+describe('SPEC-024：山石歇处三选一策略', () => {
   const setupCamp = () => {
     const { exp, disciples } = initialExpedition();
     const campId = Object.values(exp.nodes).find((node) => node.type === 'camp')!.id;
@@ -658,7 +658,7 @@ describe('SPEC-024：荒野营地三选一策略', () => {
 
     const again = resolveCampChoice(result.expedition, result.disciples, campId, 'purify');
     expect(again.ok).toBe(false);
-    expect(again.reason).toBe('该营地已休整过');
+    expect(again.reason).toBe('该歇处已休整过');
   });
 
   it('焚香清障：迷障 -35 与全队道心 +35，并派发迷障变动事件', () => {
@@ -858,7 +858,7 @@ describe('SPEC-030：全秘境分级随机法宝奖励', () => {
 
 
 describe('SPEC-032：P0-5 秘境性格/法宝词条与乾坤小袋容量', () => {
-  it('节俭（food_immunity_chance）与挑食（food_extra_chance）按存活弟子逐名结算干粮', () => {
+  it('清苦自守（food_immunity_chance）与口腹挑剔（food_extra_chance）按存活弟子逐名结算干粮', () => {
     const runFoodCheck = (traitId: string | null, seed: number): number => {
       const { exp, disciples } = initialExpedition();
       const nodes: Record<string, MapNode> = { ...exp.nodes, n0: { ...exp.nodes.n0, nextIds: ['n1', 'n2', 'n3', 'n4'] } };
@@ -890,7 +890,7 @@ describe('SPEC-032：P0-5 秘境性格/法宝词条与乾坤小袋容量', () =>
     expect(immunityResults.some((value) => value < 4)).toBe(true);
   });
 
-  it('迷障敏感每踏入新节点额外 -5 道心，财迷心窍开箱额外 -15 道心', () => {
+  it('畏瘴心惊每踏入新节点额外 -5 道心，财迷心窍开箱额外 -15 道心', () => {
     const { exp, disciples } = initialExpedition();
     const nodes: Record<string, MapNode> = {
       ...exp.nodes,
@@ -1042,7 +1042,7 @@ describe('SPEC-033：P1-2 分层保底与已探分支不重雾、P1-3 悬赏与�
     expect(deepExp).toBeGreaterThan(outerExp);
   });
 
-  it('P1-4：外围未通关 2 次前撤退将 Lv.2 弟子等级与经验钳制在 Lv.2 / 259', () => {
+  it('P1-4：外围未通关 2 次前撤退将 Lv.2 弟子等级与经验钳制在 Lv.2 / 259；通关 2 次后满经验停在 Lv.2 且可破境', () => {
     const { exp, disciples } = initialExpedition();
     disciples['d1'].level = 2;
     disciples['d1'].exp = 255;
@@ -1054,14 +1054,18 @@ describe('SPEC-033：P1-2 分层保底与已探分支不重雾、P1-3 悬赏与�
     const capped = settleExpedition(save, 'retreat');
     expect(capped.nextState.disciples['d1'].level).toBe(2);
     expect(capped.nextState.disciples['d1'].exp).toBe(259);
+    expect(capped.nextState.disciples['d1'].breakthroughReady).toBe(false);
 
     const unlocked = { ...save, completedRunsByTier: { ...save.completedRunsByTier, outer: 2 } };
     const allowed = settleExpedition(unlocked, 'retreat');
-    expect(allowed.nextState.disciples['d1'].level).toBe(3);
+    // SPEC-055：Lv.2→3 设筑基瓶颈，满经验停在 Lv.2 并置 breakthroughReady（需宗门闭关破境）
+    expect(allowed.nextState.disciples['d1'].level).toBe(2);
+    expect(allowed.nextState.disciples['d1'].breakthroughReady).toBe(true);
+    expect(allowed.nextState.disciples['d1'].exp).toBeLessThanOrEqual(Math.round(260 * 1.3));
   });
 });
 
-describe('SPEC-034：战前补给按建议补齐', () => {
+describe('SPEC-034：战前补给依议备齐', () => {
   it('外围档位灵石充足时全额补齐干粮 8 份与破障珠 3 颗', () => {
     expect(computeRecommendedSupplies('outer', {}, 1000, 12)).toEqual({ food: 8, ward_orb: 3 });
     expect(computeRecommendedSupplies('deep', {}, 1000, 12)).toEqual({ food: 12, ward_orb: 5 });
@@ -1108,7 +1112,7 @@ describe('SPEC-034：战前补给按建议补齐', () => {
   });
 });
 
-describe('SPEC-035：秘境商店确定性 4 格与奖励文案', () => {
+describe('SPEC-035：秘境宝肆确定性 4 格与奖励文案', () => {
   const ALL_TIERS: ExpeditionTier[] = ['outer', 'deep', 'abyss', 'ancient'];
 
   it('同 (rngSeed, nodeId, tier) 陈列稳定、最多 4 件且不重复', () => {
@@ -1197,7 +1201,7 @@ describe('SPEC-035：秘境商店确定性 4 格与奖励文案', () => {
 describe('SPEC-036：确定性具体通关奖励与 100% 兑现', () => {
   const TIERS: ExpeditionTier[] = ['outer', 'deep', 'abyss', 'ancient'];
 
-  it('出征锁定当轮奖励，击败终点 Boss 100% 发放指定法宝与通关灵石，轮次推进后刷新下一轮', () => {
+  it('出征锁定当轮奖励，击败镇境大妖 100% 发放指定法宝与通关灵石，轮次推进后刷新下一轮', () => {
     const base: GameSave = { ...createInitialSave(2024), spiritStones: 5000 };
     const ids = Object.keys(base.disciples);
     const offer = getTierRewardOffer(base, 'outer');
@@ -1626,7 +1630,7 @@ describe('SPEC-041 Phase 3A：三选一悬赏、强敌、宝箱二选一与干�
     expect(safeResult.nextState.expedition.backpack.some((slot) => slot.itemId === safeResult.nextState.loot.relicId)).toBe(true);
   });
 
-  it('干粮错峰与营地再平衡：9 步仅第 3、6 步检定（终点 Boss 不触发），feast 需 3 粮回 45% HP/+30 道心/-15 迷障', () => {
+  it('干粮错峰与营地再平衡：9 步仅第 3、6 步检定（镇境大妖不触发），feast 需 3 粮回 45% HP/+30 道心/-15 迷障', () => {
     expect(FOOD_CHECK_INTERVAL).toBe(3);
     const { exp, disciples } = initialExpedition();
     for (const disciple of Object.values(disciples)) {
@@ -1882,7 +1886,7 @@ describe('SPEC-054：秘境奇遇事件系统（8 个正交事件 + 单趟去重
     expect(nextExp.nodes.ev1.cleared).toBe(false);
   });
 
-  it('evt_wandering_rescue：分粮相救（干粮/回血丹兜底 + 前院招新 + 宝物）、趁危劫掠按档缩放、袖手疾走', () => {
+  it('evt_wandering_rescue：分粮相救（干粮/回春丹兜底 + 前院招新 + 宝物）、趁危劫掠按档缩放、袖手疾走', () => {
     const rescue = makeEventSetup('evt_wandering_rescue');
     const rescued = resolveExpeditionEventChoice(rescue.save, 'evt_wandering_rescue', 'rescue', 10);
     expect(rescued.ok).toBe(true);
@@ -1890,11 +1894,13 @@ describe('SPEC-054：秘境奇遇事件系统（8 个正交事件 + 单趟去重
     expect(rescued.nextSave.activeExpedition!.nodes.ev0.cleared).toBe(true);
     expect(rescued.nextSave.rngSeed).toBe(rescued.rngState);
     expect(countItem(rescued.nextSave.activeExpedition!.backpack, 'food')).toBe(8 - 2);
-    expect(rescued.nextSave.recruitPool).toHaveLength(1);
+    // SPEC-055：获救散修暂存于本趟秘境 rescuedDisciples，不再直接写入会被结算清空的 recruitPool
+    expect(rescued.nextSave.recruitPool).toHaveLength(0);
+    expect(rescued.nextSave.activeExpedition!.rescuedDisciples).toHaveLength(1);
     expect(rescued.pendingLoot?.items).toHaveLength(1);
     expect(rescued.pendingLoot?.items[0].kind).toBe('relic');
 
-    // 无干粮但有回血丹：改扣回血丹 ×1
+    // 无干粮但有回春丹：改扣回春丹 ×1
     const noFood = makeEventSetup('evt_wandering_rescue', {
       overrides: {
         backpack: [
@@ -1907,7 +1913,7 @@ describe('SPEC-054：秘境奇遇事件系统（8 个正交事件 + 单趟去重
     expect(viaHeal.ok).toBe(true);
     expect(countItem(viaHeal.nextSave.activeExpedition!.backpack, 'potion_heal')).toBe(0);
 
-    // 干粮与回血丹均不足：不可选
+    // 干粮与回春丹均不足：不可选
     const empty = makeEventSetup('evt_wandering_rescue', { overrides: { backpack: [] } });
     const rescueOpt = evaluateEventOptions(empty.save, 'evt_wandering_rescue').find((opt) => opt.id === 'rescue')!;
     expect(rescueOpt.enabled).toBe(false);
@@ -2235,7 +2241,7 @@ describe('SPEC-054：秘境奇遇事件系统（8 个正交事件 + 单趟去重
     expect(ambushCount).toBeLessThan(40);
   });
 
-  it('事件触发战斗的 pendingEventReward：胜利兑现一次并清空（含精英宝物），战败/逃跑仅清空不发奖', () => {
+  it('事件触发战斗的 pendingEventReward：胜利兑现一次并清空（含精英宝物），战败/遁走仅清空不发奖', () => {
     const reward = {
       eventId: 'evt_sect_betrayal',
       spiritStones: 180,

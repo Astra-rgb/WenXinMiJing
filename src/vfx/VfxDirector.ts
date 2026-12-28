@@ -159,17 +159,17 @@ const EVENT_TEXT: Partial<Record<GameEvent['type'], (event: GameEvent) => { text
 /** 正向状态 / 增益事件到中文角标的映射（供友方特写与攻击特写共用） */
 const BUFF_LABELS: Record<string, string> = {
   regen: '回春',
-  crit_up: '暴击↑',
+  crit_up: '锐意',
   resist_up: '全抗↑',
   taunt: '嘲讽',
   guard: '护持',
   pierce: '破甲',
   cleanse: '净化',
   atk_up: '灵盛',
-  hit_up: '命中↑',
-  evasion_up: '身法↑',
+  hit_up: '凝神',
+  evasion_up: '轻身',
   stun_resist: '抗晕',
-  shield_thorns: '盾刺',
+  shield_thorns: '反震',
   next_damage_up: '蓄势',
 };
 
@@ -187,7 +187,7 @@ const DEBUFF_LABELS: Record<string, string> = {
   stun: '眩晕',
   resist_down: '破抗',
   atk_down: '灵衰',
-  evasion_down: '身法↓',
+  evasion_down: '沉滞',
   damage_taken_up: '易伤',
 };
 
@@ -842,11 +842,11 @@ export class VfxDirector {
       for (const unitId of event.data.unitIds as string[]) this.enqueueCutIn('broken', unitId);
     }
     if (event.type === 'SKILL_CAST') this.pushLog(`${this.resolveUnitName(event.unitId ?? '')} · ${event.label ?? ''}`);
-    if (event.type === 'ROUND_START' && event.value) this.pushLog(`第 ${event.value} 大回合`);
+    if (event.type === 'ROUND_START' && event.value) this.pushLog(`第 ${event.value} 回合`);
     if (event.type === 'VICTORY') this.pushLog('战斗胜利');
     if (event.type === 'DEFEAT') this.pushLog('全队覆没');
-    if (event.type === 'FLEE') this.pushLog('撤离战斗');
-    if (event.type === 'CHEST_OPENED') this.pushLog(`开启宝箱 +${event.value ?? 0} 灵石`);
+    if (event.type === 'FLEE') this.pushLog('借雾遁走');
+    if (event.type === 'CHEST_OPENED') this.pushLog(`开启古匣 +${event.value ?? 0} 灵石`);
     this.enqueueBatch(event);
     if ((event.type === 'TURN_END' || event.type === 'ROUND_START') && (this.pendingBatch.cast || this.pendingBatch.potion)) {
       this.flushPendingBatch();

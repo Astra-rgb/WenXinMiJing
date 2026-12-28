@@ -75,7 +75,7 @@ export function ExpeditionShopScene(): JSX.Element {
   if (!save) {
     return (
       <div className="wxmj-scene wxmj-scene-empty">
-        <VermilionSealButton onClick={() => setScene(SCENE_IDS.title)}>返回主菜单</VermilionSealButton>
+        <VermilionSealButton onClick={() => setScene(SCENE_IDS.title)}>退回卷首</VermilionSealButton>
       </div>
     );
   }
@@ -120,9 +120,9 @@ export function ExpeditionShopScene(): JSX.Element {
         </div>
 
         <div className="shop-stage">
-          <section className="ink-panel shop-shelf-panel" aria-label="补给货架">
+          <section className="ink-panel shop-shelf-panel" aria-label="宗门库架">
             <header className="ink-panel-head">
-              <span>补给货架</span>
+              <span>宗门库架</span>
             </header>
             <div className="ink-panel-body shop-shelf-body">
               <div className="shop-shelf-grid">
@@ -193,10 +193,10 @@ export function ExpeditionShopScene(): JSX.Element {
                 }}
               />
               <div className="shop-advice-bar">
-                <span className="shop-advice-label">携带建议</span>
+                <span className="shop-advice-label">随行建言</span>
                 <span className="shop-advice-text">{profile.carryAdviceText}</span>
                 <button type="button" className="shop-advice-btn" onClick={fillRecommendedSupplies}>
-                  按建议补齐
+                  依议备齐
                 </button>
               </div>
               <div className="shop-pack-footer">

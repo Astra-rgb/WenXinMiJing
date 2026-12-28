@@ -35,8 +35,8 @@ import {
   type ExpeditionEventId,
 } from '../../data/tables/events.table';
 import { createDisciple } from '../disciples/DiscipleFactory';
+import { applyDiscipleExperience } from '../disciples/RealmSystem';
 import { syncDisciplePanel } from '../stats/AttributeAggregator';
-import { EXP_THRESHOLDS } from '../sect/SettlementService';
 import { TREASURE_TIER_WEIGHTS_BY_EXPEDITION } from '../items/LootGenerator';
 import { countItem, removeItemFromBackpack } from '../items/BackpackManager';
 
@@ -120,6 +120,20 @@ function cloneSave(save: GameSave): GameSave {
           backpack: save.activeExpedition.backpack.map((slot) => ({ ...slot })),
           droppedTreasureIds: save.activeExpedition.droppedTreasureIds.slice(),
           seenEventIds: save.activeExpedition.seenEventIds?.slice(),
+          ...(save.activeExpedition.rescuedDisciples
+            ? {
+                rescuedDisciples: save.activeExpedition.rescuedDisciples.map((rescued) => ({
+                  ...rescued,
+                  positiveTraits: rescued.positiveTraits.map((slot) => ({ ...slot })),
+                  negativeTraits: rescued.negativeTraits.map((slot) => ({ ...slot })),
+                  treasureIds: rescued.treasureIds.slice(),
+                  learnedSkillIds: rescued.learnedSkillIds.slice(),
+                  equippedSkillIds: rescued.equippedSkillIds.slice(),
+                  skillLevels: { ...rescued.skillLevels },
+                  ...(rescued.realmPerks ? { realmPerks: rescued.realmPerks.slice() } : {}),
+                })),
+              }
+            : {}),
           pendingEventReward: save.activeExpedition.pendingEventReward
             ? { ...save.activeExpedition.pendingEventReward }
             : save.activeExpedition.pendingEventReward,
@@ -168,18 +182,7 @@ function healMaxHp(disciples: readonly Disciple[], ratio: number): void {
 }
 
 function grantEventExperience(disciple: Disciple, amount: number): void {
-  const gain = Math.max(0, Math.round(amount));
-  if (gain <= 0) return;
-  disciple.exp += gain;
-  while (disciple.level < 6 && disciple.exp >= EXP_THRESHOLDS[disciple.level - 1]) {
-    disciple.level += 1;
-    disciple.maxHp = Math.round(disciple.maxHp * 1.1);
-    disciple.hp = disciple.maxHp;
-    disciple.atk = Math.round(disciple.atk * 1.1 * 100) / 100;
-    disciple.speed += 1;
-    disciple.hitRate += 1;
-    disciple.critRate += 1;
-  }
+  applyDiscipleExperience(disciple, amount);
   Object.assign(disciple, syncDisciplePanel(disciple));
 }
 
@@ -347,10 +350,10 @@ export function evaluateEventOptions(
         const food = countItem(backpack, 'food');
         const heal = countItem(backpack, 'potion_heal');
         if (food >= 2) costSummary = `耗干粮 ×2（现有 ${food} 份）`;
-        else if (heal >= 1) costSummary = `耗回血丹 ×1（现有 ${heal} 颗）`;
+        else if (heal >= 1) costSummary = `耗回春丹 ×1（现有 ${heal} 颗）`;
         else {
           enabled = false;
-          disabledReason = '干粮与回血丹均不足';
+          disabledReason = '干粮与回春丹均不足';
         }
         break;
       }
@@ -507,7 +510,7 @@ export function resolveExpeditionEventChoice(
         expedition.backpack = removeItemFromBackpack(expedition.backpack, 'food', 2).backpack;
       } else {
         expedition.backpack = removeItemFromBackpack(expedition.backpack, 'potion_heal', 1).backpack;
-        consumedText = '回血丹 ×1';
+        consumedText = '回春丹 ×1';
       }
       const relicPick = pickRelic(rng);
       rng = relicPick.rngState;
@@ -517,8 +520,9 @@ export function resolveExpeditionEventChoice(
       const element = elementPick.value ?? ELEMENTS[0];
       const created = createDisciple(element, rng, { minSpiritRoot: INITIAL_MIN_XUAN_SPIRIT_ROOT });
       rng = created.rngState;
-      nextSave.recruitPool.push(created.nextState);
-      summaryText = `分粮相救：耗${consumedText}，获 ${relicPick.value ? itemDisplayName(relicPick.value) : '普通宝物'}，散修 ${created.nextState.name} 加入前院`;
+      // 获救散修暂存于本趟秘境，返宗非团灭结算后置顶加入前院招新池（避免中途回满/断线时丢失）
+      expedition.rescuedDisciples = [...(expedition.rescuedDisciples ?? []), created.nextState];
+      summaryText = `分粮相救：耗${consumedText}，获 ${relicPick.value ? itemDisplayName(relicPick.value) : '普通宝物'}，散修 ${created.nextState.name} 随队同行，返宗后加入前院`;
       break;
     }
     case 'evt_wandering_rescue:plunder': {
@@ -615,6 +619,7 @@ export function resolveExpeditionEventChoice(
         );
         rng = granted.rngState;
         if (granted.traitId) {
+          Object.assign(targetPick.value, syncDisciplePanel(targetPick.value));
           const traitName = TRAIT_LIST.find((trait) => trait.id === granted.traitId)?.name ?? granted.traitId;
           traitText = `，${targetPick.value.name} 获正面性格「${traitName}」`;
         }
@@ -709,6 +714,7 @@ export function resolveExpeditionEventChoice(
         );
         const granted = grantTraitFromPool(target, 'negative', negativePool, rng);
         rng = granted.rngState;
+        Object.assign(target, syncDisciplePanel(target));
         const traitName = granted.traitId
           ? TRAIT_LIST.find((trait) => trait.id === granted.traitId)?.name ?? granted.traitId
           : null;

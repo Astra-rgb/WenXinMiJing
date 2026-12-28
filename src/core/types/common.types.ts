@@ -7,6 +7,18 @@ export type DaoHeartPhase = 'broken' | 'dusty' | 'clear' | 'enlightened';
 export type PositionSlot = 1 | 2 | 3 | 4;
 export type Faction = 'player' | 'enemy';
 
+/** 修仙境界标识（Lv.1–2 炼气 / Lv.3–4 筑基 / Lv.5 金丹 / Lv.6 元婴） */
+export type RealmId = 'qi_refining' | 'foundation' | 'golden_core' | 'nascent_soul';
+/** 三大破境瓶颈阶段 */
+export type BreakthroughStage = 'foundation' | 'golden_core' | 'nascent_soul';
+/** 闭关破境三选一方式：稳定破境 / 洗髓灵根 / 问心雷劫 */
+export type BreakthroughMode = 'stable' | 'wash_root' | 'tribulation';
+/** 破境命格（问心雷劫成功觉醒，全局唯一） */
+export type RealmPerkId =
+  | 'perk_foundation_ap_max'
+  | 'perk_golden_core_dao_guard'
+  | 'perk_nascent_soul_body';
+
 /** 静心观三动作：打坐 / 喝茶 / 问心，各自拥有独立 6 级升级路线 */
 export type MeditationActivityId = 'sit' | 'tea' | 'inquire';
 
@@ -98,9 +110,13 @@ export interface Disciple {
   disciplineSlotIndex?: 0 | 1 | 2;
   /** 「天劫异象」奇遇赋予的渡劫机缘标记（供后续破境雷劫使用） */
   tribulationLuck?: boolean;
+  /** 瓶颈级经验已满、可前往宗门闭关破境 */
+  breakthroughReady?: boolean;
+  /** 已觉醒的破境命格（问心雷劫成功获得） */
+  realmPerks?: RealmPerkId[];
 }
 
-/** 奇遇事件触发战斗后的胜利专属奖励（仅胜利兑现一次，战败/逃跑清零不发） */
+/** 奇遇事件触发战斗后的胜利专属奖励（仅胜利兑现一次，战败/遁走清零不发） */
 export interface EventBattleReward {
   eventId: string;
   spiritStones?: number;
@@ -170,7 +186,7 @@ export interface ExpeditionState {
   backpack: BackpackSlot[];
   earnedSpiritStones: number;
   droppedTreasureIds: string[];
-  /** 各秘境商店节点已购法宝 id 列表（旧存档缺省视为空） */
+  /** 各秘境宝肆节点已购法宝 id 列表（旧存档缺省视为空） */
   purchasedShopItems?: Record<string, string[]>;
   /** 出征时锁定的通关灵石与通关法宝（旧存档/单测缺省时回退原逻辑） */
   clearRewardStones?: number;
@@ -189,6 +205,8 @@ export interface ExpeditionState {
   activeEventId?: string | null;
   /** 奇遇触发战斗的待兑现胜利奖励 */
   pendingEventReward?: EventBattleReward | null;
+  /** 「散修求救」救下、待返宗结算后置顶加入前院的散修（团灭没收） */
+  rescuedDisciples?: Disciple[];
 }
 
 export interface CombatState {

@@ -1419,7 +1419,7 @@ body,
   align-items: center;
 }
 
-/* SPEC-035 行动点（AP）强视觉突出：朱砂/鎏金高饱和光晕 + 深墨数字胶囊 */
+/* SPEC-035 灵气（AP）强视觉突出：朱砂/鎏金高饱和光晕 + 深墨数字胶囊 */
 .ink-ap-count {
   margin-left: 4px;
   padding: 2px 10px;
@@ -11164,7 +11164,7 @@ body,
   white-space: nowrap;
 }
 
-/* 战前补给「按建议补齐」 */
+/* 战前补给「依议备齐」 */
 .shop-advice-btn {
   flex: 0 0 auto;
   padding: 3px 10px;
@@ -12084,6 +12084,257 @@ body,
 
 .event-modal-note {
   font-size: 12px;
+  text-align: center;
+  color: var(--ink-text-muted);
+}
+
+/* ---------- SPEC-055 修仙境界 · 可破境徽标 / 闭关破境弹窗 ---------- */
+.ink-card-breakthrough {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #b33a2e;
+  color: #fffdf7;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgba(120, 30, 20, 0.32);
+}
+
+.breakthrough-ready-badge {
+  border-color: rgba(160, 52, 38, 0.62);
+  background: rgba(250, 232, 224, 0.96);
+  color: #9e2a20;
+  font-weight: 700;
+}
+
+.tribulation-luck-badge {
+  border-color: rgba(156, 120, 42, 0.62);
+  background: rgba(248, 240, 214, 0.96);
+  color: #6a4a12;
+  font-weight: 700;
+}
+
+.disciple-realm-perks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.disciple-realm-perk {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px solid rgba(132, 114, 86, 0.36);
+  border-radius: 5px;
+  background: rgba(252, 248, 238, 0.92);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-text-soft);
+}
+
+.disciple-realm-perk strong {
+  font-size: 14px;
+  color: var(--ink-text);
+}
+
+.breakthrough-modal {
+  width: 1020px;
+  max-width: 1240px;
+}
+
+.breakthrough-head-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.breakthrough-arrow {
+  font-size: 16px;
+  color: var(--ink-text-muted);
+}
+
+.breakthrough-target {
+  border-color: rgba(160, 52, 38, 0.55);
+  background: rgba(250, 234, 226, 0.96);
+  color: #8a2a22;
+  font-weight: 700;
+}
+
+.breakthrough-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.breakthrough-status-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding: 8px 12px;
+  border: 1px solid rgba(158, 123, 79, 0.32);
+  border-radius: 6px;
+  background: rgba(246, 240, 226, 0.72);
+  font-size: 14px;
+  color: var(--ink-text-soft);
+}
+
+.breakthrough-status-line strong {
+  color: var(--ink-text);
+}
+
+.breakthrough-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+
+.breakthrough-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid rgba(132, 114, 86, 0.42);
+  border-radius: 10px;
+  background: rgba(253, 250, 243, 0.96);
+  box-shadow: 0 2px 8px rgba(30, 36, 43, 0.08);
+}
+
+.breakthrough-card.is-tribulation {
+  border-color: rgba(158, 60, 44, 0.48);
+  background: linear-gradient(180deg, rgba(254, 247, 240, 0.98) 0%, rgba(250, 238, 228, 0.94) 100%);
+}
+
+.breakthrough-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.breakthrough-card-title {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--ink-text);
+}
+
+.breakthrough-cost {
+  font-size: 13px;
+  font-weight: 700;
+  color: #8a2a22;
+  white-space: nowrap;
+}
+
+.breakthrough-desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--ink-text-soft);
+}
+
+.breakthrough-desc strong {
+  color: var(--ink-text);
+}
+
+.breakthrough-treasure-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 118px;
+  overflow: auto;
+  padding: 2px;
+}
+
+.breakthrough-treasure-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid rgba(132, 114, 86, 0.42);
+  border-radius: 6px;
+  background: rgba(250, 246, 236, 0.96);
+  color: var(--ink-text);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.breakthrough-treasure-btn:hover {
+  border-color: rgba(160, 52, 38, 0.6);
+}
+
+.breakthrough-treasure-btn.is-selected {
+  border-color: #9e2a20;
+  background: rgba(250, 232, 222, 0.98);
+  box-shadow: 0 0 0 1px rgba(158, 42, 32, 0.32) inset;
+}
+
+.breakthrough-treasure-tier {
+  font-size: 12px;
+  font-weight: 700;
+  color: #8a6a2a;
+}
+
+.breakthrough-treasure-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.breakthrough-rate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  padding: 6px 10px;
+  border: 1px dashed rgba(158, 60, 44, 0.42);
+  border-radius: 6px;
+  background: rgba(255, 250, 244, 0.86);
+}
+
+.breakthrough-rate-label {
+  font-size: 13px;
+  color: var(--ink-text-soft);
+}
+
+.breakthrough-rate-value {
+  font-family: var(--font-num);
+  font-size: 22px;
+  font-weight: 700;
+  color: #9e2a20;
+}
+
+.breakthrough-rate-formula {
+  font-size: 12px;
+  color: var(--ink-text-muted);
+}
+
+.breakthrough-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.breakthrough-reason {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #9e2a20;
+}
+
+.breakthrough-note {
+  font-size: 13px;
   text-align: center;
   color: var(--ink-text-muted);
 }

@@ -115,7 +115,7 @@ export function SectScene(): JSX.Element {
       <div className="wxmj-scene" style={{ display: 'grid', placeItems: 'center' }}>
         <div className="ink-col ink-center">
           <div className="ink-title-sub">尚未开宗</div>
-          <VermilionSealButton onClick={() => setScene(SCENE_IDS.title)}>返回主菜单</VermilionSealButton>
+          <VermilionSealButton onClick={() => setScene(SCENE_IDS.title)}>退回卷首</VermilionSealButton>
         </div>
       </div>
     );

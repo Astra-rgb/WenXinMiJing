@@ -208,7 +208,7 @@ export function LootPickModal(): JSX.Element | null {
             {typeof pending.daoHeartChange === 'number' && (pending.daoHeartChange !== 0 || stepDaoHeartChange !== null) && (
               stepDaoHeartChange !== null && netDaoHeartChange !== null ? (
                 <span className={`loot-pick-reward${netDaoHeartChange < 0 ? ' is-negative' : ''}`}>
-                  宝箱道心{' '}
+                  古匣道心{' '}
                   <strong>
                     {pending.daoHeartChange > 0 ? '+' : ''}
                     {pending.daoHeartChange}

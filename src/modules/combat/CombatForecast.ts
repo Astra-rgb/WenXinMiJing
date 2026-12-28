@@ -90,7 +90,7 @@ export function forecastSkillAgainstTarget(
       : undefined;
     if (skill.effects.includes('regen')) tags.push('回春');
     if (skill.effects.includes('cleanse')) tags.push('净化');
-    if (skill.effects.includes('crit_up')) tags.push('暴击↑');
+    if (skill.effects.includes('crit_up')) tags.push('锐意');
     if (skill.effects.includes('resist_up')) tags.push('全抗↑');
     if (skill.effects.includes('taunt')) tags.push('嘲讽');
     if (skill.effects.includes('guard')) tags.push('护持');

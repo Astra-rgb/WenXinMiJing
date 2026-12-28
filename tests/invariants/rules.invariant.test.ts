@@ -31,10 +31,24 @@ import {
 import type {
   CombatState,
   CombatUnit,
+  Disciple,
+  ExpeditionState,
   ExpeditionTier,
   PositionSlot,
 } from '../../src/core/types/common.types';
 import type { GameSave } from '../../src/core/types/save.types';
+import { computeDiscipleStats } from '../../src/modules/stats/AttributeAggregator';
+import { EXP_THRESHOLDS, settleExpedition } from '../../src/modules/sect/SettlementService';
+import {
+  REALM_STAGE_NAMES,
+  WASH_SPIRIT_ROOT_RANGES,
+  applyDiscipleExperience,
+  attemptBreakthrough,
+  canAttemptBreakthrough,
+  formatRealmName,
+  getEligibleWashTreasures,
+  isBreakthroughReady,
+} from '../../src/modules/disciples/RealmSystem';
 
 declare const process: { cwd(): string };
 
@@ -110,7 +124,7 @@ describe('SPEC-052 不变量：出征配置 SSOT', () => {
     expect(tutorialProfile.tier).toBe('outer');
     expect(tutorialProfile.displayTitle).toBe('序章 · 问心试炼');
     expect(tutorialProfile.shopBadgeText).toBe('序章 · 问心试炼（4 节点）');
-    expect(tutorialProfile.taskSummary).toBe('单线 4 节点（宝箱 → 商店 → 营地 → 试炼首领）');
+    expect(tutorialProfile.taskSummary).toBe('单线 4 节点（古匣 → 秘境宝肆 → 山石歇处 → 试炼首领）');
     expect(tutorialProfile.bountySectionTitle).toBe('序章悬赏（试炼锁定）');
     expect(tutorialProfile.exemptFoodCheck).toBe(true);
     expect(tutorialProfile.minibossRewardTreasureId).toBeUndefined();
@@ -242,12 +256,12 @@ describe('SPEC-052 不变量：出征配置 SSOT', () => {
 });
 
 describe('SPEC-052 不变量：技能可用性唯一裁决', () => {
-  it('冷却 / 站位不符 / 灵气不足 / 敌方后排为空 / 敌方前排为空 / 正常可用态 全部精准一致', () => {
+  it('调息 / 站位不符 / 灵气不足 / 敌方后排为空 / 敌方前排为空 / 正常可用态 全部精准一致', () => {
     const backRowSkill = SKILLS.skill_metal_3;
     expect(backRowSkill.name).toBe('飞剑穿云');
     expect(getNoTargetReason(backRowSkill)).toBe('敌方后排为空');
 
-    // 冷却优先于站位/灵气/目标
+    // 调息优先于站位/灵气/目标
     const cooldownState = makeCombatState(
       [
         makeUnit('p1', 'player', 2, { ap: 5, skillCooldowns: { skill_metal_3: 2 } }),
@@ -259,7 +273,7 @@ describe('SPEC-052 不变量：技能可用性唯一裁决', () => {
     const cooldownAvail = evaluateSkillAvailability(cooldownState, 'p1', 'skill_metal_3');
     expect(cooldownAvail.usable).toBe(false);
     expect(cooldownAvail.blockReason).toBe('cooldown');
-    expect(cooldownAvail.reasonText).toBe('冷却 2');
+    expect(cooldownAvail.reasonText).toBe('调息 2');
     expect(cooldownAvail.cooldown).toBe(2);
     expect(cooldownAvail.apCost).toBe(2);
     expect(cooldownAvail.slotOk).toBe(true);
@@ -394,5 +408,184 @@ describe('SPEC-052 不变量：文案常量对齐 & CSS 字号下限棘轮', () 
     expect(fontSizes.length).toBeGreaterThan(0);
     expect(fontSizes.filter((value) => value < 9)).toEqual([]);
     expect(fontSizes.filter((value) => value < 12).length).toBeLessThanOrEqual(42);
+  });
+});
+
+
+describe('SPEC-055 不变量：修仙境界突破三原则', () => {
+  const tierTreasure: Record<'huang' | 'xuan' | 'di' | 'tian', string> = {
+    huang: 'treasure_001',
+    xuan: 'treasure_013',
+    di: 'treasure_025',
+    tian: 'treasure_041',
+  };
+  const tierRoot: Record<'huang' | 'xuan' | 'di' | 'tian', number> = {
+    huang: 30,
+    xuan: 55,
+    di: 80,
+    tian: 95,
+  };
+  const tierRank: Record<'huang' | 'xuan' | 'di' | 'tian', number> = {
+    huang: 0,
+    xuan: 1,
+    di: 2,
+    tian: 3,
+  };
+  const tierOrder = ['huang', 'xuan', 'di', 'tian'] as const;
+
+  it('瓶颈期不越级自动升级：Lv.2/4/5 满经验停在原级并置 breakthroughReady；Lv.1/3 正常升 1 级', () => {
+    const base = createInitialSave(101);
+    const id = Object.keys(base.disciples)[0];
+    for (const level of [2, 4, 5] as const) {
+      const disciple = { ...base.disciples[id], level, exp: 0, breakthroughReady: false } as Disciple;
+      applyDiscipleExperience(disciple, 99999);
+      expect(disciple.level).toBe(level);
+      expect(disciple.breakthroughReady).toBe(true);
+      expect(disciple.exp).toBe(Math.round(EXP_THRESHOLDS[level - 1] * 1.3));
+    }
+    for (const [level, next] of [[1, 2], [3, 4]] as const) {
+      const disciple = { ...base.disciples[id], level, exp: 0, breakthroughReady: false } as Disciple;
+      applyDiscipleExperience(disciple, EXP_THRESHOLDS[level - 1]);
+      expect(disciple.level).toBe(next);
+      expect(disciple.breakthroughReady).toBe(false);
+    }
+    for (const level of [1, 2, 3, 4, 5, 6] as const) {
+      expect(REALM_STAGE_NAMES[level]).toBeTruthy();
+      expect(formatRealmName(level)).toBe(REALM_STAGE_NAMES[level]);
+    }
+  });
+
+  it('问心雷劫失败永不致死：三阶瓶颈 × 200 种子均保持存活（status≠dead、hp≥1），失败必定退回 80% 经验', () => {
+    const base = createInitialSave(202);
+    const id = Object.keys(base.disciples)[0];
+    let failureCount = 0;
+    for (const level of [2, 4, 5] as const) {
+      const save: GameSave = {
+        ...base,
+        spiritStones: 50000,
+        disciples: {
+          ...base.disciples,
+          [id]: {
+            ...base.disciples[id],
+            level,
+            exp: EXP_THRESHOLDS[level - 1] + 10,
+            breakthroughReady: true,
+            daoHeart: -100,
+            hp: 1,
+            status: 'idle',
+          },
+        },
+      };
+      for (let seed = 1; seed <= 200; seed += 1) {
+        const result = attemptBreakthrough(save, id, 'tribulation', seed);
+        expect(result.ok).toBe(true);
+        const disciple = result.nextSave.disciples[id];
+        expect(disciple.status).not.toBe('dead');
+        expect(disciple.hp).toBeGreaterThanOrEqual(1);
+        if (!result.succeeded) {
+          failureCount += 1;
+          expect(disciple.level).toBe(level);
+          expect(disciple.daoHeart).toBeGreaterThanOrEqual(-200);
+          expect(disciple.exp).toBe(Math.round(EXP_THRESHOLDS[level - 1] * 0.8));
+          expect(disciple.breakthroughReady).toBe(false);
+          expect(disciple.negativeTraits.some((slot) => slot.id === 'neg_tribulation_aftershock')).toBe(true);
+        }
+      }
+    }
+    expect(failureCount).toBeGreaterThan(0);
+  });
+
+  it('洗髓灵根只升不降且必耗法宝与灵石：16 种（法宝品阶 × 当前灵根品阶）组合 × 12 种子', () => {
+    const base = createInitialSave(303);
+    const id = Object.keys(base.disciples)[0];
+    for (const treasureTier of tierOrder) {
+      for (const rootTier of tierOrder) {
+        const treasureId = tierTreasure[treasureTier];
+        const rootValue = tierRoot[rootTier];
+        const save: GameSave = {
+          ...base,
+          spiritStones: 5000,
+          inventoryTreasureIds: [treasureId, 'treasure_002'],
+          disciples: {
+            ...base.disciples,
+            [id]: {
+              ...base.disciples[id],
+              level: 2,
+              exp: EXP_THRESHOLDS[1],
+              breakthroughReady: true,
+              spiritRootValue: rootValue,
+              status: 'idle',
+            },
+          },
+        };
+        const eligible = tierRank[treasureTier] >= tierRank[rootTier];
+        expect(getEligibleWashTreasures(save, save.disciples[id]).includes(treasureId)).toBe(eligible);
+        for (let seed = 1; seed <= 12; seed += 1) {
+          const result = attemptBreakthrough(save, id, 'wash_root', seed, treasureId);
+          if (!eligible) {
+            expect(result.ok).toBe(false);
+            expect(result.nextSave).toBe(save);
+            expect(result.nextSave.spiritStones).toBe(5000);
+            expect(result.nextSave.inventoryTreasureIds).toContain(treasureId);
+            continue;
+          }
+          expect(result.ok).toBe(true);
+          expect(result.succeeded).toBe(true);
+          const disciple = result.nextSave.disciples[id];
+          expect(disciple.spiritRootValue).toBeGreaterThanOrEqual(rootValue);
+          expect(disciple.spiritRootValue).toBeGreaterThanOrEqual(WASH_SPIRIT_ROOT_RANGES[treasureTier].min);
+          expect(disciple.spiritRootValue).toBeLessThanOrEqual(WASH_SPIRIT_ROOT_RANGES[treasureTier].max);
+          expect(result.nextSave.spiritStones).toBe(5000 - 800);
+          expect(result.nextSave.inventoryTreasureIds.filter((item) => item === treasureId)).toHaveLength(0);
+          expect(result.nextSave.inventoryTreasureIds).toContain('treasure_002');
+        }
+      }
+    }
+  });
+
+  it('旧存档无新字段自动兼容：breakthroughReady/realmPerks/tribulationLuck/rescuedDisciples 均缺省时零报错', () => {
+    const base = createInitialSave(404);
+    const id = Object.keys(base.disciples)[0];
+    const legacyDisciple = { ...base.disciples[id], level: 2, exp: EXP_THRESHOLDS[1] } as Disciple;
+    expect('breakthroughReady' in legacyDisciple).toBe(false);
+    expect('realmPerks' in legacyDisciple).toBe(false);
+    expect('tribulationLuck' in legacyDisciple).toBe(false);
+    expect(isBreakthroughReady(legacyDisciple)).toBe(true);
+    expect(Number.isFinite(computeDiscipleStats(legacyDisciple).apMax)).toBe(true);
+
+    const legacyExpedition: ExpeditionState = {
+      tier: 'outer',
+      objectiveType: 'explore',
+      objectiveCompleted: false,
+      nodes: {},
+      currentNodeId: 'n0',
+      unlockedNewNodeCount: 0,
+      miasma: 0,
+      partyOrder: [id],
+      backpack: [],
+      earnedSpiritStones: 0,
+      droppedTreasureIds: [],
+    };
+    expect('rescuedDisciples' in legacyExpedition).toBe(false);
+    const legacySave: GameSave = {
+      ...base,
+      spiritStones: 1000,
+      disciples: { ...base.disciples, [id]: legacyDisciple },
+      activeExpedition: legacyExpedition,
+    };
+    // 旧秘境存档无 rescuedDisciples：结算零报错，照常重建招新池
+    const settled = settleExpedition(legacySave, 'retreat');
+    expect(settled.nextState.activeExpedition).toBeNull();
+    expect(settled.nextState.recruitPool.length).toBeGreaterThan(0);
+
+    // 旧弟子满经验停在 Lv.2 时可直接走稳定破境
+    const idleLegacySave: GameSave = { ...legacySave, activeExpedition: null };
+    expect(canAttemptBreakthrough(idleLegacySave, id, 'stable').ok).toBe(true);
+    const result = attemptBreakthrough(idleLegacySave, id, 'stable', 9);
+    expect(result.ok).toBe(true);
+    expect(result.succeeded).toBe(true);
+    expect(result.nextSave.disciples[id].level).toBe(3);
+    expect(result.nextSave.disciples[id].realmPerks).toBeUndefined();
+    expect(result.nextSave.disciples[id].tribulationLuck).toBeUndefined();
   });
 });

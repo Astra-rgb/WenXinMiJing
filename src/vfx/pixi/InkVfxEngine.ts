@@ -553,7 +553,7 @@ export class InkVfxEngine {
   }
 
   // =========================================================================
-  // 2. 火系：火弹术（火球弹道+爆燃）/ 火雨流星 / 烈焰火海（火舌柱群+浓烟+火星）
+  // 2. 火系：赤焰诀（火球弹道+爆燃）/ 火雨流星 / 烈焰火海（火舌柱群+浓烟+火星）
   // =========================================================================
   private choreographFireball(ctx: ChoreographyCtx): void {
     const tex = this.textures!;
@@ -601,7 +601,7 @@ export class InkVfxEngine {
       trailKind: 'fire',
     });
 
-    // 3) 命中爆燃高潮 (95ms)：按灵气分级缩放（1灵气火弹术紧凑凌厉，暴击/大招才开全幅火柱）
+    // 3) 命中爆燃高潮 (95ms)：按灵气分级缩放（1灵气赤焰诀紧凑凌厉，暴击/大招才开全幅火柱）
     const impactMs = 95;
     this.spawnFireExplosion(container, tex, tweens, particles, rings, target, footY, dir, impactMs, tier);
   }
@@ -1032,7 +1032,7 @@ export class InkVfxEngine {
       this.addImpactFlashAndSplash(ctx, 90 + i * 50, angle, 0x193245, 0xeefaff, 0.95);
     }
 
-    // 命中瞬间引爆 WebGemini 手绘寒潮水墨爆裂，让玄冰箭与火弹术同量级
+    // 命中瞬间引爆 WebGemini 手绘寒潮水墨爆裂，让玄冰箭与赤焰诀同量级
     if (tex.gemini.water_wave) {
       tweens.push({
         sprite: this.makeSprite(container, tex.gemini.water_wave, 0xd8f6ff, 'normal'),

@@ -25,12 +25,12 @@ import type { SceneId } from '../../core/constants/scene.constants';
 import type { MapNode } from '../../core/types/common.types';
 
 const DEV_QUICK_JUMP_TYPES: readonly { target: string; label: string; type: MapNode['type'] }[] = [
-  { target: 'n0', label: '入山口', type: 'start' },
+  { target: 'n0', label: '入画口', type: 'start' },
   { target: 'type:battle', label: '首个战斗', type: 'battle' },
   { target: 'type:event', label: '首个奇遇', type: 'event' },
-  { target: 'type:chest', label: '首个宝箱', type: 'chest' },
+  { target: 'type:chest', label: '首个古匣', type: 'chest' },
   { target: 'type:shop', label: '首个商店', type: 'shop' },
-  { target: 'type:camp', label: '首个营地', type: 'camp' },
+  { target: 'type:camp', label: '首个山石歇处', type: 'camp' },
   { target: 'type:miniboss', label: '首个强敌', type: 'miniboss' },
   { target: 'n19', label: '终局首领', type: 'elite' },
 ];
@@ -725,8 +725,8 @@ const MAP_NODE_TYPE_LABELS: Record<MapNode['type'], string> = {
   battle: '战斗',
   miniboss: '强敌',
   elite: '精英',
-  chest: '宝箱',
-  camp: '营地',
+  chest: '古匣',
+  camp: '山石歇处',
   shop: '商店',
   event: '奇遇',
 };

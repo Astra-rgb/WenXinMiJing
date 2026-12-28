@@ -191,7 +191,7 @@ const sceneAssets: { key: Extract<AssetKey, 'scene.title' | 'scene.expedition_ma
   { key: 'scene.title', src: '/assets/images/scenes/title_main.jpeg', label: '水墨主封绘' },
   { key: 'scene.expedition_map', src: '/assets/images/scenes/expedition_map.jpeg', label: '秘境舆图' },
   { key: 'scene.camp', src: '/assets/images/scenes/camp_scene.jpeg', label: '营地插画' },
-  { key: 'scene.shop', src: '/assets/images/scenes/shop_scene.jpeg', label: '秘境商店插画' },
+  { key: 'scene.shop', src: '/assets/images/scenes/shop_scene.jpeg', label: '秘境宝肆插画' },
 ];
 for (const scene of sceneAssets) {
   mutableRegistry[scene.key] = makeEntry(scene.key, scene.src, '16:9', 'none', 'scene_bg', scene.label);
@@ -242,7 +242,7 @@ for (const id of MVP_TREASURE_IDS) {
 const ITEM_ICON_LABELS: Record<ItemIconKey, string> = {
   food: '干粮',
   ward_orb: '破障珠',
-  potion_heal: '回血丹',
+  potion_heal: '回春丹',
   potion_clarity: '清心丹',
   potion_purge: '净厄丹',
   relic_jade_fragment: '灵玉碎屑',

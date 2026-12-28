@@ -10,16 +10,16 @@ export interface ActionClashOverlayProps {
 
 const STATUS_PILL_LABELS: Record<StatusInstance['kind'], string> = {
   regen: '回春',
-  crit_up: '暴击↑',
+  crit_up: '锐意',
   resist_up: '全抗↑',
   taunt: '嘲讽',
   guard: '护持',
   pierce: '破甲',
   atk_up: '灵盛',
-  hit_up: '命中↑',
-  evasion_up: '身法↑',
+  hit_up: '凝神',
+  evasion_up: '轻身',
   stun_resist: '抗晕',
-  shield_thorns: '盾刺',
+  shield_thorns: '反震',
   next_damage_up: '蓄势',
   burn: '灼烧',
   slow: '迟缓',
@@ -27,7 +27,7 @@ const STATUS_PILL_LABELS: Record<StatusInstance['kind'], string> = {
   stun: '眩晕',
   resist_down: '破抗',
   atk_down: '灵衰',
-  evasion_down: '身法↓',
+  evasion_down: '沉滞',
   damage_taken_up: '易伤',
 };
 

@@ -20,7 +20,7 @@ function hashShopSeed(rngSeed: number, nodeId: string, tier: ExpeditionTier): nu
   return (hash >>> 0) || 1;
 }
 
-/** 秘境商店确定性陈列：按 (rngSeed, nodeId, tier) 抽取最多 limit 件不重复法宝（同节点重开不刷新） */
+/** 秘境宝肆确定性陈列：按 (rngSeed, nodeId, tier) 抽取最多 limit 件不重复法宝（同节点重开不刷新） */
 export function getDungeonShopStock(
   rngSeed: number,
   nodeId: string,
@@ -60,7 +60,7 @@ export function getDungeonShopStock(
   return picked;
 }
 
-/** 秘境商店（严格对齐 UI_VISUAL_SYSTEM v2.0 与四档品阶规范）：最多 4 件法宝纯图标陈列阵 + 中文效果悬停 */
+/** 秘境宝肆（严格对齐 UI_VISUAL_SYSTEM v2.0 与四档品阶规范）：最多 4 件法宝纯图标陈列阵 + 中文效果悬停 */
 export function ShopModal({ onClose }: { onClose: () => void }): JSX.Element {
   const save = useGameStore((state) => state.save);
   const buyTreasure = useGameStore((state) => state.buyTreasure);
@@ -145,7 +145,7 @@ export function ShopModal({ onClose }: { onClose: () => void }): JSX.Element {
             })}
           </div>
           <div className="shop-modal-foot">
-            <VermilionSealButton style={{ marginLeft: 'auto' }} onClick={onClose}>离开商店</VermilionSealButton>
+            <VermilionSealButton style={{ marginLeft: 'auto' }} onClick={onClose}>辞别宝肆</VermilionSealButton>
           </div>
         </div>
       </div>

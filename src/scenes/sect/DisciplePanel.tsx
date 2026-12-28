@@ -22,6 +22,8 @@ import { SpiritRootBadge } from '../../ui/primitives/SpiritRootBadge';
 import { ElementIcon, StatIcon } from '../../ui/widgets/AttributeIcons';
 import { TraitBadge } from '../../ui/widgets/TraitBadge';
 import { selectRoster, selectRosterCap, spiritRootTierOf } from '../../store/selectors';
+import { REALM_PERKS, formatRealmName, isBreakthroughReady } from '../../modules/disciples/RealmSystem';
+import { BreakthroughModal } from './BreakthroughModal';
 import { getSkillAssetKey, getTreasureAssetKey } from '../../data/manifests/assetRegistry';
 import type { AssetKey } from '../../core/types/asset.types';
 import type { ElementType } from '../../core/types/common.types';
@@ -58,7 +60,7 @@ function buildSkillTooltipContent(skill: SkillDef, level: number, caster?: Skill
   return (
     <div className="ink-skill-tooltip-list">
       <div>
-        {ELEMENT_LABELS[skill.element]}系 · 行动点 {pres.ap} · {pres.cdText}
+        {ELEMENT_LABELS[skill.element]}系 · 灵气 {pres.ap} · {pres.cdText}
       </div>
       <div className="ink-skill-tooltip-pos">
         <SkillSlotDiagram skill={skill} showText />
@@ -174,6 +176,7 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
   const advanceTutorial = useGameStore((state) => state.advanceTutorial);
   const [editingSlot, setEditingSlot] = useState<0 | 1 | 2 | null>(null);
   const [dragOverSlot, setDragOverSlot] = useState<0 | 1 | 2 | null>(null);
+  const [breakthroughOpen, setBreakthroughOpen] = useState(false);
 
   const isRecruitCandidate = !save?.disciples[discipleId];
   const disciple = save?.disciples[discipleId] ?? save?.recruitPool.find((candidate) => candidate.id === discipleId);
@@ -202,6 +205,10 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
   const expProg = getDiscipleExpProgress(disciple.level, disciple.exp);
   const daoVal = toNonNegInt(currentDaoHeart - DAO_HEART_MIN);
   const daoMax = DAO_HEART_MAX - DAO_HEART_MIN;
+  const realmName = formatRealmName(disciple.level);
+  const breakthroughReady = !isRecruitCandidate && !inCombat && disciple.status !== 'dead' && isBreakthroughReady(disciple);
+  const canBreakthroughInSect = breakthroughReady && disciple.status === 'idle' && !save.activeExpedition;
+  const realmPerks = disciple.realmPerks ?? [];
 
   const toggleSkill = (skillId: string): void => {
     if (locked) return;
@@ -257,11 +264,17 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
         <header className="ink-modal-head">
           <span className="ink-row" style={{ gap: 12 }}>
             <strong>{disciple.name}</strong>
-            <span className="ink-badge">Lv.{toNonNegInt(disciple.level)}</span>
+            <span className="ink-badge">{realmName}</span>
             <SpiritRootBadge element={disciple.element} tier={tier} size="md" />
             {isRecruitCandidate && <span className="ink-badge">前院待选</span>}
             {inCombat && <span className="ink-badge danger">战斗中</span>}
             {!isRecruitCandidate && !inCombat && save.activeExpedition && <span className="ink-badge danger">秘境中</span>}
+            {breakthroughReady && (
+              <span className="ink-badge breakthrough-ready-badge">可破境 · 待闭关</span>
+            )}
+            {disciple.tribulationLuck === true && (
+              <span className="ink-badge tribulation-luck-badge">渡劫机缘</span>
+            )}
           </span>
           <button type="button" className="ink-close" onClick={handleClose} aria-label="关闭">
             ×
@@ -273,6 +286,11 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
             <div className={`ink-portrait el-${disciple.element}`}>
               <InkAssetImage assetKey={standKey} transparent hideLabel />
             </div>
+            {canBreakthroughInSect && (
+              <VermilionSealButton onClick={() => setBreakthroughOpen(true)}>
+                闭关破境 · {realmName}
+              </VermilionSealButton>
+            )}
             {isRecruitCandidate ? (
               <VermilionSealButton
                 ghost
@@ -617,15 +635,36 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
                 ))}
               </div>
             </div>
+
+            <div className="ink-divider" />
+            <div className="ink-section-title">破境命格</div>
+            <div className="disciple-realm-perks">
+              {realmPerks.length === 0 && <span className="ink-muted">尚未觉醒破境命格（问心雷劫成功可觉醒）</span>}
+              {realmPerks.map((perkId) => {
+                const perk = REALM_PERKS[perkId];
+                if (!perk) return null;
+                return (
+                  <div key={perkId} className="disciple-realm-perk">
+                    <strong>{perk.name}</strong>
+                    <span>{perk.effectText}</span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
     </div>
   );
 
-  if (inline) return panel;
+  const breakthroughModal = breakthroughOpen ? (
+    <BreakthroughModal discipleId={discipleId} onClose={() => setBreakthroughOpen(false)} />
+  ) : null;
+
+  if (inline) return <>{panel}{breakthroughModal}</>;
   return (
     <div className={outerMaskClass} onClick={handleClose}>
       {panel}
+      {breakthroughModal}
     </div>
   );
 }

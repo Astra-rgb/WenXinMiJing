@@ -599,7 +599,7 @@ describe('SPEC-049：新手引导全流程 store 闭环（零死锁）', () => {
     store().setTutorialStep('map_visit_shop');
     expect(store().save!.tutorial?.step).toBe('map_visit_shop');
 
-    // 9) 前往秘境商店 → 关闭商店（对应 ExpeditionScene 保护 → 营地）
+    // 9) 前往秘境宝肆 → 关闭商店（对应 ExpeditionScene 保护 → 营地）
     store().moveToNode(TUTORIAL_NODE_IDS.shop);
     expect(store().save!.activeExpedition!.currentNodeId).toBe(TUTORIAL_NODE_IDS.shop);
     store().setTutorialStep('map_visit_camp');
@@ -675,7 +675,7 @@ describe('SPEC-049：新手引导全流程 store 闭环（零死锁）', () => {
   });
 });
 
-describe('SPEC-050：序章教学局免分粮判定', () => {
+describe('SPEC-050：序章教学局免扎营分食判定', () => {
   it('序章连续踏入 3 个新节点不触发 FOOD_CHECK 饿肚子扣道心；同配置非教学局会触发', () => {
     const { save, partyIds } = tutorialSaveWithExpedition();
     const startHearts = Object.fromEntries(partyIds.map((id) => [id, save.disciples[id].daoHeart]));

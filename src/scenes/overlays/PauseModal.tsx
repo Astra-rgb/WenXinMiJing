@@ -3,7 +3,7 @@ import { audioManager } from '../../services/AudioManager';
 import { VermilionSealButton } from '../../ui/primitives/VermilionSealButton';
 import { SCENE_IDS } from '../../core/constants/scene.constants';
 
-/** ESC 暂停菜单：音量、战斗倍速、Cut-in 精简开关、返回主菜单（进度一律本地自动保存） */
+/** ESC 暂停菜单：音量、战斗倍速、道心特写精简开关、退回卷首（进度一律本地自动保存） */
 export function PauseModal(): JSX.Element | null {
   const paused = useGameStore((state) => state.paused);
   const settings = useGameStore((state) => state.settings);
@@ -107,7 +107,7 @@ export function PauseModal(): JSX.Element | null {
           <section className="ink-modal-section">
             <h3 className="ink-modal-section-title">演出</h3>
             <label className="ink-row" style={{ justifyContent: 'space-between' }}>
-              <span className="ink-muted">Cut-in 精简（仅保留朱砂印）</span>
+              <span className="ink-muted">道心特写精简（仅留朱砂印）</span>
               <button
                 type="button"
                 className={`ink-btn${settings.cutInSimple ? ' active' : ''}`}
@@ -119,7 +119,7 @@ export function PauseModal(): JSX.Element | null {
           </section>
 
           <section className="ink-modal-section">
-            <h3 className="ink-modal-section-title">辅助工具</h3>
+            <h3 className="ink-modal-section-title">宗门典籍</h3>
             <div className="ink-row" style={{ gap: 8 }}>
               <button
                 type="button"
@@ -151,10 +151,10 @@ export function PauseModal(): JSX.Element | null {
               ghost
               onClick={() =>
                 requestConfirm({
-                  title: '返回主菜单',
-                  body: '当前进度已自动保存，返回主菜单后可继续问心。',
-                  confirmLabel: '返回主菜单',
-                  cancelLabel: '继续游戏',
+                  title: '退回卷首',
+                  body: '当前进度已自动保存，退回卷首后可续入问心。',
+                  confirmLabel: '退回卷首',
+                  cancelLabel: '续入问心',
                   onConfirm: () => {
                     persist();
                     setPaused(false);
@@ -163,9 +163,9 @@ export function PauseModal(): JSX.Element | null {
                 })
               }
             >
-              返回主菜单
+              退回卷首
             </VermilionSealButton>
-            <VermilionSealButton onClick={() => setPaused(false)}>继续游戏</VermilionSealButton>
+            <VermilionSealButton onClick={() => setPaused(false)}>续入问心</VermilionSealButton>
           </div>
         </div>
       </div>

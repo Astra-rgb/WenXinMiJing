@@ -528,7 +528,7 @@ export const TUTORIAL_NODE_IDS = {
   boss: 'tut_boss',
 } as const;
 
-/** 新手引导单线 5 节点序章秘境：入山口 → 宝箱 → 秘境商店 → 营地 → 试炼首领 */
+/** 新手引导单线 5 节点序章秘境：入画口 → 古匣 → 秘境宝肆 → 山石歇处 → 试炼首领 */
 export function generateTutorialMap(): Record<string, MapNode> {
   const node = (id: string, layer: number, type: MapNode['type'], nextIds: string[], opts: { visited?: boolean; unlocked?: boolean } = {}): MapNode => ({
     id,

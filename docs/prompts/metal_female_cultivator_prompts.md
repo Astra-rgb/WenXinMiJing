@@ -3,7 +3,7 @@
 > **规范依据**：[全局美术规范（Art Style Guide）](file:///f:/AIGame/WenXinMiJing/docs/WXMJ_ArtStyleGuide.md) ｜ [游戏设计文档（GDD）](file:///f:/AIGame/WenXinMiJing/docs/WXMJgdd.md) ｜ [UI_UX_SPEC.md](file:///f:/AIGame/WenXinMiJing/docs/UI_UX_SPEC.md)  
 > **全套已定标母本（Style Anchors，共 11 张）**：[金女修站立立绘.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修站立立绘.jpeg) ｜ [金女修战斗准备.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修战斗准备.jpeg) ｜ [金女修攻击.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修攻击.jpeg) ｜ [金女修受击.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修受击.jpeg) ｜ [金女修濒死拄剑.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修濒死拄剑.jpeg) ｜ [金女修吃药.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修吃药.jpeg) ｜ [金女修半身.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修半身.jpeg) ｜ [金女修道心通明.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修道心通明.jpeg) ｜ [金女修入魔.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修入魔.jpeg) ｜ [金女修魔化.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修魔化.jpeg) ｜ [金女修阵亡.jpeg](file:///f:/AIGame/WenXinMiJing/参考图/金女修阵亡.jpeg)
 
-依据最新修订的 [WXMJ_ArtStyleGuide.md](file:///f:/AIGame/WenXinMiJing/docs/WXMJ_ArtStyleGuide.md#L37-L94) 第三章与第五章资产边界（已取消独立绘制`施法`、`逃跑/撤退`、`行走/移动`），金属性女修**必须单独出图的画面精简为 9 类 11 张**（6 核心姿态 + 半身头像 + 3 道心大特写 + 阵亡遗物占位），现已**全部完成定标**，后续可直接作为木/水/火/土四系弟子的扩产复用提示词模板；其余施法、换位、逃跑、魔化战斗态、心魔镜像、眩晕/护盾等异常态均走程序/Shader 复用，无需出图。
+依据最新修订的 [WXMJ_ArtStyleGuide.md](file:///f:/AIGame/WenXinMiJing/docs/WXMJ_ArtStyleGuide.md#L37-L94) 第三章与第五章资产边界（已取消独立绘制`施法`、`遁走/撤退`、`行走/移动`），金属性女修**必须单独出图的画面精简为 9 类 11 张**（6 核心姿态 + 半身头像 + 3 道心大特写 + 阵亡遗物占位），现已**全部完成定标**，后续可直接作为木/水/火/土四系弟子的扩产复用提示词模板；其余施法、换位、遁走、魔化战斗态、心魔镜像、眩晕/护盾等异常态均走程序/Shader 复用，无需出图。
 
 本版已根据 Banana 实测反馈完成全套 **v3.1 校准**：
 1. 全面清零“立绘 / 横版 / 2D / 侧视图 / illustration / sprite”等数码游戏原画触发词，回归纯粹传统手绘水墨淡彩语境；
@@ -448,7 +448,7 @@
 1. **已取消独立出图的三类动作**：
    - **`施法`**：复用 `02 战斗准备` 或 `03 攻击` 姿态 + 对应五行水墨技能 VFX 叠层；
    - **`换位 / 行走`**：秘境探索通过舆图印记推进；战斗中 1 AP 主动换位复用 `02 战斗准备` 姿态 + 水平位移动画与淡墨残影；
-   - **`战斗逃跑 / 撤退`**：触发逃跑时全队以现行姿态整体向左水墨淡出转场 + 弹出「战斗逃跑」结算印章横幅。
+   - **`战斗遁走 / 撤退`**：触发遁走时全队以现行姿态整体向左水墨淡出转场 + 弹出「战斗遁走」结算印章横幅。
 2. **破碎·魔化转敌方阵营姿态 & 终局 Boss P2「心魔镜像」**：直接取 `02–06` 常规战斗姿态**水平镜像（朝左）** + Shader 压暗去饱和 + 焦墨/低饱和暗魔紫（`#9333EA` 降饱和）破墨描边与眼尾绛红墨晕；「心魔镜像」额外叠加半透明水墨残影与裂墨边缘。
 3. **通明（+100）与蒙尘（-100）常态战斗表现**：除已单独定标的 `08a/08b` 觉醒大特写外，日常战斗姿态通过滤镜压暗/淡青白飞白气韵与眼尾淡绛红叠层实现，不可加高饱和霓虹光环。
 4. **异常与防御态（眩晕/定身/灼烧/护盾/嘲讽/援护）**：复用 `02 战斗准备` 或 `04 受击` 姿态 + 头顶 24–32px 水墨状态小图标与 VFX 叠层；选技目标与 `W` 换位队友高亮由程序在脚下叠加动态朱砂光圈。

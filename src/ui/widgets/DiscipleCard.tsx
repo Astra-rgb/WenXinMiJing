@@ -9,6 +9,7 @@ import { spiritRootTierOf } from '../../store/selectors';
 import { getDiscipleExpProgress } from '../../modules/sect/SettlementService';
 import { DAO_HEART_MAX, DAO_HEART_MIN } from '../../core/constants/combat.constants';
 import { getDaoHeartPhase } from '../../modules/disciples/DaoHeartSystem';
+import { formatRealmName, isBreakthroughReady } from '../../modules/disciples/RealmSystem';
 
 const STATUS_LABEL: Record<Disciple['status'], string> = {
   idle: '',
@@ -52,6 +53,8 @@ export function DiscipleCard({ disciple, onClick, active, illegal, draggable, on
   const daoText = disciple.daoHeart > 0 ? `+${disciple.daoHeart}` : `${disciple.daoHeart}`;
   const statusHint = STATUS_LABEL[disciple.status];
   const canDrag = draggable === true;
+  const realmName = formatRealmName(disciple.level);
+  const breakthroughReady = disciple.status !== 'dead' && isBreakthroughReady(disciple);
 
   return (
     <button
@@ -72,6 +75,7 @@ export function DiscipleCard({ disciple, onClick, active, illegal, draggable, on
         <span className="ink-card-head">
           <span className="ink-card-name">{disciple.name}</span>
           {statusHint && <span className="ink-card-status">{statusHint}</span>}
+          {breakthroughReady && <span className="ink-card-breakthrough" title="经验已满瓶颈，可返宗闭关破境">可破境</span>}
         </span>
         <span className="ink-card-root">
           <SpiritRootBadge element={disciple.element} tier={tier} />
@@ -92,11 +96,11 @@ export function DiscipleCard({ disciple, onClick, active, illegal, draggable, on
 
       <Tooltip
         placement="left"
-        title={`Lv.${disciple.level} 经验`}
-        content={expProg.isMax ? '已达当前最高境界（Lv.6 满级）' : `当前阶段经验 ${expProg.current} / ${expProg.max}`}
+        title={`${realmName} 经验`}
+        content={expProg.isMax ? '已达当前最高境界（元婴期满境）' : `当前阶段经验 ${expProg.current} / ${expProg.max}`}
       >
         <span className="ink-card-exp-col">
-          <span className="ink-card-lv">Lv.{disciple.level}</span>
+          <span className="ink-card-lv">{realmName}</span>
           <BrushProgressBar
             orientation="vertical"
             value={expProg.current}

@@ -69,7 +69,7 @@ export const EVENT_LIST: readonly ExpeditionEventDef[] = [
       {
         id: 'rescue',
         label: '分粮相救',
-        costSummary: '耗干粮 ×2（不足改耗回血丹 ×1）',
+        costSummary: '耗干粮 ×2（不足改耗回春丹 ×1）',
         rewardSummary: '获 1 件普通宝物 + 前院追加 1 名玄阶起散修',
       },
       {

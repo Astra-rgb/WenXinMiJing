@@ -510,7 +510,7 @@ describe('SPEC-043：无音频环境静默安全与 attachAudioToBus 事件映�
     const detach = attachAudioToBus(bus);
     const spy = vi.spyOn(audioManager, 'play');
 
-    bus.emit({ type: 'SKILL_CAST', unitId: 'p1', label: '火弹术' });
+    bus.emit({ type: 'SKILL_CAST', unitId: 'p1', label: '赤焰诀' });
     expect(spy).not.toHaveBeenCalled();
     bus.emit({ type: 'DAMAGE', unitId: 'e1', value: 12 });
     expect(spy).toHaveBeenLastCalledWith('hit_fire');

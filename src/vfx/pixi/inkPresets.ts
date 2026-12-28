@@ -25,7 +25,7 @@ export function resolveBuffVisualVariant(
   }
   if (effectKind === 'shield_ward') {
     if (skillName === '不动如山' || statusKinds.includes('taunt')) return 'shield_taunt';
-    if (skillName === '树皮硬化') return 'shield_wood';
+    if (skillName === '古皮凝甲') return 'shield_wood';
     return 'shield_earth';
   }
   if (effectKind === 'dao_bless') {
@@ -60,7 +60,7 @@ const SKILL_AP_BY_NAME: Record<string, number> = Object.fromEntries(
   SKILL_LIST.map((s) => [s.name, s.ap] as const),
 );
 
-const HEAVY_MONSTER_SKILLS = new Set(['裂地咆哮', '蛮力冲撞']);
+const HEAVY_MONSTER_SKILLS = new Set(['裂地咆哮', '裂石冲撞']);
 
 /** 根据技能消耗或暴击判定视觉体量分级：1-2 灵气基础技紧凑凌厉，3-4 重击，5-6/暴击终结级 */
 export function resolveSkillVfxTier(skillName?: string, isCrit?: boolean): SkillVfxTier {
@@ -386,17 +386,17 @@ export const INK_EFFECT_PRESETS: Record<CombatEffectKind, InkEffectPreset> = {
 const SKILL_NAME_ARCHETYPE: Record<string, SkillArchetype> = {
   // 金系
   庚金剑气: 'metal_crescent',
-  突进斩: 'metal_crescent',
+  破风斩: 'metal_crescent',
   破甲锥: 'metal_pierce',
   飞剑穿云: 'metal_pierce',
   太白诛仙剑: 'metal_storm',
   // 火系（含妖狐火弹）
-  火弹术: 'fire_fireball',
+  赤焰诀: 'fire_fireball',
   狐火弹: 'fire_fireball',
   火雨流星: 'fire_meteor',
   烈焰横扫: 'fire_inferno',
   引火焚身: 'fire_inferno',
-  火海蔓延: 'fire_inferno',
+  业火燎原: 'fire_inferno',
   焚天煮海: 'fire_inferno',
   // 木系（含腐木藤蔓）
   青藤鞭: 'wood_vine',
@@ -406,11 +406,11 @@ const SKILL_NAME_ARCHETYPE: Record<string, SkillArchetype> = {
   迷魂花粉: 'wood_pollen',
   // 水系
   玄冰箭: 'water_ice',
-  潮汐退避: 'water_wave',
+  踏浪回身: 'water_wave',
   // 土系（含魔猿重击）
   崩山拳: 'earth_quake',
-  地裂冲击: 'earth_quake',
-  蛮力冲撞: 'earth_quake',
+  裂地崩: 'earth_quake',
+  裂石冲撞: 'earth_quake',
   狂猿捶胸: 'earth_quake',
   裂地咆哮: 'earth_quake',
   // 浊墨/妖兽

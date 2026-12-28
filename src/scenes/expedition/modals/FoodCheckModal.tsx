@@ -14,7 +14,7 @@ export function FoodCheckModal({ starved, required, onClose }: FoodCheckModalPro
     <div className="ink-modal-mask">
       <div className="ink-modal narrow">
         <header className="ink-modal-head">
-          <span>分粮判定</span>
+          <span>扎营分食</span>
           <button type="button" className="ink-close" onClick={onClose} aria-label="关闭">
             ×
           </button>
@@ -26,7 +26,7 @@ export function FoodCheckModal({ starved, required, onClose }: FoodCheckModalPro
               <strong>每名存活弟子 {FOOD_PER_DISCIPLE_PER_CHECK} 份（共 {required} 份）</strong>
               <span>结果</span>
               <strong style={{ color: starved ? '#8f3229' : '#43603f' }}>
-                {starved ? '食物不足：全队道心 -30、生命 -20%' : '食物充足：全队道心 +15、生命 +15%'}
+                {starved ? '断粮困顿：全队道心 -30、生命 -20%' : '粮草充沛：全队道心 +15、生命 +15%'}
               </strong>
             </div>
           </XuanPanel>

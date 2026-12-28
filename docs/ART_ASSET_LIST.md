@@ -107,7 +107,7 @@
 | :--- | :--- | :---: | :--- |
 | 秘境宝箱（三态） | `关闭古朴铜木箱`、`开启散出淡玉光`、`伏击妖化裂变伸出枯藤魔爪`（3 张） | ⬜ P0 | `ExpeditionScene` 宝箱弹窗 |
 | 营地休整场景图 | 水墨山石古亭与微弱篝火蒲团 | ✅ | `scenes/camp_scene.jpeg` (`scene.camp`) |
-| 秘境商店场景与货郎 | 幽雾中挑灯笼的斗笠水墨货郎与木案法宝摊位 | ✅ | `scenes/shop_scene.jpeg` (`scene.shop`) |
+| 秘境宝肆场景与货郎 | 幽雾中挑灯笼的斗笠水墨货郎与木案法宝摊位 | ✅ | `scenes/shop_scene.jpeg` (`scene.shop`) |
 | 食物判定事件插图（两态） | `有食物补给` 与 `无食物饥寒`（2 张） | ⬜ P0 | 每 3 新节点食物判定弹窗 |
 
 ### 3.4 启动、加载、主菜单与结算封绘（8 张｜6 ✅ / 1 ⬜ P0 / 1 ⬜ P1）
@@ -117,7 +117,7 @@
 | 工作室水墨篆刻印章 | `BootScene` 启动页（1 秒淡入） | ⬜ P0 | P0 |
 | 标题主界面水墨悬崖深渊主封绘 | `TitleScene`（`scenes/title_main.jpeg` / `scene.title`） | ✅ | P0 |
 | 行草书体《问心秘境》主标题 Logo | `TitleScene` 竖排/居中透明底艺术字 | ✅ | `ui/title_logo.png` (`ui.title_logo`)，P0 |
-| 结算印章横幅：`战斗胜利`、`战斗逃跑`、`非战斗撤回宗门`、`全队魔化团灭/失败` | `SettlementModal`（4 张） | **4 ✅** | `ui/banner_{victory,flee,retreat,wipe}.jpeg` (`ui.banner.*`)，P0 |
+| 结算印章横幅：`战斗胜利`、`战斗遁走`、`非战斗撤回宗门`、`全队魔化团灭/失败` | `SettlementModal`（4 张） | **4 ✅** | `ui/banner_{victory,flee,retreat,wipe}.jpeg` (`ui.banner.*`)，P0 |
 | 结算印章横幅：`终局击败无相天魔通关` | `SettlementModal`（1 张） | ⬜ P1 | P1 |
 
 ### 3.5 道心觉醒 Cut-in 通用演出背景图（3 张｜3 ✅ 新增，满幅不透底）
@@ -153,24 +153,24 @@
 > **v4.0 规范说明**：本模块全部图标（除状态微标按需透底外）均属于无多层覆盖的槽位展示图标，统一采用**自带国画淡彩氛围背景的 `1:1` 满幅方图（不转透底）**。
 
 ### 5.1 五行技能图标（30 个｜全 ✅，自带五行意境底景）
-- **金系（6 ✅）**：`庚金剑气`、`破甲锥`、`飞剑穿云`、`锋芒毕露`、`突进斩`、`太白诛仙剑`（`icons/skill_metal_1..6.jpeg`，`icon.skill.metal_*`）
+- **金系（6 ✅）**：`庚金剑气`、`破甲锥`、`飞剑穿云`、`锋芒毕露`、`破风斩`、`太白诛仙剑`（`icons/skill_metal_1..6.jpeg`，`icon.skill.metal_*`）
 - **木系（6 ✅）**：`青藤鞭`、`回春术`、`荆棘缠绕`、`迷魂花粉`、`枯木逢春`、`万木囚笼`（`icons/skill_wood_1..6.jpeg`，`icon.skill.wood_*`）
-- **水系（6 ✅）**：`玄冰箭`、`甘霖咒`、`激流涌动`、`潮汐退避`、`沧澜神谕`、`天河倒灌`（`icons/skill_water_1..6.jpeg`，`icon.skill.water_*`）
-- **火系（6 ✅）**：`火弹术`、`烈焰横扫`、`火雨流星`、`引火焚身`、`火海蔓延`、`焚天煮海`（`icons/skill_fire_1..6.jpeg`，`icon.skill.fire_*`）
-- **土系（6 ✅）**：`崩山拳`、`不动如山`、`厚土护体`、`地裂冲击`、`铜墙铁壁`、`大地镇岳`（`icons/skill_earth_1..6.jpeg`，`icon.skill.earth_*`）
+- **水系（6 ✅）**：`玄冰箭`、`甘霖咒`、`激流涌动`、`踏浪回身`、`沧澜神谕`、`天河倒灌`（`icons/skill_water_1..6.jpeg`，`icon.skill.water_*`）
+- **火系（6 ✅）**：`赤焰诀`、`烈焰横扫`、`火雨流星`、`引火焚身`、`业火燎原`、`焚天煮海`（`icons/skill_fire_1..6.jpeg`，`icon.skill.fire_*`）
+- **土系（6 ✅）**：`崩山拳`、`不动如山`、`厚土护体`、`裂地崩`、`铜墙铁壁`、`大地镇岳`（`icons/skill_earth_1..6.jpeg`，`icon.skill.earth_*`）
 
 ### 5.2 四档法宝图标（52 件：20 ✅ 已带背景重做入库 + 32 ⬜ P1）
 
 | 品阶 | 全部法宝编号与名称（标 `[MVP]` 者为阶段一精选范围） | 数量分布 |
 | :--- | :--- | :--- |
-| **四档·黄级**<br>*(12 件)* | **✅ 已入库（6 件）**：`#8 精金指环`（`icons/treasure_refined_gold_ring.jpeg`）、`#1 粗铁护腕 [MVP]`（`treasure_rough_iron_bracer`）、`#2 磨砺短刃 [MVP]`（`treasure_honed_short_blade`）、`#4 轻灵靴 [MVP]`（`treasure_lightstep_boots`）、`#6 破军珠 [MVP]`（`treasure_army_breaker_orb`）、`#7 五色石 [MVP]`（`treasure_five_element_stone`），对应 `icon.treasure.<slug>`<br>**⬜ P1（6 件）**：`#3 鹰眼石`、`#5 灵狐尾`、`#9 青木手串`、`#10 寒水玉坠`、`#11 赤铜火令`、`#12 黄土镇石` | 6✅ / 6P1 |
+| **四档·黄级**<br>*(12 件)* | **✅ 已入库（6 件）**：`#8 精金指环`（`icons/treasure_refined_gold_ring.jpeg`）、`#1 玄铁护臂 [MVP]`（`treasure_rough_iron_bracer`）、`#2 淬锋短剑 [MVP]`（`treasure_honed_short_blade`）、`#4 青云履 [MVP]`（`treasure_lightstep_boots`）、`#6 破军珠 [MVP]`（`treasure_army_breaker_orb`）、`#7 五色石 [MVP]`（`treasure_five_element_stone`），对应 `icon.treasure.<slug>`<br>**⬜ P1（6 件）**：`#3 鹰眼石`、`#5 灵狐尾`、`#9 青木手串`、`#10 寒水玉坠`、`#11 赤铜火令`、`#12 黄土镇石` | 6✅ / 6P1 |
 | **三档·玄级**<br>*(12 件)* | **✅ 已入库（7 件）**：`#13 清心玉佩 [MVP]`（`icons/treasure_clear_heart_jade.jpeg`，业务 ID `treasure_013`）、`#15 聚灵葫 [MVP]`（`treasure_spirit_gourd`）、`#20 裂甲针 [MVP]`（`treasure_armor_piercing_needle`）、`#21 缚灵藤 [MVP]`（`treasure_spirit_binding_vine`）、`#22 净水瓶 [MVP]`（`treasure_pure_water_vase`）、`#23 助燃符 [MVP]`（`treasure_kindling_talisman`）、`#24 定岳印 [MVP]`（`treasure_mountain_stabilizer_seal`），对应 `icon.treasure.<slug>`<br>**⬜ P1（5 件）**：`#14 疾风履`、`#16 避毒囊`、`#17 探幽灯`、`#18 辟谷丹囊`、`#19 护心镜` | 7✅ / 5P1 |
-| **二档·地级**<br>*(16 件)* | **✅ 已入库（6 件）**：`#31 庚金剑匣 [MVP]`（`icons/treasure_gengjin_sword_case.jpeg`，业务 ID `treasure_031`）、`#25 替死稻草人 [MVP]`（`treasure_substitute_straw_doll`）、`#28 乾坤小袋 [MVP]`（`treasure_qiankun_pouch`）、`#33 翠玉生机枝 [MVP]`（`treasure_jade_vitality_branch`）、`#37 离火琉璃盏 [MVP]`（`treasure_lihuo_glazed_lamp`）、`#39 玄武重盾 [MVP]`（`treasure_xuanwu_heavy_shield`），对应 `icon.treasure.<slug>`<br>**⬜ P1（10 件）**：`#26 燃血剑穗`、`#27 凝神香炉`、`#29 嗜血魔刃`、`#30 镇魂铃`、`#32 破阵金枪`、`#34 迷踪木偶`、`#35 沧溟水珠`、`#36 寒江雪扇`、`#38 焚骨火轮`、`#40 息壤护符` | 6✅ / 10P1 |
+| **二档·地级**<br>*(16 件)* | **✅ 已入库（6 件）**：`#31 庚金剑匣 [MVP]`（`icons/treasure_gengjin_sword_case.jpeg`，业务 ID `treasure_031`）、`#25 替命草人 [MVP]`（`treasure_substitute_straw_doll`）、`#28 乾坤小袋 [MVP]`（`treasure_qiankun_pouch`）、`#33 翠玉生机枝 [MVP]`（`treasure_jade_vitality_branch`）、`#37 离火琉璃盏 [MVP]`（`treasure_lihuo_glazed_lamp`）、`#39 玄武重盾 [MVP]`（`treasure_xuanwu_heavy_shield`），对应 `icon.treasure.<slug>`<br>**⬜ P1（10 件）**：`#26 燃血剑穗`、`#27 凝神香炉`、`#29 嗜血魔刃`、`#30 镇魂铃`、`#32 破阵金枪`、`#34 迷踪木偶`、`#35 沧溟水珠`、`#36 寒江雪扇`、`#38 焚骨火轮`、`#40 息壤护符` | 6✅ / 10P1 |
 | **一档·天级**<br>*(12 件)* | **✅ 已入库（1 件）**：`#41 太虚八卦镜`（`icons/treasure_taixu_bagua_mirror.jpeg`）<br>**⬜ P1（11 件）**：`#42 无极乾坤袋`、`#43 诛仙剑意令`、`#44 太白碎星梭`、`#45 建木神枝`、`#46 万毒妖莲`、`#47 天河定海珠`、`#48 弱水三千卷`、`#49 南明离火印`、`#50 朱雀焚天羽`、`#51 后土载物鼎`、`#52 翻天印` | 1✅ / 0P0 / 11P1 |
 
 ### 5.3 非装备行囊道具与货币（11 枚｜全 ✅）
 - **核心补给（2 ✅）**：`干粮/食物`（×8，`icons/item_food.jpeg`）、`破障珠`（×3，`icons/item_ward_orb.jpeg`）
-- **战斗丹药（3 ✅）**：`回血丹`（白瓷红绳瓶，`icons/item_potion_heal.jpeg`）、`清心丹`（浅玉青葫芦瓶，`icons/item_potion_clarity.jpeg`）、`净厄丹`（月白花青净瓶，`icons/item_potion_purge.jpeg`）
+- **战斗丹药（3 ✅）**：`回春丹`（白瓷红绳瓶，`icons/item_potion_heal.jpeg`）、`清心丹`（浅玉青葫芦瓶，`icons/item_potion_clarity.jpeg`）、`净厄丹`（月白花青净瓶，`icons/item_potion_purge.jpeg`）
 - **宝箱宝物（5 ✅）**：`灵玉碎屑`(80/×4，`icons/item_relic_jade_fragment.jpeg`)、`古宗玉简`(150/×3，`icons/item_relic_ancient_scroll.jpeg`)、`青铜灵鼎`(260/×2，`icons/item_relic_bronze_tripod.jpeg`)、`千年灵芝`(420/×2，`icons/item_relic_millennium_lingzhi.jpeg`)、`太古玄璧`(750/×1，`icons/item_relic_primeval_jade.jpeg`)
 - **宗门货币（1 ✅）**：`灵石`（六棱青白晶石，`icons/item_spirit_stone.jpeg`，`icon.item.spirit_stone`）
 
@@ -204,7 +204,7 @@
 ## 模块七：程序复用免出图边界
 
 - **程序 / Shader 复用（严禁重绘）**：
-  - 弟子 `吃药/服丹`、`施法`、`换位/行走`、`战斗逃跑` 四类取消姿态（服丹复用 `战斗准备` 姿态 + 丹药飘字/淡墨气韵特效）；
+  - 弟子 `吃药/服丹`、`施法`、`换位/行走`、`战斗遁走` 四类取消姿态（服丹复用 `战斗准备` 姿态 + 丹药飘字/淡墨气韵特效）；
   - 魔化（`-200`）转敌方阵营姿态 & Boss P2「心魔镜像」（原战斗姿态 `scaleX(-1)` 水平镜像 + 压暗去饱和 + 暗魔紫破墨边 + 残影）；
   - 战斗异常/防御态（眩晕/定身/灼烧/护盾/嘲讽/援护）叠层；
   - 已访问地图节点（`grayscale(0.7) opacity(0.55)`）；

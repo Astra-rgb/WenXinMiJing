@@ -76,7 +76,7 @@ function daoPhaseBadgeOf(unit: CombatUnit): DaoPhaseBadge | null {
   };
 }
 
-/** 顶栏：大回合 / 行动轴 / 迷障悬停 / 倍速 / 逃跑 / 战斗日志 */
+/** 顶栏：回合 / 行动轴 / 迷障悬停 / 倍速 / 遁走 / 战斗日志 */
 export function CombatTopBar(): JSX.Element | null {
   const combat = useGameStore((state) => state.combat);
   const save = useGameStore((state) => state.save);
@@ -104,7 +104,7 @@ export function CombatTopBar(): JSX.Element | null {
 
   return (
     <div className="ink-topbar combat-topbar" style={{ position: 'relative', zIndex: 20 }}>
-      <span className="ink-topbar-title">大回合 {combat.round}</span>
+      <span className="ink-topbar-title">第 {combat.round} 回合</span>
       <ActionTimeline
         units={combat.units}
         turnOrder={combat.turnOrder}
@@ -130,16 +130,16 @@ export function CombatTopBar(): JSX.Element | null {
         className="ink-btn"
         onClick={() =>
           requestConfirm({
-            title: '撤离战斗',
-            body: '逃跑将全队道心 -40，并返回舆图（本次战斗奖励放弃）。',
-            confirmLabel: '确认逃跑',
+            title: '借雾遁走',
+            body: '遁走将全队道心 -40，并返回舆图（本次战斗奖励放弃）。',
+            confirmLabel: '决意遁走',
             cancelLabel: '继续战斗',
             bannerKey: 'ui.banner.flee',
             onConfirm: fleeBattle,
           })
         }
       >
-        逃跑
+        遁走
       </button>
 
       {logOpen && (
@@ -336,7 +336,7 @@ export function CombatBottomBar({ pendingPotion, onSelectPotion }: CombatBottomB
               const tooltipContent = (
                 <div className="ink-skill-tooltip-list">
                   <div>
-                    {ELEMENT_LABELS[skill.element]}系 · 行动点 {presentation.ap} · {presentation.cdText}
+                    {ELEMENT_LABELS[skill.element]}系 · 灵气 {presentation.ap} · {presentation.cdText}
                   </div>
                   <div className="ink-skill-tooltip-pos">
                     <SkillSlotDiagram skill={skill} currentPosition={active.position} showText />
@@ -346,7 +346,7 @@ export function CombatBottomBar({ pendingPotion, onSelectPotion }: CombatBottomB
                   ))}
                   {liveCdText && <div className="ink-skill-tooltip-warn">{liveCdText}</div>}
                   {!slotOk && <div className="ink-skill-tooltip-warn">当前站位 {active.position} 号位不可施放</div>}
-                  {slotOk && cooldown === 0 && !apOk && <div className="ink-skill-tooltip-warn">行动点不足（需 {presentation.ap}）</div>}
+                  {slotOk && cooldown === 0 && !apOk && <div className="ink-skill-tooltip-warn">灵气不足（需 {presentation.ap}）</div>}
                   {slotOk && cooldown === 0 && apOk && !hasTarget && (
                     <div className="ink-skill-tooltip-warn">{avail.reasonText}</div>
                   )}
@@ -395,7 +395,7 @@ export function CombatBottomBar({ pendingPotion, onSelectPotion }: CombatBottomB
               className={`ink-btn${swapMode ? ' active' : ''}`}
               disabled={resolving || !isPlayerTurn || swapBlocked}
               onClick={toggleSwapMode}
-              title={swapBlocked ? '行动点不足或被定身' : '点击后选择相邻队友'}
+              title={swapBlocked ? '灵气不足或被定身' : '点击后选择相邻队友'}
             >
               换位 ({swapCost}灵气 · W)
             </button>

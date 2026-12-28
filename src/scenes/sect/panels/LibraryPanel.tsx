@@ -247,7 +247,7 @@ export function LibraryPanel(): JSX.Element {
                   const tooltipContent = (
                     <div className="ink-skill-tooltip-list">
                       <div>
-                        {ELEMENT_LABELS[skill.element]}系 · 行动点 {curPres.ap} · {curPres.cdText}
+                        {ELEMENT_LABELS[skill.element]}系 · 灵气 {curPres.ap} · {curPres.cdText}
                       </div>
                       <div className="ink-skill-tooltip-pos">
                         <SkillSlotDiagram skill={skill} showText />
@@ -255,7 +255,7 @@ export function LibraryPanel(): JSX.Element {
                       <div>当前：{curPres.fullLines.join('；')}</div>
                       {!isMax && nextPres ? (
                         <div style={{ color: '#9e3226', fontWeight: 600 }}>
-                          升至 Lv.{nextLevel}：行动点 {nextPres.ap} · {nextPres.cdCompact} · {nextPres.fullLines.join('；')}（{finalCost} 灵石）
+                          升至 Lv.{nextLevel}：灵气 {nextPres.ap} · {nextPres.cdCompact} · {nextPres.fullLines.join('；')}（{finalCost} 灵石）
                         </div>
                       ) : (
                         <div className="ink-muted">已达最高等级</div>
@@ -303,7 +303,7 @@ export function LibraryPanel(): JSX.Element {
                     const tooltipContent = (
                       <div className="ink-skill-tooltip-list">
                         <div>
-                          {ELEMENT_LABELS[skill.element]}系 · 行动点 {pres.ap} · {pres.cdText}
+                          {ELEMENT_LABELS[skill.element]}系 · 灵气 {pres.ap} · {pres.cdText}
                         </div>
                         <div className="ink-skill-tooltip-pos">
                           <SkillSlotDiagram skill={skill} showText />

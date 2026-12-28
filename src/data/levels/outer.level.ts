@@ -18,7 +18,7 @@ export interface LevelDef {
   totalNodes: number;
 }
 
-/** 外围秘境终点 Boss 节点（9 层 20 节点） */
+/** 外围秘境镇境大妖节点（9 层 20 节点） */
 export const OUTER_BOSS_NODE_ID = 'n19';
 
 const template: LevelTemplateNode[] = [

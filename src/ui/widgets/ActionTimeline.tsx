@@ -11,7 +11,7 @@ export interface ActionTimelineProps {
   avatarOf?: (unitId: string) => AssetKey | null;
 }
 
-/** 速度行动轴：区分敌我阵营、本大回合已动/待动，当前行动者以朱砂落印标记 */
+/** 速度行动轴：区分敌我阵营、本回合已动/待动，当前行动者以朱砂落印标记 */
 export function ActionTimeline({ units, turnOrder, activeUnitId, nameOf, positionBadge, avatarOf }: ActionTimelineProps): JSX.Element {
   const byId = new Map(units.map((unit) => [unit.unitId, unit]));
   const activeIndex = activeUnitId ? turnOrder.indexOf(activeUnitId) : -1;

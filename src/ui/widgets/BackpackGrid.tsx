@@ -18,7 +18,7 @@ export interface BackpackGridProps {
   potionCooldowns?: Record<string, number>;
   interactive?: boolean;
   activeAp?: number;
-  /** 战斗中快捷使用破障珠（不受灵气/冷却限制） */
+  /** 战斗中快捷使用破障珠（不受灵气/调息限制） */
   onUseWardOrb?: () => void;
   /** 悬停末尾操作提示，默认「点击丢弃」；战前商店传入「点击退回」 */
   discardHint?: string;
@@ -40,7 +40,7 @@ function slotTooltipMeta(slot: BackpackSlot, activeAp?: number, wardOrbUsable = 
         ? '干粮：每 4 节点消耗，未用完返程按 40% 回收'
         : item.kind === 'ward_orb'
           ? '破障珠：使用可降低迷障 25 点'
-          : '丹药：战斗中点击服用，消耗 1 灵气，各自独立 1 冷却');
+          : '丹药：战斗中点击服用，消耗 1 灵气，各自独立 1 调息');
     return {
       name: item.name,
       content: `${hint}；单价 ${item.price} 灵石${insufficientAp ? '；当前灵气不足' : ''}`,

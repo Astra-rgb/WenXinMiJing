@@ -21,6 +21,7 @@ import { describeTreasure } from '../../data/treasurePresenter';
 import { Tooltip } from '../../ui/primitives/Tooltip';
 import { canEnterTier, getExpeditionProfile } from '../../modules/sect/SectManager';
 import { getMiasmaTier } from '../../modules/expedition/MiasmaSystem';
+import { formatRealmName } from '../../modules/disciples/RealmSystem';
 import { VermilionSealButton } from '../../ui/primitives/VermilionSealButton';
 import { InkAssetImage } from '../../ui/primitives/InkAssetImage';
 import { InkCanvasLayer } from '../../vfx/InkCanvasLayer';
@@ -51,7 +52,7 @@ const BOUNTY_META: Record<SelectableObjectiveType, { name: string; condition: st
   },
   slay_elite: {
     name: '诛灭终敌',
-    condition: '走完 9 层并击败终点 Boss',
+    condition: '走完 9 层并击败镇境大妖',
   },
 };
 
@@ -110,7 +111,7 @@ export function ExpeditionPrepScene(): JSX.Element {
   if (!save || !profile) {
     return (
       <div className="wxmj-scene" style={{ display: 'grid', placeItems: 'center' }}>
-        <VermilionSealButton onClick={() => setScene(SCENE_IDS.title)}>返回主菜单</VermilionSealButton>
+        <VermilionSealButton onClick={() => setScene(SCENE_IDS.title)}>退回卷首</VermilionSealButton>
       </div>
     );
   }
@@ -372,7 +373,7 @@ export function ExpeditionPrepScene(): JSX.Element {
                             <div className="prep-slot-name">{disciple.name}</div>
                             <div className="ink-row" style={{ gap: 6, justifyContent: 'center' }}>
                               <SpiritRootBadge element={disciple.element} tier={spiritRootTierOf(disciple)} />
-                              <span className="prep-slot-lv">Lv.{disciple.level}</span>
+                              <span className="prep-slot-lv">{formatRealmName(disciple.level)}</span>
                             </div>
                             <div className="prep-slot-foot">
                               {illegal && <span className="prep-slot-illegal">等级不合规</span>}

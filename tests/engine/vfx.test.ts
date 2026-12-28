@@ -414,11 +414,11 @@ describe('SPEC-019：友方纯增益技能专属特写与增益角标', () => {
     expect(clash.attackerId).toBe(caster.unitId);
     expect(clash.targets).toHaveLength(1);
     expect(clash.targets![0].unitId).toBe(ally.unitId);
-    expect(clash.targets![0].valueText).toBe('暴击↑');
+    expect(clash.targets![0].valueText).toBe('锐意');
     expect(clash.targets![0].artKey).toBe('disciple.metal.idle');
     expect(clash.targetId).toBe(ally.unitId);
     expect(clash.targetArtKey).toBe('disciple.metal.idle');
-    expect(clash.supportText).toBe('暴击↑');
+    expect(clash.supportText).toBe('锐意');
   });
 
   it('枯木逢春（全体 regen + cleanse）生成 4 个受增益 targets，被净化单位角标含净化', () => {
@@ -468,14 +468,14 @@ describe('SPEC-019：友方纯增益技能专属特写与增益角标', () => {
     expect(clash.skillName).toBe('沧澜神谕');
     expect(clash.targets).toHaveLength(4);
     const byId = new Map(clash.targets!.map((target) => [target.unitId, target]));
-    expect(byId.get(caster.unitId)!.valueText).toBe('暴击↑');
+    expect(byId.get(caster.unitId)!.valueText).toBe('锐意');
     for (const ally of allies.slice(0, 3)) {
-      expect(byId.get(ally.unitId)!.valueText).toBe('暴击↑ · 灵气 +1');
+      expect(byId.get(ally.unitId)!.valueText).toBe('锐意 · 灵气 +1');
     }
-    expect(clash.supportText).toBe('暴击↑ · 灵气 +1');
+    expect(clash.supportText).toBe('锐意 · 灵气 +1');
   });
 
-  it('敌方「树皮硬化」自我护盾进入 support 时仅生成该受增益敌方为 target', () => {
+  it('敌方「古皮凝甲」自我护盾进入 support 时仅生成该受增益敌方为 target', () => {
     const director = setupDirector();
     const enemy = mkUnit('enemy:monster_rotten_wood_puppet:1', 'enemy', 1, { sourceId: 'monster_rotten_wood_puppet' });
     const player = mkUnit('player:metal', 'player', 1, { element: 'metal' });
@@ -486,7 +486,7 @@ describe('SPEC-019：友方纯增益技能专属特写与增益角标', () => {
 
     const clash = director.getSnapshot().clash!;
     expect(clash.kind).toBe('support');
-    expect(clash.skillName).toBe('树皮硬化');
+    expect(clash.skillName).toBe('古皮凝甲');
     expect(clash.attackerId).toBe(enemy.unitId);
     expect(clash.targets).toHaveLength(1);
     expect(clash.targets![0].unitId).toBe(enemy.unitId);
@@ -574,7 +574,7 @@ describe('SPEC-020：道心三态全幅特写与魔化特写标记', () => {
     director.setUnitMetaResolver(metaOf);
 
     // 魔化弟子作为攻方
-    director.dispatch({ type: 'SKILL_CAST', unitId: 'enemy:d_fire:1', label: '火弹术' });
+    director.dispatch({ type: 'SKILL_CAST', unitId: 'enemy:d_fire:1', label: '赤焰诀' });
     director.dispatch({ type: 'DAMAGE', unitId: 'player:p1', value: 18 });
     director.flushPendingBatch();
     const attackClash = director.getSnapshot().clash!;
@@ -1010,20 +1010,20 @@ describe('PixiJS 水墨特效预设与轨迹采样', () => {
     expect(resolveSkillArchetype('slash_metal', '庚金剑气')).toBe('metal_crescent');
     expect(resolveSkillArchetype('slash_metal', '飞剑穿云')).toBe('metal_pierce');
     expect(resolveSkillArchetype('slash_metal', '太白诛仙剑')).toBe('metal_storm');
-    expect(resolveSkillArchetype('flame_fire', '火弹术')).toBe('fire_fireball');
+    expect(resolveSkillArchetype('flame_fire', '赤焰诀')).toBe('fire_fireball');
     expect(resolveSkillArchetype('claw_dark', '狐火弹')).toBe('fire_fireball');
     expect(resolveSkillArchetype('flame_fire', '火雨流星')).toBe('fire_meteor');
     expect(resolveSkillArchetype('flame_fire', '焚天煮海', 4)).toBe('fire_inferno');
     expect(resolveSkillArchetype('vine_wood', '青藤鞭')).toBe('wood_vine');
     expect(resolveSkillArchetype('vine_wood', '迷魂花粉')).toBe('wood_pollen');
     expect(resolveSkillArchetype('tide_water', '玄冰箭')).toBe('water_ice');
-    expect(resolveSkillArchetype('tide_water', '潮汐退避')).toBe('water_wave');
-    expect(resolveSkillArchetype('quake_earth', '地裂冲击')).toBe('earth_quake');
+    expect(resolveSkillArchetype('tide_water', '踏浪回身')).toBe('water_wave');
+    expect(resolveSkillArchetype('quake_earth', '裂地崩')).toBe('earth_quake');
     expect(resolveSkillArchetype('claw_dark', '凄厉魔音')).toBe('dark_wail');
   });
 
   it('resolveSkillVfxTier 按灵气与暴击划分 basic / heavy / ultimate 三档体量', () => {
-    expect(resolveSkillVfxTier('火弹术')).toBe('basic');
+    expect(resolveSkillVfxTier('赤焰诀')).toBe('basic');
     expect(resolveSkillVfxTier('青藤鞭')).toBe('basic');
     expect(resolveSkillVfxTier('玄冰箭')).toBe('basic');
     expect(resolveSkillVfxTier('烈焰横扫')).toBe('heavy');
@@ -1031,14 +1031,14 @@ describe('PixiJS 水墨特效预设与轨迹采样', () => {
     expect(resolveSkillVfxTier('裂地咆哮')).toBe('heavy');
     expect(resolveSkillVfxTier('焚天煮海')).toBe('ultimate');
     expect(resolveSkillVfxTier('太白诛仙剑')).toBe('ultimate');
-    expect(resolveSkillVfxTier('火弹术', true)).toBe('ultimate');
+    expect(resolveSkillVfxTier('赤焰诀', true)).toBe('ultimate');
   });
 
   it('resolveBuffVisualVariant 区分回春/甘霖、不动如山/树皮/厚土、锋芒/激流及道心清辉', () => {
     expect(resolveBuffVisualVariant('heal_lotus', '回春术', ['regen'])).toBe('heal_wood');
     expect(resolveBuffVisualVariant('heal_lotus', '甘霖咒', [])).toBe('heal_water');
     expect(resolveBuffVisualVariant('shield_ward', '不动如山', ['taunt', 'resist_up'])).toBe('shield_taunt');
-    expect(resolveBuffVisualVariant('shield_ward', '树皮硬化', [])).toBe('shield_wood');
+    expect(resolveBuffVisualVariant('shield_ward', '古皮凝甲', [])).toBe('shield_wood');
     expect(resolveBuffVisualVariant('shield_ward', '厚土护体', [])).toBe('shield_earth');
     expect(resolveBuffVisualVariant('buff_surge', '锋芒毕露', ['crit_up', 'pierce'])).toBe('surge_offense');
     expect(resolveBuffVisualVariant('buff_surge', '激流涌动', ['crit_up'])).toBe('surge_spirit');
@@ -1135,7 +1135,7 @@ describe('施法特写防丢帧回归：濒死致死、纯位移/满道心丹药
     expect(clash.targets?.[0].unitId).toBe(target.unitId);
   });
 
-  it('stepSingleEnemyTurn 敌方施放树皮硬化时，不与下一行动者的回合初治疗混批，且保留 resist_up 状态', () => {
+  it('stepSingleEnemyTurn 敌方施放古皮凝甲时，不与下一行动者的回合初治疗混批，且保留 resist_up 状态', () => {
     const director = setupDirector();
     const enemy = mkUnit('enemy:monster_rotten_wood_puppet:1', 'enemy', 1, {
       sourceId: 'monster_rotten_wood_puppet',
@@ -1159,7 +1159,7 @@ describe('施法特写防丢帧回归：濒死致死、纯位移/满道心丹药
 
     const clash = director.getSnapshot().clash!;
     expect(clash.kind).toBe('support');
-    expect(clash.skillName).toBe('树皮硬化');
+    expect(clash.skillName).toBe('古皮凝甲');
     expect(clash.targets).toHaveLength(1);
     expect(clash.targets![0].unitId).toBe(enemy.unitId);
     expect(clash.targets![0].statusKinds).toContain('resist_up');

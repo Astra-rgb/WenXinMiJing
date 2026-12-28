@@ -14,6 +14,7 @@ import { buildExpeditionPreloadPlan } from '../../data/manifests/outer.manifest'
 import { preloadAssetsInBackground, type BackgroundPreloadHandle } from '../../services/AssetLoader';
 import { isMobileMemoryConstrained } from '../../ui/layout/viewportScale';
 import { TUTORIAL_NODE_IDS } from '../../modules/expedition/MapGenerator';
+import { formatRealmName } from '../../modules/disciples/RealmSystem';
 import type { AssetKey } from '../../core/types/asset.types';
 import { BrushProgressBar } from '../../ui/primitives/BrushProgressBar';
 import { InkAssetImage } from '../../ui/primitives/InkAssetImage';
@@ -52,13 +53,13 @@ const NODE_ICON: Record<MapNode['type'], string> = {
 };
 
 const NODE_LABEL: Record<MapNode['type'], string> = {
-  start: '入山口',
-  battle: '战斗',
-  miniboss: '强敌',
-  elite: '精英·碎石魔猿',
-  chest: '宝箱',
-  camp: '营地',
-  shop: '秘境商店',
+  start: '入画口',
+  battle: '妖氛',
+  miniboss: '煞敌',
+  elite: '镇境大妖·碎石魔猿',
+  chest: '古匣',
+  camp: '山石歇处',
+  shop: '秘境宝肆',
   event: '奇遇',
 };
 
@@ -439,7 +440,7 @@ export function ExpeditionScene(): JSX.Element {
                 requestConfirm({
                   title: '撤回宗门',
                   body: expedition.objectiveCompleted
-                    ? '悬赏已达成：撤回不扣道心、保留 100% 经验与悬赏奖励（放弃终局 Boss 通关奖励）。'
+                    ? '悬赏已达成：撤回不扣道心、保留 100% 经验与悬赏奖励（放弃镇境大妖通关奖励）。'
                     : '未达成悬赏：撤回全队道心 -50 且经验折损至 40%，按 40% 回收未用完补给。',
                   confirmLabel: '确认撤回',
                   cancelLabel: '继续探索',
@@ -631,7 +632,7 @@ export function ExpeditionScene(): JSX.Element {
                           </div>
                           <div className="ink-strong" style={{ fontSize: 14 }}>{disciple.name}</div>
                           <div className="ink-small">
-                            {spiritRootLabelOf(disciple)} · Lv.{disciple.level}
+                            {spiritRootLabelOf(disciple)} · {formatRealmName(disciple.level)}
                           </div>
                           <div className="ink-hpbar" style={{ height: 5 }}>
                             <span style={{ width: `${disciple.maxHp > 0 ? Math.max(0, Math.min(100, (disciple.hp / disciple.maxHp) * 100)) : 0}%` }} />

@@ -12,8 +12,8 @@ const MODIFIER_TEXT: Record<string, (value: number) => string> = {
   resistPct: (value) => `五行抗性 ${value > 0 ? '+' : ''}${Math.round(value * 100)}%`,
   deathDoorResist: (value) => `濒死抗性 +${value}%`,
   daoHeartTakenDelta: (value) => `道心扣减 ${value > 0 ? '+' : ''}${Math.round(value * 100)}%`,
-  initialAp: (value) => `开局行动点 ${value > 0 ? '+' : ''}${value}`,
-  apMaxDelta: (value) => `行动点上限 ${value > 0 ? '+' : ''}${value}`,
+  initialAp: (value) => `开局灵气 ${value > 0 ? '+' : ''}${value}`,
+  apMaxDelta: (value) => `灵气上限 ${value > 0 ? '+' : ''}${value}`,
 };
 
 const FLAG_TEXT: Record<string, string> = {
@@ -25,7 +25,7 @@ const FLAG_TEXT: Record<string, string> = {
   low_hp_atk_25: '血量低于 35% 时灵力 +25%、暴击 +15%',
   crit_heal_6: '暴击时回复 6% 生命',
   crit_damage_25: '暴击伤害 +25%',
-  swap_extra_ap: '换位额外消耗 1 行动点',
+  swap_extra_ap: '换位额外消耗 1 灵气',
   miasma_dao_heart_plus_5: '每节点道心额外 -5',
   skill_damage_10: '技能伤害 -10%',
   chest_dao_heart_15: '开箱道心 -15',

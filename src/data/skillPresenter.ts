@@ -32,17 +32,17 @@ function toNonNegInt(value: number): number {
   return Math.max(0, Math.round(value));
 }
 
-/** 技能基础冷却文案 */
+/** 技能基础调息文案 */
 export function formatSkillCd(cd: number, _compact = false): string {
   const safeCd = Math.max(1, Math.round(cd));
-  return `冷却 ${safeCd}`;
+  return `调息 ${safeCd}`;
 }
 
-/** 战斗中实时剩余冷却文案 */
+/** 战斗中实时剩余调息文案 */
 export function formatLiveCooldown(cooldown: number, _compact = false): string {
   const safe = Math.max(0, Math.round(cooldown));
   if (safe <= 0) return '';
-  return `冷却 ${safe}`;
+  return `调息 ${safe}`;
 }
 
 /** 施法站位与目标站位文字描述 */
@@ -116,9 +116,9 @@ function formatExtraTag(
       }
       return compact ? '无视35%抗' : '无视 35% 抗性';
     case 'kill_ap':
-      return compact ? '击杀+2行动点' : '击杀回 +2 行动点';
+      return compact ? '击杀+2灵气' : '击杀回 +2 灵气';
     case 'ap_gain':
-      return compact ? '友方+1行动点' : '其余友方回 +1 行动点';
+      return compact ? '友方+1灵气' : '其余友方回 +1 灵气';
     case 'dao_heart':
       return compact ? '道心+15' : '道心 +15';
     case 'cleanse':

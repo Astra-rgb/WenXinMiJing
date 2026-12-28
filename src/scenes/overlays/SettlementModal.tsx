@@ -97,7 +97,7 @@ function TraitTheater({
     <div className="ink-modal-mask">
       <div className="ink-modal trait-reveal-modal">
         <header className="trait-reveal-top">
-          <div className="trait-reveal-top-title">性格顿悟</div>
+          <div className="trait-reveal-top-title">心性顿悟</div>
           <div className="trait-reveal-progress" aria-label={`第 ${gainIndex + 1} / ${gains.length} 位弟子`}>
             {gains.map((item, index) => (
               <span
@@ -217,7 +217,7 @@ function SettlementStage({ settlement }: { settlement: SettlementSummary }): JSX
         <div className="ink-modal-body ink-col">
           <section className="ink-modal-section">
             <div className="ink-modal-section-head">
-              <h3 className="ink-modal-section-title">三联结算</h3>
+              <h3 className="ink-modal-section-title">归宗录功</h3>
             </div>
             <div className="ink-kv">
               {clearRewardStones !== undefined && (
@@ -287,7 +287,7 @@ function SettlementStage({ settlement }: { settlement: SettlementSummary }): JSX
 
           <section className="ink-modal-section">
             <div className="ink-modal-section-head">
-              <h3 className="ink-modal-section-title">回收宝物（{relicLoot.length}）</h3>
+              <h3 className="ink-modal-section-title">古物折石（{relicLoot.length}）</h3>
             </div>
             <div className="ink-row wrap" style={{ gap: 6 }}>
               {relicLoot.map((itemId, index) => {
@@ -308,7 +308,7 @@ function SettlementStage({ settlement }: { settlement: SettlementSummary }): JSX
 
           <section className="ink-modal-section">
             <div className="ink-modal-section-head">
-              <h3 className="ink-modal-section-title">本趟习得性格</h3>
+              <h3 className="ink-modal-section-title">本趟心性印记</h3>
               {hasTheater && (
                 <button type="button" className="ink-btn" onClick={() => setPhase('theater')}>
                   重播性格特写
@@ -362,7 +362,7 @@ function SettlementStage({ settlement }: { settlement: SettlementSummary }): JSX
   );
 }
 
-/** 返程结算：Phase 1 逐角色性格特写剧场，Phase 2 三联结算总览 */
+/** 返程结算：Phase 1 逐角色性格特写剧场，Phase 2 归宗录功总览 */
 export function SettlementModal(): JSX.Element | null {
   const settlement = useGameStore((state) => state.settlement);
   if (!settlement) return null;
