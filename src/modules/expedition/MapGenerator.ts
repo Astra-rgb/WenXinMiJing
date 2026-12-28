@@ -1,6 +1,7 @@
 import type { EngineResult, GameEvent, MapNode } from '../../core/types/common.types';
 import { nextRandom } from '../../core/utils/rng';
 import { OUTER_BOSS_NODE_ID } from '../../data/levels/outer.level';
+import { OBJECTIVE_BATTLE_HARDENED_TARGET } from '../../core/constants/economy.constants';
 
 const TOTAL_LAYERS = 10; // 0 (起点) + 1..8 (路径层) + 9 (Boss)
 const LANE_COUNT = 4; // 0..3 纵向四道
@@ -40,7 +41,7 @@ function crossesExisting(edges: Array<[number, number]>, u: number, v: number): 
  * - 禁止连续 shop->shop 或 camp->camp，并优先同源分叉异质化
  * - 全图首回合即完整可见（revealed = true）
  */
-export function generateOuterMap(rngState: number): EngineResult<Record<string, MapNode>> {
+function buildOuterMapAttempt(rngState: number): { nodes: Record<string, MapNode>; rng: number } {
   let rng = rngState;
   const roll = (): number => {
     const r = nextRandom(rng);
@@ -283,8 +284,111 @@ export function generateOuterMap(rngState: number): EngineResult<Record<string, 
     minibossCount += 1;
   }
 
+  // 强敌保底：层 4–6 无可用 battle 候选时，按 camp → chest → shop 优先级把冗余节点转为 miniboss，
+  // 保持全图 chest >= 2、shop >= 1、同层保留 >=2 个非强敌节点且父子不直连。
+  if (minibossCount < 1) {
+    const countType = (type: MapNode['type']): number => Object.values(nodes).filter((node) => node.type === type).length;
+    const fallbackTypes: MapNode['type'][] = ['camp', 'chest', 'shop'];
+    for (const fallbackType of fallbackTypes) {
+      if (minibossCount >= 1) break;
+      if (fallbackType === 'chest' && countType('chest') <= 2) continue;
+      if (fallbackType === 'shop' && countType('shop') <= 1) continue;
+      const candidates = Object.values(nodes).filter((node) => {
+        if (node.layer < 4 || node.layer > 6 || node.type !== fallbackType) return false;
+        const layerNodes = Object.values(nodes).filter((candidate) => candidate.layer === node.layer);
+        if (layerNodes.length < 2) return false;
+        if (layerNodes.filter((candidate) => candidate.type !== 'miniboss').length < 2) return false;
+        if ((parentsOf[node.id] ?? []).some((pid) => nodes[pid]?.type === 'miniboss')) return false;
+        if (node.nextIds.some((childId) => nodes[childId]?.type === 'miniboss')) return false;
+        return true;
+      }).map((node) => node.id);
+      if (candidates.length === 0) continue;
+      const shuffledFallback = shuffle(candidates, rng);
+      rng = shuffledFallback.rngState;
+      nodes[shuffledFallback.items[0]].type = 'miniboss';
+      minibossCount += 1;
+    }
+  }
+
+  // 「以战养战」可达性保底：沿 n0 → n19 路径将冗余非战斗节点转为 battle 直到非终局战斗数 >= 4；
+  // 层 8 全营地（不在候选范围）与 chest >= 2、shop >= 1 不变量保持不变。
+  while (maxNonFinalBattlesOnPath(nodes) < OBJECTIVE_BATTLE_HARDENED_TARGET) {
+    const path = bestBattlePathNodeIds(nodes);
+    const countType = (type: MapNode['type']): number => Object.values(nodes).filter((node) => node.type === type).length;
+    const convertId = path.find((id) => {
+      const node = nodes[id];
+      if (!node || node.layer < 1 || node.layer > 7) return false;
+      if (node.type === 'camp') return true;
+      if (node.type === 'chest') return countType('chest') > 2;
+      if (node.type === 'shop') return countType('shop') > 1;
+      return false;
+    });
+    if (!convertId) break;
+    nodes[convertId].type = 'battle';
+  }
+
+  return { nodes, rng };
+}
+
+/** 统计地图中段强敌（miniboss）节点数量 */
+export function countMinibossNodes(nodes: Record<string, MapNode>): number {
+  return Object.values(nodes).filter((node) => node.type === 'miniboss').length;
+}
+
+/** 沿 n0 → n19 的 DAG 拓扑 DP 求单条可达路径上 battle/miniboss 节点数的最大值 */
+function bestBattlePathNodeIds(nodes: Record<string, MapNode>): string[] {
+  const memo = new Map<string, { count: number; next: string | null }>();
+  const visit = (id: string): { count: number; next: string | null } => {
+    const cached = memo.get(id);
+    if (cached) return cached;
+    const node = nodes[id];
+    if (!node) return { count: -1, next: null };
+    const self = node.type === 'battle' || node.type === 'miniboss' ? 1 : 0;
+    if (node.nextIds.length === 0) {
+      const leaf = { count: self, next: null };
+      memo.set(id, leaf);
+      return leaf;
+    }
+    let best: { count: number; next: string | null } = { count: -1, next: null };
+    for (const nextId of node.nextIds) {
+      if (!nodes[nextId]) continue;
+      const child = visit(nextId);
+      if (child.count > best.count) best = { count: child.count, next: nextId };
+    }
+    const result = best.count < 0 ? { count: -1, next: null } : { count: self + best.count, next: best.next };
+    memo.set(id, result);
+    return result;
+  };
+  const path: string[] = [];
+  const seen = new Set<string>();
+  let cursor: string | null = 'n0';
+  while (cursor && nodes[cursor] && !seen.has(cursor)) {
+    seen.add(cursor);
+    path.push(cursor);
+    cursor = visit(cursor).next;
+  }
+  return path;
+}
+
+export function maxNonFinalBattlesOnPath(nodes: Record<string, MapNode>): number {
+  return bestBattlePathNodeIds(nodes).filter((id) => {
+    const type = nodes[id]?.type;
+    return type === 'battle' || type === 'miniboss';
+  }).length;
+}
+
+export function generateOuterMap(rngState: number): EngineResult<Record<string, MapNode>> {
+  let seed = rngState;
+  let built = buildOuterMapAttempt(seed);
+  for (let attempt = 1; attempt < 8; attempt += 1) {
+    const okMiniboss = countMinibossNodes(built.nodes) >= 1;
+    const okBattles = maxNonFinalBattlesOnPath(built.nodes) >= OBJECTIVE_BATTLE_HARDENED_TARGET;
+    if (okMiniboss && okBattles) break;
+    seed = nextRandom(built.rng).rngState;
+    built = buildOuterMapAttempt(seed);
+  }
   const events: GameEvent[] = [{ type: 'NODE_UNLOCKED', label: 'n0', value: 1 }];
-  return { nextState: nodes, events, rngState: rng };
+  return { nextState: built.nodes, events, rngState: built.rng };
 }
 
 export function getVisibleNodeIds(nodes: Record<string, MapNode>, _currentNodeId: string): string[] {

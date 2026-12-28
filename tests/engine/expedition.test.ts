@@ -9,11 +9,12 @@ import {
   FOOD_CHECK_INTERVAL,
   getObjectiveBonusStones,
   MINIBOSS_BASE_EXP,
+  OBJECTIVE_BATTLE_HARDENED_TARGET,
   OBJECTIVE_EXP_BONUS_RATIO,
   SELECTABLE_OBJECTIVE_TYPES,
 } from '../../src/core/constants/economy.constants';
 import { computeRecommendedSupplies } from '../../src/scenes/sect/ExpeditionShopScene';
-import { generateOuterMap, getVisibleNodeIds } from '../../src/modules/expedition/MapGenerator';
+import { countMinibossNodes, generateOuterMap, getVisibleNodeIds, maxNonFinalBattlesOnPath } from '../../src/modules/expedition/MapGenerator';
 import { initialMiasmaForTier, useWardOrb } from '../../src/modules/expedition/MiasmaSystem';
 import { moveToMapNode, resolveCampChoice, resolveChestChoice, syncCombatOutcomeWithLoot, buyDungeonTreasure } from '../../src/modules/expedition/NodeEventResolver';
 import { settleExpedition } from '../../src/modules/sect/SettlementService';
@@ -1674,5 +1675,47 @@ describe('SPEC-041 Phase 3A：三选一悬赏、强敌、宝箱二选一与干�
     const refused = resolveCampChoice(lowFood, weakDisciples, 'camp1', 'feast');
     expect(refused.ok).toBe(false);
     expect(refused.reason).toBe('干粮不足（需 3 份）');
+  });
+});
+
+describe('SPEC-051：随机图悬赏可达性保底与干粮文案一致性', () => {
+  it('连续 500 种子：每图强敌 >=1、单条路径非终局战斗 >=4，且既有 DAG 不变量不破坏', () => {
+    for (let seed = 1; seed <= 500; seed += 1) {
+      const nodes = generateOuterMap(seed).nextState;
+      const list = Object.values(nodes);
+      expect(countMinibossNodes(nodes)).toBeGreaterThanOrEqual(1);
+      expect(maxNonFinalBattlesOnPath(nodes)).toBeGreaterThanOrEqual(OBJECTIVE_BATTLE_HARDENED_TARGET);
+      expect(list.filter((node) => node.type === 'chest').length).toBeGreaterThanOrEqual(2);
+      expect(list.filter((node) => node.type === 'shop').length).toBeGreaterThanOrEqual(1);
+      for (const node of list) {
+        if (node.layer === 1) expect(['battle', 'chest']).toContain(node.type);
+        if (node.layer === 8) expect(node.type).toBe('camp');
+        for (const nextId of node.nextIds) {
+          const next = nodes[nextId];
+          expect(next).toBeDefined();
+          if (node.type === 'shop') expect(next.type).not.toBe('shop');
+          if (node.type === 'camp') expect(next.type).not.toBe('camp');
+        }
+      }
+      // 每个节点都必须能沿有向边汇入终点 n19
+      const canReachBoss: Record<string, boolean> = {};
+      const maxLayer = Math.max(...list.map((node) => node.layer));
+      for (let layer = maxLayer; layer >= 0; layer -= 1) {
+        for (const node of list.filter((candidate) => candidate.layer === layer)) {
+          canReachBoss[node.id] = node.nextIds.length === 0
+            ? node.id === OUTER_BOSS_NODE_ID
+            : node.nextIds.some((nextId) => Boolean(canReachBoss[nextId]));
+        }
+      }
+      for (const node of list) expect(canReachBoss[node.id]).toBe(true);
+    }
+  });
+
+  it('ITEMS.food 文案对齐每 3 个新节点、破障珠标注战中使用', () => {
+    expect(ITEMS.food.effectBrief).toContain('3');
+    expect(ITEMS.food.effectBrief).not.toContain('4');
+    expect(ITEMS.food.effectDetail).toContain('每 3 个新节点');
+    expect(ITEMS.food.effectDetail).not.toContain('每 4');
+    expect(ITEMS.ward_orb.effectDetail).toContain('战斗');
   });
 });

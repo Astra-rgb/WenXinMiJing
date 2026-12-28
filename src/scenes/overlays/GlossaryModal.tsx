@@ -1,5 +1,11 @@
 import { useState } from 'react';
 import { useGameStore } from '../../store/useGameStore';
+import {
+  FOOD_CHECK_INTERVAL,
+  FOOD_PER_DISCIPLE_PER_CHECK,
+  WARD_ORB_MIASMA_REDUCTION,
+} from '../../core/constants/economy.constants';
+import { POTION_AP_COST, POTION_COOLDOWN, SWAP_AP_COST } from '../../core/constants/combat.constants';
 
 type GlossaryCategory = 'all' | 'combat' | 'dao' | 'sect' | 'expedition';
 
@@ -35,7 +41,7 @@ const GLOSSARY_ENTRIES: readonly GlossaryEntry[] = [
     term: '1–4 号位与换位',
     category: 'combat',
     brief: '我方由右至左、敌方由左至右的线性战阵站位。',
-    detail: '每个技能均有指定可施放站位与可命中目标站位；战中消耗 1 行动点可与相邻 1 格队友互换站位（被「定身」时禁止换位）。前排阵亡后后方自动向前补位。',
+    detail: `每个技能均有指定可施放站位与可命中目标站位；战中消耗 ${SWAP_AP_COST} 行动点可与相邻 1 格队友互换站位（被「定身」时禁止换位）。前排阵亡后后方自动向前补位。`,
   },
   {
     term: '五行抗性',
@@ -101,13 +107,13 @@ const GLOSSARY_ENTRIES: readonly GlossaryEntry[] = [
     term: '干粮与破障珠',
     category: 'expedition',
     brief: '秘境探索必备的基础消耗品。',
-    detail: '每探索 4 个新节点触发 1 次食物判定，消耗 4 份干粮（断粮将大幅扣减全队道心）；破障珠可在探索舆图随时使用，直接降低 25 点迷障。',
+    detail: `每探索 ${FOOD_CHECK_INTERVAL} 个新节点触发 1 次食物判定，队内每名存活弟子消耗 ${FOOD_PER_DISCIPLE_PER_CHECK} 份干粮（序章与终点首领节点豁免，断粮将大幅扣减全队道心）；破障珠可在秘境舆图或战斗中使用，直接降低 ${WARD_ORB_MIASMA_REDUCTION} 点迷障（战斗中不消耗灵气、不结束回合）。`,
   },
   {
     term: '战斗丹药（回血丹 / 清心丹 / 净厄丹）',
     category: 'expedition',
     brief: '在战斗中可直接点击行囊服用的救场丹药。',
-    detail: '三种丹药各自独立占格且各自独立计算 1 冷却（服用 1 种不会让另外 2 种进入冷却），消耗 1 行动点即可为任意友方恢复生命、回复道心或净化负面状态。',
+    detail: `三种丹药各自独立占格且各自独立计算 ${POTION_COOLDOWN} 冷却（服用 1 种不会让另外 2 种进入冷却），消耗 ${POTION_AP_COST} 行动点即可为任意友方恢复生命、回复道心或净化负面状态。`,
   },
 ];
 

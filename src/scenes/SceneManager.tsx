@@ -18,7 +18,7 @@ import { FloatingTextLayer } from '../ui/feedback/FloatingTextLayer';
 import { CutInPlayer } from '../vfx/CutInPlayer';
 import { activeUnitSkillIds } from '../store/selectors';
 import { SKILLS, isAoeSkill } from '../data/tables/skills.table';
-import { describeSkillEffects } from '../data/skillPresenter';
+import { evaluateSkillAvailability } from '../modules/combat/SkillAvailability';
 import { ViewportStage } from '../ui/layout/ViewportStage';
 
 /** 开发态才存在：生产构建下该常量为 null，编辑器动态导入随之被摇树剔除 */
@@ -120,17 +120,19 @@ function useGlobalHotkeys(): void {
       const slotIndex = slotKeys.indexOf(event.key);
       if (slotIndex >= 0) {
         event.preventDefault();
+        const combat = state.combat;
+        if (!combat) return;
         const skillIds = activeUnitSkillIds(state);
         const skillId = skillIds[slotIndex];
-        if (!skillId || !SKILLS[skillId]) return;
-        const active = state.combat?.units.find((unit) => unit.unitId === state.combat?.activeUnitId);
-        if (!active || active.faction !== 'player') return;
-        const skill = SKILLS[skillId];
-        const level = state.combat?.skillLevelsByUnit[active.unitId]?.[skillId] ?? 1;
-        const effective = describeSkillEffects(skill, level);
-        if ((active.skillCooldowns[skillId] ?? 0) > 0 || active.ap < effective.ap || !skill.castSlots.includes(active.position)) return;
-        const legal = state.legalTargetsFor(skillId);
-        if (legal.length === 0) return;
+        const skill = skillId ? SKILLS[skillId] : undefined;
+        if (!skillId || !skill) return;
+        const level = combat.skillLevelsByUnit[combat.activeUnitId ?? '']?.[skillId] ?? 1;
+        const avail = evaluateSkillAvailability(combat, combat.activeUnitId ?? '', skillId, { skillLevel: level });
+        if (!avail.usable) {
+          if (avail.blockReason === 'no_legal_target') state.pushToast(avail.reasonText, 'warn');
+          return;
+        }
+        const legal = avail.legalTargets;
         if (isAoeSkill(skill) || skill.targetKind === 'self') {
           state.castSkill(skillId, undefined);
           return;

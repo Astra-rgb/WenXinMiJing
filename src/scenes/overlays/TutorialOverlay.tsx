@@ -3,6 +3,8 @@ import { useGameStore } from '../../store/useGameStore';
 import { isTutorialActive, type TutorialStep } from '../../modules/tutorial/TutorialSystem';
 import { SCENE_IDS, type SceneId } from '../../core/constants/scene.constants';
 import { VermilionSealButton } from '../../ui/primitives/VermilionSealButton';
+import { AP_INITIAL, AP_MAX, AP_PER_ROUND } from '../../core/constants/combat.constants';
+import { FOOD_CHECK_INTERVAL, WARD_ORB_MIASMA_REDUCTION } from '../../core/constants/economy.constants';
 
 type CoachScene = 'sect' | 'expedition_prep' | 'expedition_shop' | 'expedition_map' | 'combat';
 
@@ -148,7 +150,7 @@ function resolveCoach(step: TutorialStep | undefined, ctx: CoachContext): CoachV
         scene: 'expedition_prep',
         placement: 'top-center',
         title: '悬赏与站位',
-        body: '三类悬赏奖励不同：以战养战得灵石与 35% 经验，斩首强敌得灵石与法宝，诛灭终敌得高额灵石。1–4 号位中 1–2 号为前排、3–4 号为后排；选好悬赏并编入 4 人后，点击「战前准备」。',
+        body: '序章固定锁定「诛灭终敌」悬赏（正式秘境开放全部三选一：以战养战 / 斩首强敌 / 诛灭终敌）。1–4 号位中 1–2 号为前排、3–4 号为后排；编入 4 人后点击「战前准备」。',
         selector: '.prep-bounty-list',
       };
     case 'shop_supplies':
@@ -157,7 +159,7 @@ function resolveCoach(step: TutorialStep | undefined, ctx: CoachContext): CoachV
         scene: 'expedition_shop',
         placement: 'bottom-left',
         title: '战前补给',
-        body: '干粮每 3 个新节点消耗一次，破障珠每颗降 25 迷障，丹药可应急回复。可按需选购，也可直接点击「秘境出征」进入序章试炼。',
+        body: `干粮每 ${FOOD_CHECK_INTERVAL} 个新节点消耗一次，破障珠每颗降 ${WARD_ORB_MIASMA_REDUCTION} 迷障，丹药可应急回复。可按需选购，也可直接点击「秘境出征」进入序章试炼。`,
         selector: '.shop-shelf-panel',
       };
     case 'map_overview':
@@ -216,7 +218,7 @@ function resolveCoach(step: TutorialStep | undefined, ctx: CoachContext): CoachV
         scene: 'combat',
         placement: 'combat-top',
         title: '灵气与灵技',
-        body: '首回合 3 点灵气，每回合自动回复 2 点，上限 7 点。灵技按耗费从左到右由低到高排列，悬停可看伤害、效果与站位要求。',
+        body: `首回合 ${AP_INITIAL} 点灵气，每回合自动回复 ${AP_PER_ROUND} 点，上限 ${AP_MAX} 点。灵技按耗费从左到右由低到高排列，悬停可看伤害、效果与站位要求。`,
         selector: '.combat-skill-col',
         action: { label: '明白了，开始出招', kind: 'advance' },
       };

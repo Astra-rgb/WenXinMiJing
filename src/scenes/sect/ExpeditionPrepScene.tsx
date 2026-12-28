@@ -11,12 +11,16 @@ import {
   tierUnlocked,
   unlockConditionText,
 } from '../../store/selectors';
-import { getObjectiveBonusStones, OBJECTIVE_EXP_BONUS_RATIO, SELECTABLE_OBJECTIVE_TYPES } from '../../core/constants/economy.constants';
+import {
+  getObjectiveBonusStones,
+  OBJECTIVE_EXP_BONUS_RATIO,
+  SELECTABLE_OBJECTIVE_TYPES,
+} from '../../core/constants/economy.constants';
 import { TREASURES } from '../../data/tables/treasures.table';
 import { describeTreasure } from '../../data/treasurePresenter';
 import { Tooltip } from '../../ui/primitives/Tooltip';
-import { canEnterTier, getTierRewardOffer } from '../../modules/sect/SectManager';
-import { initialMiasmaForTier, getMiasmaTier } from '../../modules/expedition/MiasmaSystem';
+import { canEnterTier, getExpeditionProfile } from '../../modules/sect/SectManager';
+import { getMiasmaTier } from '../../modules/expedition/MiasmaSystem';
 import { VermilionSealButton } from '../../ui/primitives/VermilionSealButton';
 import { InkAssetImage } from '../../ui/primitives/InkAssetImage';
 import { InkCanvasLayer } from '../../vfx/InkCanvasLayer';
@@ -90,13 +94,20 @@ export function ExpeditionPrepScene(): JSX.Element {
   const [dragOverSlot, setDragOverSlot] = useState<number | null>(null);
 
   const tutorialRun = isTutorialPreUnlock(save);
+  const profile = save
+    ? getExpeditionProfile(save, tutorialRun ? 'outer' : prep.tier, { isTutorial: tutorialRun })
+    : null;
+  const profileTier = profile?.tier ?? null;
+  const profileDefaultObjective = profile?.defaultObjective ?? null;
 
-  // 教学期锁定外围「序章 · 问心试炼」，避免残留高阶档位状态
+  // 教学期锁定外围「序章 · 问心试炼」与默认悬赏「诛灭终敌」，避免残留高阶档位/悬赏状态
   useEffect(() => {
-    if (tutorialRun && prep.tier !== 'outer') setPrepTier('outer');
-  }, [tutorialRun, prep.tier, setPrepTier]);
+    if (!tutorialRun || !profileTier || !profileDefaultObjective) return;
+    if (prep.tier !== profileTier) setPrepTier(profileTier);
+    if (prep.objectiveType !== profileDefaultObjective) setPrepObjective(profileDefaultObjective);
+  }, [tutorialRun, profileTier, profileDefaultObjective, prep.tier, prep.objectiveType, setPrepTier, setPrepObjective]);
 
-  if (!save) {
+  if (!save || !profile) {
     return (
       <div className="wxmj-scene" style={{ display: 'grid', placeItems: 'center' }}>
         <VermilionSealButton onClick={() => setScene(SCENE_IDS.title)}>返回主菜单</VermilionSealButton>
@@ -104,16 +115,20 @@ export function ExpeditionPrepScene(): JSX.Element {
     );
   }
 
-  const tier: ExpeditionTier = tutorialRun ? 'outer' : prep.tier;
+  const tier: ExpeditionTier = profile.tier;
   const tierLocked = !tierUnlocked(store, tier);
   const tierUnlockText = unlockConditionText(store, tier);
-  const miasma = initialMiasmaForTier(tier);
+  const effectiveObjective: SelectableObjectiveType = profile.selectableObjectives.includes(prep.objectiveType)
+    ? prep.objectiveType
+    : profile.defaultObjective;
+  const miasma = profile.initialMiasma;
   const miasmaTier = getMiasmaTier(miasma);
-  const rewardOffer = getTierRewardOffer(save, tier);
-  const clearTreasure = TREASURES[rewardOffer.treasureId];
+  const clearStones = profile.clearRewardStones;
+  const clearTreasure = TREASURES[profile.clearRewardTreasureId];
   const clearTreasureDesc = clearTreasure ? describeTreasure(clearTreasure) : null;
-  const clearTreasureIconKey = getTreasureAssetKey(rewardOffer.treasureId);
-  const minibossTreasure = rewardOffer.minibossTreasureId ? TREASURES[rewardOffer.minibossTreasureId] : undefined;
+  const clearTreasureIconKey = getTreasureAssetKey(profile.clearRewardTreasureId);
+  const minibossTreasureId = profile.minibossRewardTreasureId;
+  const minibossTreasure = minibossTreasureId ? TREASURES[minibossTreasureId] : undefined;
   const minibossTreasureDesc = minibossTreasure ? describeTreasure(minibossTreasure) : null;
   const partySlots = resolvePartySlots(prep);
   const alivePartyCount = prep.partyIds.filter((id) => {
@@ -171,7 +186,7 @@ export function ExpeditionPrepScene(): JSX.Element {
             <div className="ink-panel prep-detail-panel" style={{ height: '100%' }}>
               <header className="ink-panel-head">秘境详情</header>
               <div className="ink-panel-body ink-col tight">
-                <div className="ink-strong prep-tier-title">{tutorialRun ? '序章 · 问心试炼' : TIER_NAMES[tier]}</div>
+                <div className="ink-strong prep-tier-title">{profile.displayTitle}</div>
                 <div className="ink-kv">
                   <span>适用</span>
                   <strong>{TIER_LEVEL_TEXT[tier]}</strong>
@@ -180,25 +195,23 @@ export function ExpeditionPrepScene(): JSX.Element {
                     {miasma}/100 · {miasmaTier.label}
                   </strong>
                   <span>任务</span>
-                  <strong>
-                    {tutorialRun ? '单线 4 节点（宝箱 → 商店 → 营地 → 试炼首领）' : '击溃终点妖兽（附秘境悬赏）'}
-                  </strong>
+                  <strong>{profile.taskSummary}</strong>
                   <span>通关灵石</span>
                   <strong className="prep-clear-stones">
-                    {rewardOffer.clearStones.toLocaleString()} 灵石
-                    <span className="prep-clear-bonus">（{BOUNTY_META[prep.objectiveType].name}悬赏另 +{getObjectiveBonusStones(tier, prep.objectiveType)}）</span>
+                    {clearStones.toLocaleString()} 灵石
+                    <span className="prep-clear-bonus">（{BOUNTY_META[effectiveObjective].name}悬赏另 +{getObjectiveBonusStones(tier, effectiveObjective)}）</span>
                   </strong>
                   <span>通关法宝</span>
                   <strong className="prep-clear-treasure">
                     <Tooltip
-                      title={clearTreasure ? `${clearTreasureDesc?.tierLabel ?? ''} · ${clearTreasure.name}` : rewardOffer.treasureId}
+                      title={clearTreasure ? `${clearTreasureDesc?.tierLabel ?? ''} · ${clearTreasure.name}` : profile.clearRewardTreasureId}
                       content={clearTreasureDesc ? clearTreasureDesc.summary : '法宝词条详情'}
                     >
                       <span className="prep-clear-treasure-chip">
                         {clearTreasureIconKey && (
                           <InkAssetImage assetKey={clearTreasureIconKey} fit="contain" transparent hideLabel size="sm" className="loot-icon" />
                         )}
-                        <span className="prep-clear-treasure-name">{clearTreasure?.name ?? rewardOffer.treasureId}</span>
+                        <span className="prep-clear-treasure-name">{clearTreasure?.name ?? profile.clearRewardTreasureId}</span>
                         {clearTreasure && (
                           <span className={`settlement-treasure-tier tier-${clearTreasure.tier}`}>
                             {CLEAR_TREASURE_RANK_LABELS[clearTreasure.tier]}
@@ -212,20 +225,27 @@ export function ExpeditionPrepScene(): JSX.Element {
                 </div>
                 <div className="ink-divider" />
                 <div className="prep-bounty-list">
-                  <div className="ink-small">选择悬赏（三选一）</div>
+                  <div className="ink-small">{profile.bountySectionTitle}</div>
                   {SELECTABLE_OBJECTIVE_TYPES.map((objectiveType) => {
                     const meta = BOUNTY_META[objectiveType];
-                    const active = prep.objectiveType === objectiveType;
+                    const active = effectiveObjective === objectiveType;
+                    const tutorialLocked = !profile.selectableObjectives.includes(objectiveType);
                     return (
                       <button
                         key={objectiveType}
                         type="button"
-                        className={`prep-bounty-item${active ? ' is-active' : ''}`}
-                        onClick={() => setPrepObjective(objectiveType)}
+                        className={`prep-bounty-item${active ? ' is-active' : ''}${tutorialLocked ? ' is-tutorial-locked' : ''}`}
+                        disabled={tutorialLocked}
+                        title={tutorialLocked ? '正式秘境开放' : undefined}
+                        onClick={() => {
+                          if (tutorialLocked) return;
+                          setPrepObjective(objectiveType);
+                        }}
                         aria-pressed={active}
                       >
                         <span className="prep-bounty-head">
                           <strong>{meta.name}</strong>
+                          {tutorialLocked && <span className="prep-bounty-lock-tag">正式秘境开放</span>}
                         </span>
                         <span className="prep-bounty-condition">{meta.condition}</span>
                         {objectiveType === 'slay_miniboss' ? (
@@ -235,14 +255,14 @@ export function ExpeditionPrepScene(): JSX.Element {
                               title={
                                 minibossTreasure
                                   ? `${minibossTreasureDesc?.tierLabel ?? ''} · ${minibossTreasure.name}`
-                                  : rewardOffer.minibossTreasureId ?? ''
+                                  : minibossTreasureId ?? ''
                               }
                               content={minibossTreasureDesc ? minibossTreasureDesc.summary : '法宝词条详情'}
                             >
                               <span className="prep-bounty-treasure">
                                 {minibossTreasure
                                   ? `${minibossTreasure.name}·${CLEAR_TREASURE_RANK_LABELS[minibossTreasure.tier]}`
-                                  : rewardOffer.minibossTreasureId ?? '待定'}
+                                  : minibossTreasureId ?? '待定'}
                               </span>
                             </Tooltip>
                             」
@@ -305,7 +325,7 @@ export function ExpeditionPrepScene(): JSX.Element {
                       )}
                     </span>
                     <span className="prep-landmark-label">
-                      <span className="prep-landmark-name">{isTutorialLandmark ? '序章 · 问心试炼' : TIER_NAMES[position.tier]}</span>
+                      <span className="prep-landmark-name">{isTutorialLandmark ? profile.displayTitle : TIER_NAMES[position.tier]}</span>
                       <span className="prep-landmark-lv">
                         {unlocked ? TIER_LEVEL_TEXT[position.tier] : unlockConditionText(store, position.tier)}
                       </span>

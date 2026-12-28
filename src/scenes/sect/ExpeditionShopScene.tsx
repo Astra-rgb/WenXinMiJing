@@ -11,28 +11,8 @@ import { SCENE_IDS } from '../../core/constants/scene.constants';
 import { getItemAssetKey } from '../../data/manifests/assetRegistry';
 import { ITEMS } from '../../data/tables/items.table';
 import { isTutorialPreUnlock } from '../../modules/tutorial/TutorialSystem';
-
-const TIER_BADGES: Record<ExpeditionTier, string> = {
-  outer: '外围 · 20 节点',
-  deep: '深处 · 20 节点',
-  abyss: '渊隙 · 20 节点',
-  ancient: '古域 · 20 节点',
-};
-
-const CARRY_ADVICE: Record<ExpeditionTier, string> = {
-  outer: '干粮 8 份 · 破障珠 3 颗',
-  deep: '干粮 12 份 · 破障珠 5–6 颗',
-  abyss: '干粮 16 份 · 破障珠 6–9 颗',
-  ancient: '干粮 16 份 · 破障珠 6–9 颗',
-};
-
-/** 各档位携带建议基线（一键补齐的目标量） */
-const RECOMMENDED_SUPPLY_BASELINE: Record<ExpeditionTier, { food: number; ward_orb: number }> = {
-  outer: { food: 8, ward_orb: 3 },
-  deep: { food: 12, ward_orb: 5 },
-  abyss: { food: 16, ward_orb: 6 },
-  ancient: { food: 16, ward_orb: 6 },
-};
+import { EXPEDITION_RECOMMENDED_SUPPLIES } from '../../modules/expedition/ExpeditionProfile';
+import { getExpeditionProfile } from '../../modules/sect/SectManager';
 
 const SUPPLY_FILL_ORDER: readonly ('food' | 'ward_orb')[] = ['food', 'ward_orb'];
 
@@ -55,13 +35,14 @@ export function computeRecommendedSupplies(
   currentSupplies: Record<string, number>,
   spiritStones: number,
   maxSlots: number,
+  baselineOverride?: { food: number; ward_orb: number },
 ): Record<string, number> {
   const next: Record<string, number> = {};
   for (const [itemId, quantity] of Object.entries(currentSupplies)) {
     const safe = Math.max(0, Math.floor(quantity));
     if (safe > 0) next[itemId] = safe;
   }
-  const baseline = RECOMMENDED_SUPPLY_BASELINE[tier];
+  const baseline = baselineOverride ?? EXPEDITION_RECOMMENDED_SUPPLIES[tier];
   let budget = Math.max(0, spiritStones);
   let usedSlots = occupiedSlots(next);
   for (const itemId of SUPPLY_FILL_ORDER) {
@@ -107,9 +88,10 @@ export function ExpeditionShopScene(): JSX.Element {
   );
   const full = preview.length >= maxSlots;
   const tutorialRun = isTutorialPreUnlock(save);
+  const profile = getExpeditionProfile(save, prep.tier, { isTutorial: tutorialRun });
 
   const fillRecommendedSupplies = (): void => {
-    const nextSupplies = computeRecommendedSupplies(prep.tier, prep.supplies, remaining, maxSlots);
+    const nextSupplies = computeRecommendedSupplies(prep.tier, prep.supplies, remaining, maxSlots, profile.recommendedSupplies);
     for (const [itemId, quantity] of Object.entries(nextSupplies)) {
       if ((prep.supplies[itemId] ?? 0) !== quantity) setSupplyQty(itemId, quantity);
     }
@@ -127,7 +109,7 @@ export function ExpeditionShopScene(): JSX.Element {
             返回整备
           </VermilionSealButton>
           <span className="ink-topbar-title">战前补给</span>
-          <span className="ink-badge">{tutorialRun ? '序章 · 问心试炼（4 节点）' : TIER_BADGES[prep.tier]}</span>
+          <span className="ink-badge">{profile.shopBadgeText}</span>
           <span className="ink-topbar-spacer" />
           <span className="ink-stat">
             <InkAssetImage assetKey="icon.item.spirit_stone" fit="contain" transparent hideLabel size="sm" className="stone-icon-sm" />
@@ -212,7 +194,7 @@ export function ExpeditionShopScene(): JSX.Element {
               />
               <div className="shop-advice-bar">
                 <span className="shop-advice-label">携带建议</span>
-                <span className="shop-advice-text">{CARRY_ADVICE[prep.tier]}</span>
+                <span className="shop-advice-text">{profile.carryAdviceText}</span>
                 <button type="button" className="shop-advice-btn" onClick={fillRecommendedSupplies}>
                   按建议补齐
                 </button>

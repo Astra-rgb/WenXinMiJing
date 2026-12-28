@@ -27,6 +27,7 @@ export function OverlayManager(): JSX.Element {
   const save = useGameStore((state) => state.save);
   const combatEncounterKind = useGameStore((state) => state.combat?.encounterKind ?? null);
   const miasma = useGameStore((state) => state.save?.activeExpedition?.miasma ?? 0);
+  const pendingLootOpenId = useGameStore((state) => state.pendingLoot?.openId ?? null);
 
   useEffect(() => {
     const detachAudio = attachAudioToBus(gameBus);
@@ -135,7 +136,7 @@ export function OverlayManager(): JSX.Element {
     <>
       <TutorialOverlay />
       <SettlementModal />
-      <LootPickModal />
+      {pendingLootOpenId !== null ? <LootPickModal key={pendingLootOpenId} /> : <LootPickModal />}
       <PauseModal />
       <ConfirmDialog />
       <GlossaryModal />

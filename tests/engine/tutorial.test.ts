@@ -205,6 +205,8 @@ describe('SPEC-048：教学初始存档与单线序章地图', () => {
     const { save } = tutorialSaveWithExpedition();
     const expedition = save.activeExpedition!;
     expect(expedition.isTutorial).toBe(true);
+    expect(expedition.objectiveType).toBe('slay_elite');
+    expect(expedition.objectiveRewardTreasureId).toBeUndefined();
     expect(expedition.miasma).toBe(15);
     expect(expedition.clearRewardStones).toBe(300);
     expect(Object.keys(expedition.nodes)).toEqual(['n0', 'tut_chest', 'tut_shop', 'tut_camp', 'tut_boss']);
@@ -310,6 +312,7 @@ describe('SPEC-048：试炼首领阵与教学宝箱免伏击', () => {
       { autoStoreItems: false },
     );
     expect(synced.isFinalBossVictory).toBe(true);
+    expect(synced.nextSave.activeExpedition?.objectiveCompleted).toBe(true);
     expect(synced.nextSave.activeExpedition?.nodes[TUTORIAL_NODE_IDS.boss].cleared).toBe(true);
     expect(synced.loot).not.toBeNull();
     expect(synced.loot?.spiritStones).toBeGreaterThan(0);

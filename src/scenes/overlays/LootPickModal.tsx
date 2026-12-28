@@ -87,18 +87,21 @@ export function LootPickModal(): JSX.Element | null {
 
   const [chestStage, setChestStage] = useState<'sealed' | 'opening' | 'revealed'>('revealed');
   const openTimerRef = useRef<number | null>(null);
+  // 稳定批次键：同一宝箱批次内领取/丢弃不重置 chestStage（避免重复播放开箱动画）
+  const pendingOpenId = pending ? (pending.openId ?? `${pending.source}:${pending.title}:${pending.spiritStones}`) : null;
+  const pendingSource = pending?.source ?? null;
 
   useEffect(() => {
     if (openTimerRef.current !== null) {
       window.clearTimeout(openTimerRef.current);
       openTimerRef.current = null;
     }
-    if (pending && pending.source === 'chest' && !isTestEnv) {
+    if (pendingSource === 'chest' && !isTestEnv) {
       setChestStage('sealed');
     } else {
       setChestStage('revealed');
     }
-  }, [pending]);
+  }, [pendingOpenId, pendingSource]);
 
   useEffect(() => () => {
     if (openTimerRef.current !== null) {

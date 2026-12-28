@@ -46,6 +46,11 @@ export const OBJECTIVE_STONE_MULTIPLIERS: Record<ExpeditionObjectiveType, number
 };
 
 export const OBJECTIVE_BATTLE_HARDENED_TARGET = 4;
+
+/** 序章（新手引导教学局）数值单一数据源：固定初始迷障、通关灵石与唯一可完成悬赏 */
+export const TUTORIAL_INITIAL_MIASMA = 15;
+export const TUTORIAL_CLEAR_REWARD_STONES = 300;
+export const TUTORIAL_OBJECTIVE_TYPE: SelectableObjectiveType = 'slay_elite';
 export const OBJECTIVE_EXP_BONUS_RATIO = 0.35;
 export const MINIBOSS_BASE_EXP = 110;
 

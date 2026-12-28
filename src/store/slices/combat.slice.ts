@@ -8,6 +8,7 @@ import { applyDaoHeartChange } from '../../modules/disciples/DaoHeartSystem';
 import { vfxDirector } from '../../vfx/VfxDirector';
 import { POTION_IDS } from '../../modules/disciples/DiscipleEntity';
 import { createCombatState, dispatchCombatAction, stepEnemyTurn, stepSingleEnemyTurn, type CombatAction } from '../../modules/combat/CombatEngine';
+import { getLegalSkillTargets } from '../../modules/combat/SkillAvailability';
 import { syncCombatOutcomeWithLoot } from '../../modules/expedition/NodeEventResolver';
 import { addItemToBackpack, resolveMaxSlots } from '../../modules/items/BackpackManager';
 import { OUTER_BOSS_NODE_ID } from '../../data/levels/outer.level';
@@ -35,6 +36,8 @@ export interface SettlementSummary {
   penaltyFreeRetreat?: boolean;
 }
 
+let nextPendingLootId = 1;
+
 export interface PendingLootItem {
   key: string;
   itemId: string;
@@ -44,6 +47,8 @@ export interface PendingLootItem {
 }
 
 export interface PendingLootModalState {
+  /** 稳定批次标识：同一批战利品内领取/丢弃不改变，用于避免重复播放开箱动画 */
+  openId?: number;
   source: 'battle' | 'chest';
   title: string;
   spiritStones: number;
@@ -97,26 +102,6 @@ function autoTarget(state: CombatState, caster: CombatUnit, skillId: string): st
     (unit) => unit.faction === wantedFaction && (unit.hp > 0 || unit.isAtDeathsDoor) && skill.targetSlots.includes(unit.position as PositionSlot),
   );
   return pool[0]?.unitId;
-}
-
-function legalTargets(state: CombatState, caster: CombatUnit, skillId: string): CombatUnit[] {
-  const skill = SKILLS[skillId];
-  if (!skill) return [];
-  if (skill.targetKind === 'self') return [caster];
-  if (skill.targetKind === 'all_allies' || skill.targetKind === 'all_enemies') {
-    const faction = skill.targetKind === 'all_allies' ? caster.faction : caster.faction === 'player' ? 'enemy' : 'player';
-    return state.units.filter((unit) => unit.faction === faction && (unit.hp > 0 || unit.isAtDeathsDoor));
-  }
-  if (skill.targetKind === 'enemies_in_slots') {
-    const faction = caster.faction === 'player' ? 'enemy' : 'player';
-    return state.units.filter(
-      (unit) => unit.faction === faction && (unit.hp > 0 || unit.isAtDeathsDoor) && skill.targetSlots.includes(unit.position as PositionSlot),
-    );
-  }
-  const faction = skill.targetKind === 'ally' ? caster.faction : caster.faction === 'player' ? 'enemy' : 'player';
-  return state.units.filter(
-    (unit) => unit.faction === faction && (unit.hp > 0 || unit.isAtDeathsDoor) && skill.targetSlots.includes(unit.position as PositionSlot),
-  );
 }
 
 function activeUnitOf(state: CombatState): CombatUnit | undefined {
@@ -323,7 +308,7 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
     if (!combat) return [];
     const active = activeUnitOf(combat);
     if (!active) return [];
-    return legalTargets(combat, active, skillId);
+    return getLegalSkillTargets(combat, active, skillId);
   },
 
   castSkill: (skillId, targetUnitId) => {
@@ -517,6 +502,7 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
           if (shouldPromptBounty) pendingBountyPrompt = true;
           set({
             pendingLoot: {
+              openId: nextPendingLootId++,
               source: 'battle',
               title: '击溃敌人 · 战利品',
               spiritStones: loot.spiritStones,
@@ -608,7 +594,9 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
 
   closeSettlement: () => set({ settlement: null }),
 
-  openPendingLoot: (state) => set({ pendingLoot: state }),
+  openPendingLoot: (state) => set({
+    pendingLoot: { ...state, openId: state.openId ?? nextPendingLootId++ },
+  }),
 
   claimPendingLoot: (key) => {
     const pending = get().pendingLoot;

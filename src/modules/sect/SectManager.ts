@@ -17,8 +17,8 @@ import {
 import { ITEMS } from '../../data/tables/items.table';
 import { createDisciple } from '../disciples/DiscipleFactory';
 import { generateOuterMap, generateTutorialMap } from '../expedition/MapGenerator';
-import { createInitialTutorialState } from '../tutorial/TutorialSystem';
-import { initialMiasmaForTier } from '../expedition/MiasmaSystem';
+import { createInitialTutorialState, isTutorialPreUnlock } from '../tutorial/TutorialSystem';
+import { resolveExpeditionProfile, type ExpeditionProfile } from '../expedition/ExpeditionProfile';
 import { pickObjective } from '../expedition/NodeEventResolver';
 import { addItemToBackpack, resolveMaxSlots } from '../items/BackpackManager';
 import { returnTreasuresToInventory } from '../items/EquipmentService';
@@ -90,6 +90,21 @@ export function getTierRewardOffer(
     return { ...locked, minibossTreasureId: fallback.minibossTreasureId };
   }
   return rollTierRewards(save.rngSeed, save.turnCount)[tier];
+}
+
+/**
+ * 出征配置唯一对外入口：整备页、补给页与 startExpedition 共用同一份快照，
+ * 保证「预览值 ≡ 执行值」。未显式传 isTutorial 时按存档教学阶段自动推断。
+ */
+export function getExpeditionProfile(
+  save: Pick<GameSave, 'tierRewards' | 'rngSeed' | 'turnCount' | 'tutorial'>,
+  requestedTier: ExpeditionTier,
+  options?: { isTutorial?: boolean },
+): ExpeditionProfile {
+  const isTutorial = options?.isTutorial ?? isTutorialPreUnlock(save);
+  const tier: ExpeditionTier = isTutorial ? 'outer' : requestedTier;
+  const offer = getTierRewardOffer(save, tier);
+  return resolveExpeditionProfile(offer, tier, isTutorial);
 }
 
 function cloneSave(save: GameSave): GameSave {
@@ -281,7 +296,9 @@ export function startExpedition(
   const unique = Array.from(new Set(partyIds));
   if (unique.length < 1 || unique.length > 4) return { nextSave: save, ok: false, reason: '编队须为 1–4 名弟子' };
   if (unique.length !== partyIds.length) return { nextSave: save, ok: false, reason: '编队不可重复' };
-  if (!canEnterTier(save, tier, unique)) return { nextSave: save, ok: false, reason: '弟子等级不符合该秘境要求，或秘境尚未解锁' };
+  const isTutorial = options?.isTutorial === true;
+  const profile = getExpeditionProfile(save, tier, { isTutorial });
+  if (!canEnterTier(save, profile.tier, unique)) return { nextSave: save, ok: false, reason: '弟子等级不符合该秘境要求，或秘境尚未解锁' };
   for (const id of unique) {
     const disciple = save.disciples[id];
     if (!disciple) return { nextSave: save, ok: false, reason: '编队中存在不存在的弟子' };
@@ -294,51 +311,54 @@ export function startExpedition(
   if (!quote.ok) return { nextSave: save, ok: false, reason: quote.reason };
   if (save.spiritStones < quote.cost) return { nextSave: save, ok: false, reason: '灵石不足' };
 
-  const offer = getTierRewardOffer(save, tier);
-  const isTutorial = options?.isTutorial === true;
   const nextSave = cloneSave(save);
   nextSave.spiritStones -= quote.cost;
-  const map = isTutorial
+  const map = profile.isTutorial
     ? { nextState: generateTutorialMap(), rngState: nextSave.rngSeed }
     : generateOuterMap(nextSave.rngSeed);
   let rng = map.rngState;
   let selectedObjective: ExpeditionState['objectiveType'];
-  if (objectiveType) {
-    selectedObjective = objectiveType;
+  if (objectiveType !== undefined) {
+    // 传入悬赏不在当前可开放集合内时（如序章传入非诛灭终敌）强制收敛到默认悬赏
+    selectedObjective = profile.selectableObjectives.includes(objectiveType)
+      ? objectiveType
+      : profile.defaultObjective;
+  } else if (profile.selectableObjectives.length === 1) {
+    selectedObjective = profile.defaultObjective;
   } else {
     const objective = pickObjective(rng);
     selectedObjective = objective.value;
     rng = objective.rngState;
   }
   let objectiveRewardTreasureId: string | undefined;
-  if (selectedObjective === 'slay_miniboss') {
-    if (offer.minibossTreasureId) {
-      objectiveRewardTreasureId = offer.minibossTreasureId;
+  if (!profile.isTutorial && selectedObjective === 'slay_miniboss') {
+    if (profile.minibossRewardTreasureId) {
+      objectiveRewardTreasureId = profile.minibossRewardTreasureId;
     } else {
-      const picked = pickObjectiveBonusTreasure(rng, tier);
+      const picked = pickObjectiveBonusTreasure(rng, profile.tier);
       rng = picked.rngState;
       if (picked.value) objectiveRewardTreasureId = picked.value;
     }
   }
   nextSave.rngSeed = rng >>> 0;
   nextSave.activeExpedition = {
-    tier,
+    tier: profile.tier,
     objectiveType: selectedObjective,
     objectiveCompleted: false,
     clearedCombatCount: 0,
     nodes: map.nextState,
     currentNodeId: 'n0',
     unlockedNewNodeCount: 0,
-    miasma: isTutorial ? 15 : initialMiasmaForTier(tier),
+    miasma: profile.initialMiasma,
     partyOrder: unique,
     backpack: quote.backpack,
     earnedSpiritStones: 0,
     droppedTreasureIds: [],
-    clearRewardStones: isTutorial ? 300 : offer.clearStones,
-    clearRewardTreasureId: offer.treasureId,
+    clearRewardStones: profile.clearRewardStones,
+    clearRewardTreasureId: profile.clearRewardTreasureId,
     ...(objectiveRewardTreasureId ? { objectiveRewardTreasureId } : {}),
     bountyPromptShown: false,
-    ...(isTutorial ? { isTutorial: true } : {}),
+    ...(profile.isTutorial ? { isTutorial: true } : {}),
   };
   return { nextSave, ok: true };
 }

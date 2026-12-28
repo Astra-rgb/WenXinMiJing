@@ -13,13 +13,15 @@ import { DiscipleEntity } from '../../src/modules/disciples/DiscipleEntity';
 import { getDaoHeartPhase } from '../../src/modules/disciples/DaoHeartSystem';
 import { daoHeartPhaseOf } from '../../src/scenes/overlays/SettlementModal';
 import { hasTreasureFlag } from '../../src/data/tables/treasures.table';
-import { SKILL_LIST, isAoeSkill, SKILLS, sortSkillIdsByApCost } from '../../src/data/tables/skills.table';
+import { SKILL_LIST, isAoeSkill, SKILLS, sortSkillIdsByApCost, type SkillDef } from '../../src/data/tables/skills.table';
 import { describeSkillEffects, formatSkillCd } from '../../src/data/skillPresenter';
 import { damageCombatUnit, executeMonsterSkill, executeSkill } from '../../src/modules/combat/SkillExecutor';
 import { MONSTERS } from '../../src/data/tables/monsters.table';
 import { beginTurn, buildTurnOrder } from '../../src/modules/combat/TurnTimeline';
 import { POTION_IDS } from '../../src/modules/disciples/DiscipleEntity';
 import { createInitialSave } from '../../src/modules/sect/SectManager';
+import { useGameStore } from '../../src/store/useGameStore';
+import { getNoTargetReason } from '../../src/scenes/combat/CombatHud';
 import { syncCombatOutcomeToExpedition } from '../../src/modules/expedition/NodeEventResolver';
 
 function makeDisciple(id: string, speed: number): Disciple {
@@ -2145,5 +2147,81 @@ describe('SPEC-047：敌方意图道心伤害、战斗破障珠与技能按灵�
 
     const tied = sortSkillIdsByApCost(['skill_earth_4', 'skill_earth_3', 'skill_earth_1']);
     expect(tied).toEqual(['skill_earth_1', 'skill_earth_3', 'skill_earth_4']);
+  });
+});
+
+describe('SPEC-051：无目标技能原因判定与战利品批次 openId', () => {
+  it('getNoTargetReason 区分敌方/我方前后排为空与通用无目标', () => {
+    const enemyFront: SkillDef = { ...SKILLS.skill_metal_1, targetKind: 'enemy', targetSlots: [1, 2] };
+    const enemyBack: SkillDef = { ...SKILLS.skill_metal_3, targetKind: 'enemy', targetSlots: [3, 4] };
+    const enemyMixed: SkillDef = { ...SKILLS.skill_fire_3, targetKind: 'enemies_in_slots', targetSlots: [2, 3, 4] };
+    const allyFront: SkillDef = { ...SKILLS.skill_metal_1, targetKind: 'ally', targetSlots: [1, 2] };
+    const allyBack: SkillDef = { ...SKILLS.skill_metal_1, targetKind: 'ally', targetSlots: [3, 4] };
+    const allyAll: SkillDef = { ...SKILLS.skill_wood_2 };
+    const selfSkill: SkillDef = { ...SKILLS.skill_metal_1, targetKind: 'self', targetSlots: [1] };
+
+    expect(getNoTargetReason(enemyFront)).toBe('敌方前排为空');
+    expect(getNoTargetReason(enemyBack)).toBe('敌方后排为空');
+    expect(getNoTargetReason(enemyMixed)).toBe('无可选目标');
+    expect(getNoTargetReason(allyFront)).toBe('我方前排为空');
+    expect(getNoTargetReason(allyBack)).toBe('我方后排为空');
+    expect(getNoTargetReason(allyAll)).toBe('无可选目标');
+    expect(getNoTargetReason(selfSkill)).toBe('无可选目标');
+  });
+
+  it('openPendingLoot 分配递增 openId；领取/丢弃/全部领取均保留同一批次 openId', () => {
+    const save = createInitialSave(42);
+    const discipleId = Object.keys(save.disciples)[0];
+    const expedition: ExpeditionState = {
+      tier: 'outer',
+      objectiveType: 'battle_hardened',
+      objectiveCompleted: false,
+      nodes: {
+        n0: { id: 'n0', layer: 0, type: 'start', nextIds: ['n1'], visited: true, unlocked: true, cleared: false },
+        n1: { id: 'n1', layer: 1, type: 'elite', nextIds: [], visited: false, unlocked: true, cleared: false },
+      },
+      currentNodeId: 'n0',
+      unlockedNewNodeCount: 0,
+      miasma: 0,
+      partyOrder: [discipleId],
+      backpack: [],
+      earnedSpiritStones: 0,
+      droppedTreasureIds: [],
+    };
+    useGameStore.setState({
+      save: { ...save, activeExpedition: expedition },
+      pendingLoot: null,
+    });
+
+    useGameStore.getState().openPendingLoot({
+      source: 'battle',
+      title: '击溃敌人 · 战利品',
+      spiritStones: 10,
+      items: [
+        { key: 'a', itemId: 'relic_jade_fragment', kind: 'relic', quantity: 1, status: 'pending' },
+        { key: 'b', itemId: 'relic_ancient_scroll', kind: 'relic', quantity: 1, status: 'pending' },
+      ],
+    });
+    const firstId = useGameStore.getState().pendingLoot?.openId;
+    expect(typeof firstId).toBe('number');
+
+    useGameStore.getState().claimPendingLoot('a');
+    expect(useGameStore.getState().pendingLoot?.openId).toBe(firstId);
+    useGameStore.getState().discardPendingLoot('b');
+    expect(useGameStore.getState().pendingLoot?.openId).toBe(firstId);
+
+    useGameStore.getState().openPendingLoot({
+      source: 'chest',
+      title: '开启宝箱 · 战利品',
+      spiritStones: 20,
+      items: [
+        { key: 'c', itemId: 'relic_bronze_tripod', kind: 'relic', quantity: 1, status: 'pending' },
+      ],
+    });
+    const secondId = useGameStore.getState().pendingLoot?.openId;
+    expect(secondId).toBe((firstId as number) + 1);
+    useGameStore.getState().claimAllPendingLoot();
+    expect(useGameStore.getState().pendingLoot?.openId).toBe(secondId);
+    useGameStore.setState({ pendingLoot: null });
   });
 });

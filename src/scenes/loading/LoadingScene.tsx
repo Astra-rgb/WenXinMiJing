@@ -8,6 +8,13 @@ import { OUTER_MANIFEST } from '../../data/manifests/outer.manifest';
 import { BrushProgressBar } from '../../ui/primitives/BrushProgressBar';
 import { SCENE_IDS } from '../../core/constants/scene.constants';
 import { isMobileMemoryConstrained } from '../../ui/layout/viewportScale';
+import { FOOD_CHECK_INTERVAL, STACK_LIMITS } from '../../core/constants/economy.constants';
+import {
+  CLEAR_MIASMA_CRIT_BONUS,
+  CLEAR_MIASMA_DAO_HEART_REDUCTION,
+  CLEAR_MIASMA_HIT_BONUS,
+  POTION_COOLDOWN,
+} from '../../core/constants/combat.constants';
 
 const MANIFESTS: Record<string, readonly AssetKey[]> = {
   [SCENE_IDS.title]: BOOT_MANIFEST,
@@ -28,10 +35,10 @@ const MOBILE_MANIFESTS: Record<string, readonly AssetKey[]> = {
 };
 
 const TIPS = [
-  '小型秘境 1 格 3 颗破障珠恰可维持三档·浓障',
-  '迷障一档·清朗时我方命中 +5%、暴击 +5%，道心扣减 -10%',
-  '食物每 4 个新节点判定一次，断粮全队道心 -30',
-  '丹药各自独立 1 CD，可在战斗中直接点击行囊服用',
+  `小型秘境 1 格 ${STACK_LIMITS.ward_orb} 颗破障珠恰可维持三档·浓障`,
+  `迷障一档·清朗时我方命中 +${CLEAR_MIASMA_HIT_BONUS}%、暴击 +${CLEAR_MIASMA_CRIT_BONUS}%，道心扣减 -${Math.round(CLEAR_MIASMA_DAO_HEART_REDUCTION * 100)}%`,
+  `食物每 ${FOOD_CHECK_INTERVAL} 个新节点判定一次（序章与终点首领节点豁免），断粮全队道心 -30`,
+  `丹药各自独立 ${POTION_COOLDOWN} CD，可在战斗中直接点击行囊服用`,
   '魔化弟子会被镜像移到敌方阵营，打醒可拉回',
 ];
 

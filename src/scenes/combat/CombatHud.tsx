@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { activeUnit, monsterNameOf } from '../../store/selectors';
 import { SKILLS, isAoeSkill, sortSkillIdsByApCost } from '../../data/tables/skills.table';
+import { evaluateSkillAvailability } from '../../modules/combat/SkillAvailability';
 import { describeSkillEffects, formatLiveCooldown } from '../../data/skillPresenter';
 import { describeTreasure } from '../../data/treasurePresenter';
 import { SkillSlotDiagram } from '../../ui/widgets/SkillSlotDiagram';
@@ -24,6 +25,9 @@ import { BgmControl } from '../../ui/widgets/BgmControl';
 import type { AssetKey } from '../../core/types/asset.types';
 import type { CombatUnit, ElementType } from '../../core/types/common.types';
 import type { GameSave } from '../../core/types/save.types';
+
+/** 兼容既有单测与外部导入路径：技能无目标原因统一由 SkillAvailability 裁决 */
+export { getNoTargetReason } from '../../modules/combat/SkillAvailability';
 
 const SPEED_CYCLE: readonly (1 | 1.5 | 2)[] = [1, 1.5, 2];
 
@@ -173,7 +177,6 @@ export function CombatBottomBar({ pendingPotion, onSelectPotion }: CombatBottomB
   const endTurn = useGameStore((state) => state.endTurn);
   const useWardOrbInCombat = useGameStore((state) => state.useWardOrbInCombat);
   const castSkill = useGameStore((state) => state.castSkill);
-  const legalTargetsFor = useGameStore((state) => state.legalTargetsFor);
   const pushToast = useGameStore((state) => state.pushToast);
   const resolving = useGameStore((state) => state.resolving);
   const openDisciplePanel = useGameStore((state) => state.openDisciplePanel);
@@ -217,15 +220,17 @@ export function CombatBottomBar({ pendingPotion, onSelectPotion }: CombatBottomB
     if (resolving) return;
     const skill = SKILLS[skillId];
     if (!skill) return;
-    const legal = legalTargetsFor(skillId);
-    if (legal.length === 0) {
-      pushToast('此刻没有可选目标', 'warn');
+    const level = disciple?.skillLevels[skillId] ?? 1;
+    const avail = evaluateSkillAvailability(combat, active.unitId, skillId, { skillLevel: level });
+    if (!avail.usable) {
+      if (avail.blockReason === 'no_legal_target') pushToast(avail.reasonText, 'warn');
       return;
     }
     if (isAoeSkill(skill) || skill.targetKind === 'self') {
       castSkill(skillId, undefined);
       return;
     }
+    const legal = avail.legalTargets;
     const needsChoice = skill.targetKind === 'enemy' || skill.targetKind === 'ally';
     if (needsChoice && legal.length > 1) {
       selectSkill(selectedSkillId === skillId ? null : skillId);
@@ -316,13 +321,17 @@ export function CombatBottomBar({ pendingPotion, onSelectPotion }: CombatBottomB
               const skill = SKILLS[skillId];
               const level = disciple?.skillLevels[skillId] ?? 1;
               const presentation = describeSkillEffects(skill, level, { atk: liveStats.atk, skillMultiplier: liveStats.skillMultiplier });
-              const cooldown = active.skillCooldowns[skillId] ?? 0;
-              const slotOk = skill.castSlots.includes(active.position);
-              const apOk = active.ap >= presentation.ap;
-              const disabled = resolving || !isPlayerTurn || cooldown > 0 || !apOk || !slotOk;
+              const avail = evaluateSkillAvailability(combat, active.unitId, skillId, { skillLevel: level });
+              const cooldown = avail.cooldown;
+              const slotOk = avail.slotOk;
+              const apOk = avail.apOk;
+              const hasTarget = avail.hasTarget;
+              const disabled = resolving || !isPlayerTurn || !avail.usable;
               const liveCdText = formatLiveCooldown(cooldown, false);
               const iconKey = getSkillAssetKey(skillId);
-              const reason = cooldown > 0 ? `冷却 ${cooldown}` : !slotOk ? '站位不符' : !apOk ? `缺 ${presentation.ap - active.ap} 灵气` : '';
+              const reason = avail.blockReason === 'not_active_turn' || avail.blockReason === 'unknown_skill'
+                ? ''
+                : avail.reasonText;
 
               const tooltipContent = (
                 <div className="ink-skill-tooltip-list">
@@ -338,6 +347,9 @@ export function CombatBottomBar({ pendingPotion, onSelectPotion }: CombatBottomB
                   {liveCdText && <div className="ink-skill-tooltip-warn">{liveCdText}</div>}
                   {!slotOk && <div className="ink-skill-tooltip-warn">当前站位 {active.position} 号位不可施放</div>}
                   {slotOk && cooldown === 0 && !apOk && <div className="ink-skill-tooltip-warn">行动点不足（需 {presentation.ap}）</div>}
+                  {slotOk && cooldown === 0 && apOk && !hasTarget && (
+                    <div className="ink-skill-tooltip-warn">{avail.reasonText}</div>
+                  )}
                 </div>
               );
 
@@ -350,7 +362,7 @@ export function CombatBottomBar({ pendingPotion, onSelectPotion }: CombatBottomB
                 >
                   <button
                     type="button"
-                    className={`ink-skill-card-btn${selectedSkillId === skillId ? ' selected' : ''}${cooldown > 0 ? ' is-cooling' : ''}${!slotOk ? ' is-slot-mismatch' : ''}`}
+                    className={`ink-skill-card-btn${selectedSkillId === skillId ? ' selected' : ''}${cooldown > 0 ? ' is-cooling' : ''}${!slotOk ? ' is-slot-mismatch' : ''}${!hasTarget ? ' is-no-target' : ''}`}
                     disabled={disabled}
                     aria-label={`${index + 1}. ${skill.name} Lv.${level}`}
                     onMouseEnter={() => {
