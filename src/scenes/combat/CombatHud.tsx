@@ -10,6 +10,7 @@ import { getSkillAssetKey, getTreasureAssetKey } from '../../data/manifests/asse
 import { InkAssetImage } from '../../ui/primitives/InkAssetImage';
 import { SWAP_AP_COST } from '../../core/constants/combat.constants';
 import { ENLIGHTENMENTS } from '../../data/tables/enlightenment.table';
+import { getObsession } from '../../data/tables/obsessions.table';
 import { getDaoHeartPhase, isEnlightenmentActive } from '../../modules/disciples/DaoHeartSystem';
 import { resolveMaxSlots } from '../../modules/items/BackpackManager';
 import { ActionTimeline } from '../../ui/widgets/ActionTimeline';
@@ -32,6 +33,7 @@ export { getNoTargetReason } from '../../modules/combat/SkillAvailability';
 const SPEED_CYCLE: readonly (1 | 1.5 | 2)[] = [1, 1.5, 2];
 
 function nameOfUnit(unit: CombatUnit, rosterNames: Record<string, string>): string {
+  if (unit.isHeartDemonProjection) return `【心魔·${getObsession(unit.obsessionId).name}】`;
   if (unit.faction === 'enemy' && unit.originalFaction === 'enemy') return monsterNameOf(unit.sourceId);
   return rosterNames[unit.sourceId] ?? '无名弟子';
 }
@@ -61,18 +63,19 @@ function daoPhaseBadgeOf(unit: CombatUnit): DaoPhaseBadge | null {
     };
   }
   if (phase === 'dusty') {
+    const obsession = getObsession(unit.obsessionId);
     return {
       phase,
       label: '蒙尘',
-      title: '道心蒙尘 · 减益',
-      content: '命中 -10%、灵力 -10%，施法有 25% 概率触发心魔反噬（道心 -10、损失 5% 气血）',
+      title: `道心蒙尘 · 执念偏执（${obsession.name}）`,
+      content: `${obsession.dustyBiasTitle}：${obsession.dustyBiasDesc}`,
     };
   }
   return {
     phase,
     label: '破碎',
-    title: '道心破碎 · 魔化',
-    content: '道心破碎陷入魔化并转入敌阵，可由队友击至濒死打醒',
+    title: '道心破碎 · 心魔投影',
+    content: '道心跌破 -200 时将在敌方空位具象【心魔投影】；击杀投影可令本体回复 +50 道心、+2 灵气',
   };
 }
 
@@ -94,6 +97,7 @@ export function CombatTopBar(): JSX.Element | null {
   const avatarOf = (unitId: string): AssetKey | null => {
     const unit = combat.units.find((candidate) => candidate.unitId === unitId);
     if (!unit) return null;
+    if (unit.isHeartDemonProjection) return `disciple.${unit.element}.portrait` as AssetKey;
     if (unit.originalFaction === 'player') return `disciple.${unit.element}.portrait` as AssetKey;
     return `monster.${unit.sourceId.replace(/^monster_/, '')}.idle` as AssetKey;
   };

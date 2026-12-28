@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { CombatState, CombatUnit, ComputedStats } from '../../src/core/types/common.types';
 import {
   applyDaoHeartChange,
-  clearBerserkByAlly,
-  convertBerserkToEnemy,
   getDaoHeartPhase,
 } from '../../src/modules/disciples/DaoHeartSystem';
 import { damageCombatUnit, executeMonsterSkill } from '../../src/modules/combat/SkillExecutor';
@@ -85,31 +83,66 @@ describe('矩阵5：道心连锁、通明锁定与魔化打醒', () => {
     expect(wipe.allWipedByCorruption).toBe(true);
   });
 
-  it('魔化转阵营后被队友打空：回 10% 血、道心 -100，不判濒死', () => {
-    const berserk = convertBerserkToEnemy(unit('berserk', { daoHeart: -200, hp: 0, isAtDeathsDoor: true }));
+  it('M3 破碎：单人破碎不转阵营，而在敌方空位剥离具象心魔投影；击杀投影令本体 +50 道心、+2 灵气', () => {
+    const brokenOwner = unit('owner', { daoHeart: -200, ap: 2, maxAp: 7, obsessionId: 'bloodlust', statuses: [{ id: 'atk_down:x', kind: 'atk_down', remainingTurns: 2, potency: 25 }] });
+    const ally = unit('ally', { position: 2, daoHeart: 0 });
+    const foe = unit('foe', {
+      faction: 'enemy',
+      originalFaction: 'enemy',
+      position: 1,
+      sourceId: 'monster_stone_smash_ape',
+      hp: 80,
+      maxHp: 80,
+    });
     const state: CombatState = {
-      units: [berserk],
+      units: [brokenOwner, ally, foe],
       round: 1,
-      activeUnitId: 'attacker',
-      turnOrder: ['attacker'],
-      turnIndex: 0,
+      activeUnitId: ally.unitId,
+      turnOrder: [brokenOwner.unitId, ally.unitId, foe.unitId],
+      turnIndex: 1,
       outcome: 'ongoing',
-      encounterKind: 'elite',
+      encounterKind: 'normal',
       miasma: 0,
       droppedTreasureIds: [],
-      stats: {},
+      stats: {
+        owner: { maxHp: 100, atk: 40, critRate: 5, hitRate: 90, evasion: 5, speed: 10, resistances: { metal: 0, wood: 0, water: 0, fire: 0, earth: 0 }, deathDoorResist: 65, skillMultiplier: 1, daoHeartTakenMultiplier: 1, apBonus: 0, apMax: 7 },
+        foe: { maxHp: 80, atk: 10, critRate: 0, hitRate: 100, evasion: 0, speed: 5, resistances: { metal: 0, wood: 0, water: 0, fire: 0, earth: 0 }, deathDoorResist: 65, skillMultiplier: 1, daoHeartTakenMultiplier: 1, apBonus: 0, apMax: 0 },
+      },
       treasureByDisciple: {},
       skillLevelsByUnit: {},
     };
-    const result = damageCombatUnit(state, berserk.unitId, 999, 13);
-    const cleared = result.units.find((candidate) => candidate.unitId === berserk.unitId)!;
-    expect(cleared.faction).toBe('player');
-    expect(cleared.hp).toBe(10);
-    expect(cleared.daoHeart).toBe(-100);
-    expect(cleared.isAtDeathsDoor).toBe(false);
-    expect(result.events.some((event) => event.type === 'BERSERK_CLEARED')).toBe(true);
-    expect(result.events.some((event) => event.type === 'DEATH')).toBe(false);
-    expect(clearBerserkByAlly(berserk).daoHeart).toBe(-100);
+    const result = dispatchCombatAction(state, { type: 'END_TURN', unitId: ally.unitId }, 21);
+    expect(result.nextState.outcome).toBe('ongoing');
+    const owner = result.nextState.units.find((candidate) => candidate.unitId === 'owner')!;
+    expect(owner.faction).toBe('player');
+    expect(owner.isHeartDemonProjection).not.toBe(true);
+    expect(owner.hasSpawnedHeartDemon).toBe(true);
+    const projection = result.nextState.units.find((candidate) => candidate.isHeartDemonProjection === true)!;
+    expect(projection).toBeDefined();
+    expect(projection.faction).toBe('enemy');
+    expect(projection.originalFaction).toBe('enemy');
+    expect(projection.projectionOwnerUnitId).toBe('owner');
+    expect(projection.obsessionId).toBe('bloodlust');
+    expect(projection.position).not.toBe(foe.position);
+    expect(projection.maxHp).toBe(55);
+    expect(result.events.some((event) => event.type === 'BERSERK_CONVERTED' && event.unitId === projection.unitId)).toBe(true);
+
+    // 击杀投影：本体 +50 道心（-200 → -150）、+2 灵气（2 → 4），不净化负面状态
+    const killState: CombatState = {
+      ...result.nextState,
+      units: result.nextState.units.map((candidate) => (
+        candidate.unitId === projection.unitId ? { ...candidate, hp: 1, shield: 0 } : candidate
+      )),
+    };
+    const killed = damageCombatUnit(killState, projection.unitId, 999, 13);
+    const ownerAfter = killed.units.find((candidate) => candidate.unitId === 'owner')!;
+    expect(ownerAfter.daoHeart).toBe(-150);
+    expect(ownerAfter.ap).toBe(4);
+    expect(ownerAfter.statuses.some((status) => status.id === 'atk_down:x')).toBe(true);
+    expect(killed.events.some((event) => event.type === 'DAOHART_SHIFT' && event.unitId === 'owner' && event.value === 50)).toBe(true);
+    expect(killed.events.some((event) => event.type === 'AP_GAINED' && event.unitId === 'owner' && event.value === 2)).toBe(true);
+    expect(killed.events.some((event) => event.type === 'BERSERK_CLEARED' && event.unitId === projection.unitId && event.label === '心魔破灭')).toBe(true);
+    expect(killed.events.some((event) => event.type === 'DEATH' && event.unitId === projection.unitId)).toBe(true);
   });
 
   it('首次及再次跨过 +100 均派发 DAOHART_PHASE_SHIFT(enlightened)', () => {
@@ -121,7 +154,7 @@ describe('矩阵5：道心连锁、通明锁定与魔化打醒', () => {
     expect(regained.events.filter((event) => event.type === 'DAOHART_PHASE_SHIFT' && event.label === 'enlightened')).toHaveLength(1);
   });
 
-  it('战斗中存在敌军时单人入魔立即转 faction:enemy（不必等敌人清空）', () => {
+  it('战斗中存在敌军时单人破碎：不转 faction:enemy，而是在敌方空位具象心魔投影', () => {
     // 入魔阈值 BROKEN_THRESHOLD=-200：尚未转阵营、仍在 player 池中的临界单位
     const berserk = unit('berserk', { daoHeart: -200 });
     const healthy = unit('healthy', { daoHeart: 0 });
@@ -141,8 +174,15 @@ describe('矩阵5：道心连锁、通明锁定与魔化打醒', () => {
       skillLevelsByUnit: {},
     };
     const result = dispatchCombatAction(state, { type: 'END_TURN', unitId: healthy.unitId }, 21);
-    expect(result.events.some((event) => event.type === 'BERSERK_CONVERTED')).toBe(true);
-    expect(result.nextState.units.find((candidate) => candidate.unitId === 'berserk')!.faction).toBe('enemy');
+    const convertEvent = result.events.find((event) => event.type === 'BERSERK_CONVERTED');
+    expect(convertEvent).toBeDefined();
+    const original = result.nextState.units.find((candidate) => candidate.unitId === 'berserk')!;
+    expect(original.faction).toBe('player');
+    expect(original.hasSpawnedHeartDemon).toBe(true);
+    const projection = result.nextState.units.find((candidate) => candidate.isHeartDemonProjection === true)!;
+    expect(projection.projectionOwnerUnitId).toBe('berserk');
+    expect(projection.faction).toBe('enemy');
+    expect(convertEvent?.unitId).toBe(projection.unitId);
     expect(result.nextState.outcome).toBe('ongoing');
   });
 

@@ -13,7 +13,7 @@ import {
 } from '../../core/constants/combat.constants';
 import { clamp } from '../../core/utils/math';
 import { MIASMA_MAX, MIASMA_MIN, WARD_ORB_MIASMA_REDUCTION } from '../../core/constants/economy.constants';
-import { randomChance, randomPick } from '../../core/utils/rng';
+import { randomPick } from '../../core/utils/rng';
 import { hasTreasureFlag } from '../../data/tables/treasures.table';
 import type {
   BackpackSlot,
@@ -27,7 +27,9 @@ import type {
 } from '../../core/types/common.types';
 import { removeItemFromBackpack, countItem } from '../items/BackpackManager';
 import { POTION_IDS, DiscipleEntity } from '../disciples/DiscipleEntity';
-import { applyDaoHeartChange, getDaoHeartPhase, isEnlightenmentActive } from '../disciples/DaoHeartSystem';
+import { applyDaoHeartChange, isEnlightenmentActive } from '../disciples/DaoHeartSystem';
+import { applyDustyTurnEndObsession, applyDustyTurnStartObsession } from './AutonomousBehavior';
+import { buildAllPartyHeartDemons, syncHeartDemonProjections } from './HeartDemonSystem';
 import { ENLIGHTENMENT_LIST, ENLIGHTENMENTS } from '../../data/tables/enlightenment.table';
 import { buildEncounter, getEncounterScaling, MINIBOSS_LEADER_ATK_MUL } from '../enemies/EncounterBuilder';
 import { chooseEnemyAction } from '../enemies/EnemyAI';
@@ -63,31 +65,33 @@ function living(units: CombatUnit[]): CombatUnit[] {
   return units.filter((unit) => unit.hp > 0 || unit.isAtDeathsDoor);
 }
 
-function finalize(state: CombatState, events: GameEvent[]): CombatState {
-  if (state.outcome !== 'ongoing') return state;
-  const enemies = state.units.filter((unit) => unit.faction === 'enemy' && (unit.hp > 0 || unit.isAtDeathsDoor));
-  const players = state.units.filter((unit) => unit.faction === 'player' && (unit.hp > 0 || unit.isAtDeathsDoor));
+function finalize(state: CombatState, events: GameEvent[], rngState: number): { state: CombatState; rngState: number } {
+  if (state.outcome !== 'ongoing') return { state, rngState };
+  const alive = (unit: CombatUnit): boolean => unit.hp > 0 || unit.isAtDeathsDoor;
+  const players = state.units.filter((unit) => unit.faction === 'player' && alive(unit));
   const berserk = players.filter((unit) => unit.daoHeart <= BROKEN_THRESHOLD);
   const allBerserk = players.length > 0 && berserk.length === players.length;
   if (allBerserk || players.length === 0) {
     events.push({ type: 'DEFEAT' });
-    return { ...state, outcome: 'defeat' };
+    return { state: { ...state, outcome: 'defeat' }, rngState };
   }
-  // 部分弟子入魔：战斗中即刻转为敌方，不再等待敌人清空
-  if (berserk.length > 0 && berserk.length < players.length) {
-    events.push({ type: 'BERSERK_CONVERTED', data: { unitIds: berserk.map((unit) => unit.unitId) } });
-    return {
-      ...state,
-      units: state.units.map((unit) => berserk.some((candidate) => candidate.unitId === unit.unitId) ? { ...unit, faction: 'enemy' } : unit),
-    };
+  // M3：破碎不再转阵营，改为在敌方空位剥离具象心魔投影（敌方 4 人上限 / 每弟子每场 1 次）
+  let next = state;
+  let rng = rngState;
+  if (berserk.length > 0) {
+    const synced = syncHeartDemonProjections(next, rng);
+    next = synced.state;
+    rng = synced.rngState;
+    events.push(...synced.events);
   }
+  const enemies = next.units.filter((unit) => unit.faction === 'enemy' && alive(unit));
   if (enemies.length === 0) {
-    const recovered = state.droppedTreasureIds.slice();
+    const recovered = next.droppedTreasureIds.slice();
     if (recovered.length > 0) events.push({ type: 'TREASURE_RECOVERED', data: { treasureIds: recovered } });
     events.push({ type: 'VICTORY' });
-    return { ...state, outcome: 'victory', droppedTreasureIds: [] };
+    return { state: { ...next, outcome: 'victory', droppedTreasureIds: [] }, rngState: rng };
   }
-  return state;
+  return { state: next, rngState: rng };
 }
 
 function nextActor(state: CombatState, rngState: number, events: GameEvent[]): { state: CombatState; rngState: number } {
@@ -128,6 +132,23 @@ function nextActor(state: CombatState, rngState: number, events: GameEvent[]): {
     if (!afterStart || (afterStart.hp <= 0 && !afterStart.isAtDeathsDoor)) {
       advanceSlot();
       continue;
+    }
+    // M3：蒙尘回合开始执念偏执（嫉妒：队内有通明队友时自身道心 -8）
+    if (afterStart.faction === 'player' && !afterStart.isHeartDemonProjection) {
+      const turnStart = applyDustyTurnStartObsession(next, activeId, rng);
+      next.units = turnStart.units;
+      rng = turnStart.rngState;
+      events.push(...turnStart.events);
+    }
+    // M3：畏死心魔投影回合开始获得 15% 最大生命护盾
+    if (afterStart.isHeartDemonProjection && afterStart.obsessionId === 'fear_death') {
+      const gainAmount = Math.round(afterStart.maxHp * 0.15);
+      const cap = Math.round(afterStart.maxHp * SHIELD_RATIO_CAP);
+      const newShield = Math.min(cap, afterStart.shield + gainAmount);
+      if (newShield > afterStart.shield) {
+        next.units = next.units.map((unit) => (unit.unitId === activeId ? { ...unit, shield: newShield } : unit));
+        events.push({ type: 'SHIELD_GAINED', unitId: activeId, value: newShield - afterStart.shield, label: '惊魂护身' });
+      }
     }
     if (!started.canAct) {
       events.push({ type: 'TURN_END', unitId: activeId, label: 'stunned' });
@@ -240,7 +261,21 @@ export function createCombatState(
     };
   }
 
-  const units = [...playerUnits, ...encounter.nextState];
+  let units = [...playerUnits, ...encounter.nextState];
+  let rngAfterEncounter = encounterRng;
+  if (encounterKind === 'heart_demon_trial') {
+    const livingPlayers = playerUnits.filter((unit) => unit.hp > 0 || unit.isAtDeathsDoor);
+    const built = buildAllPartyHeartDemons(livingPlayers, stats, skillLevelsByUnit, rngAfterEncounter);
+    rngAfterEncounter = built.rngState;
+    Object.assign(stats, built.stats);
+    Object.assign(skillLevelsByUnit, built.skillLevelsByUnit);
+    const spawnedOwnerIds = new Set(livingPlayers.map((unit) => unit.unitId));
+    units = [
+      ...playerUnits.map((unit) => (spawnedOwnerIds.has(unit.unitId) ? { ...unit, hasSpawnedHeartDemon: true } : unit)),
+      ...encounter.nextState,
+      ...built.units,
+    ];
+  }
   const turnOrder = buildTurnOrder(units, stats);
   const state: CombatState = {
     units,
@@ -258,7 +293,8 @@ export function createCombatState(
     backpack: initialBackpack ? initialBackpack.map((slot) => ({ ...slot })) : [],
   };
   events.push({ type: 'ENCOUNTER', label: encounterKind, data: { miasma } });
-  return { nextState: finalize(state, events), events, rngState: encounterRng };
+  const settled = finalize(state, events, rngAfterEncounter);
+  return { nextState: settled.state, events, rngState: settled.rngState };
 }
 
 export function dispatchCombatAction(
@@ -312,45 +348,6 @@ export function dispatchCombatAction(
       next = { ...next, units: result.units, droppedTreasureIds: result.droppedTreasureIds };
       events.push(...result.events);
       rng = result.rngState;
-      // P1-1：施法前处于蒙尘的我方弟子，有 25% 概率触发「心魔反噬」
-      const wasDusty = actor.originalFaction === 'player'
-        && actor.faction === 'player'
-        && getDaoHeartPhase(actor.daoHeart) === 'dusty';
-      if (wasDusty) {
-        const currentActor = findUnit(next.units, actor.unitId);
-        if (currentActor && currentActor.faction === 'player' && (currentActor.hp > 0 || currentActor.isAtDeathsDoor)) {
-          const backlashRoll = randomChance(rng, 0.25);
-          rng = backlashRoll.rngState;
-          if (backlashRoll.value) {
-            const allies = next.units.filter(
-              (candidate) => candidate.unitId !== actor.unitId
-                && candidate.faction === 'player'
-                && (candidate.hp > 0 || candidate.isAtDeathsDoor),
-            );
-            const change = applyDaoHeartChange(currentActor, -10, allies, rng);
-            rng = change.rngState;
-            let actorAfter = change.updatedUnit;
-            if (actorAfter.hp > 1) {
-              const backlashDamage = Math.max(1, Math.round(actorAfter.maxHp * 0.05));
-              actorAfter = { ...actorAfter, hp: Math.max(1, actorAfter.hp - backlashDamage) };
-            }
-            const allyById = new Map(change.updatedAllies.map((ally) => [ally.unitId, ally]));
-            next = {
-              ...next,
-              units: next.units.map((unit) => (
-                unit.unitId === actor.unitId ? actorAfter : (allyById.get(unit.unitId) ?? unit)
-              )),
-            };
-            for (const event of change.events) {
-              if (event.type === 'DAOHART_SHIFT' && event.unitId === actor.unitId) {
-                events.push({ ...event, label: '心魔反噬' });
-              } else {
-                events.push(event);
-              }
-            }
-          }
-        }
-      }
       break;
     }
     case 'USE_POTION': {
@@ -389,6 +386,11 @@ export function dispatchCombatAction(
     }
     case 'END_TURN': {
       events.push({ type: 'TURN_END', unitId: actor.unitId });
+      // M3：蒙尘回合末执念偏执（杀念追加重击 / 畏死后撤护盾）
+      const endObsession = applyDustyTurnEndObsession(next, actor.unitId, rng);
+      next = { ...next, units: endObsession.units };
+      events.push(...endObsession.events);
+      rng = endObsession.rngState;
       break;
     }
     case 'USE_WARD_ORB': {
@@ -406,11 +408,14 @@ export function dispatchCombatAction(
     }
   }
 
-  next = finalize(next, events);
+  const settled = finalize(next, events, rng);
+  next = settled.state;
+  rng = settled.rngState;
   if (next.outcome !== 'ongoing') return { nextState: next, events, rngState: rng };
   if (action.type !== 'END_TURN') return { nextState: next, events, rngState: rng };
   const advanced = nextActor(next, rng, events);
-  return { nextState: finalize(advanced.state, events), events, rngState: advanced.rngState };
+  const afterAdvance = finalize(advanced.state, events, advanced.rngState);
+  return { nextState: afterAdvance.state, events, rngState: afterAdvance.rngState };
 }
 
 export function stepEnemyTurn(state: CombatState, rngState: number): EngineResult<CombatState> {
@@ -437,12 +442,15 @@ export function stepEnemyTurn(state: CombatState, rngState: number): EngineResul
     rng = executed.rngState;
     next = { ...next, units: executed.units, droppedTreasureIds: executed.droppedTreasureIds };
     events.push(...executed.events);
-    next = finalize(next, events);
+    const settled = finalize(next, events, rng);
+    next = settled.state;
+    rng = settled.rngState;
     if (next.outcome !== 'ongoing') return { nextState: next, events, rngState: rng };
   }
 
   const advanced = nextActor(next, rng, events);
-  return { nextState: finalize(advanced.state, events), events, rngState: advanced.rngState };
+  const afterAdvance = finalize(advanced.state, events, advanced.rngState);
+  return { nextState: afterAdvance.state, events, rngState: afterAdvance.rngState };
 }
 
 /** 敌方行动执行分流：怪物走怪物技能表，魔化弟子走自身装备技能与 AOE/单目标规则 */
@@ -475,7 +483,8 @@ export function stepSingleEnemyTurn(state: CombatState, rngState: number): Engin
   const current = findUnit(next.units, next.activeUnitId ?? '');
   if (!current || (current.hp <= 0 && !current.isAtDeathsDoor)) {
     const advanced = nextActor(next, rng, events);
-    return { nextState: finalize(advanced.state, events), events, rngState: advanced.rngState };
+    const afterAdvance = finalize(advanced.state, events, advanced.rngState);
+    return { nextState: afterAdvance.state, events, rngState: afterAdvance.rngState };
   }
   if (current.faction !== 'enemy') {
     return { nextState: next, events, rngState: rng };
@@ -492,13 +501,16 @@ export function stepSingleEnemyTurn(state: CombatState, rngState: number): Engin
       rng = executed.rngState;
       next = { ...next, units: executed.units, droppedTreasureIds: executed.droppedTreasureIds };
       events.push(...executed.events);
-      next = finalize(next, events);
+      const settled = finalize(next, events, rng);
+      next = settled.state;
+      rng = settled.rngState;
     }
   }
   if (next.outcome !== 'ongoing') return { nextState: next, events, rngState: rng };
   events.push({ type: 'TURN_END', unitId: current.unitId });
   const advanced = nextActor(next, rng, events);
-  return { nextState: finalize(advanced.state, events), events, rngState: advanced.rngState };
+  const afterAdvance = finalize(advanced.state, events, advanced.rngState);
+  return { nextState: afterAdvance.state, events, rngState: afterAdvance.rngState };
 }
 
 export function getActiveUnit(state: CombatState): CombatUnit | undefined {

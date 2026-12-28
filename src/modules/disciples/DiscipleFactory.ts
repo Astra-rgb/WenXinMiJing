@@ -10,6 +10,7 @@ import { SKILL_LIST, getBasicSkillId } from '../../data/tables/skills.table';
 import { TRAIT_LIST, type TraitDef } from '../../data/tables/traits.table';
 import { calculateSpiritRoot } from '../stats/SpiritRootCalculator';
 import { computeDiscipleStats } from '../stats/AttributeAggregator';
+import { rollDiscipleObsession } from '../../data/tables/obsessions.table';
 
 const TIERS: QualityTier[] = ['huang', 'xuan', 'di', 'tian'];
 
@@ -99,6 +100,8 @@ export function createDisciple(
   rng = cultivatorName.rngState;
   const avatarRoll = randomInt(rng, 1, 4);
   rng = avatarRoll.rngState;
+  // 执念抽取使用派生种子，不推进主 RNG 流，保证旧存档与既有随机序列完全兼容
+  const obsessionRoll = rollDiscipleObsession(element, (rng ^ 0x9e3779b9) >>> 0);
 
   const disciple: Disciple = {
     id: `disciple_${element}_${nameRoll.value}`,
@@ -129,6 +132,7 @@ export function createDisciple(
     status: 'idle',
     recoveryTurnsLeft: 1,
     daoHeart: 0,
+    obsessionId: obsessionRoll.obsessionId,
   };
 
   const stats = computeDiscipleStats(disciple);

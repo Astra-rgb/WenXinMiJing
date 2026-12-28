@@ -6,6 +6,8 @@ export type QualityTier = 'huang' | 'xuan' | 'di' | 'tian';
 export type DaoHeartPhase = 'broken' | 'dusty' | 'clear' | 'enlightened';
 export type PositionSlot = 1 | 2 | 3 | 4;
 export type Faction = 'player' | 'enemy';
+/** 弟子主执念（6 大执念之一，决定蒙尘偏执与心魔投影被动） */
+export type ObsessionId = 'greed' | 'fear_death' | 'envy' | 'bloodlust' | 'dao_seeking' | 'love_trial';
 
 /** 修仙境界标识（Lv.1–2 炼气 / Lv.3–4 筑基 / Lv.5 金丹 / Lv.6 元婴） */
 export type RealmId = 'qi_refining' | 'foundation' | 'golden_core' | 'nascent_soul';
@@ -114,6 +116,8 @@ export interface Disciple {
   breakthroughReady?: boolean;
   /** 已觉醒的破境命格（问心雷劫成功获得） */
   realmPerks?: RealmPerkId[];
+  /** 主执念（旧存档缺省时按 id 确定性哈希补齐） */
+  obsessionId?: ObsessionId;
 }
 
 /** 奇遇事件触发战斗后的胜利专属奖励（仅胜利兑现一次，战败/遁走清零不发） */
@@ -148,6 +152,18 @@ export interface CombatUnit {
   hasTriggeredBrokenChain: boolean;
   scarecrowUsedInRun: boolean;
   statuses: StatusInstance[];
+  /** 主执念（心魔投影与蒙尘偏执依据） */
+  obsessionId?: ObsessionId;
+  /** 是否为心魔投影敌方单位 */
+  isHeartDemonProjection?: boolean;
+  /** 心魔投影对应的我方本体 unitId */
+  projectionOwnerUnitId?: string;
+  /** 本场战斗是否已具象过心魔投影（每名弟子每场限 1 次） */
+  hasSpawnedHeartDemon?: boolean;
+  /** 通明自主高光剩余触发次数（每场至多 2 次） */
+  autonomousTriggersLeft?: number;
+  /** 情劫偏执本回合是否已触发回灵 */
+  loveTrialTriggeredRound?: number;
 }
 
 export interface BackpackSlot {
@@ -172,7 +188,7 @@ export type ExpeditionTier = 'outer' | 'deep' | 'abyss' | 'ancient';
 
 export type SelectableObjectiveType = 'battle_hardened' | 'slay_miniboss' | 'slay_elite';
 export type ExpeditionObjectiveType = SelectableObjectiveType | 'explore' | 'collect_relics';
-export type EncounterKind = 'normal' | 'miniboss' | 'elite' | 'tutorial_boss';
+export type EncounterKind = 'normal' | 'miniboss' | 'elite' | 'tutorial_boss' | 'heart_demon_trial';
 
 export interface ExpeditionState {
   tier: ExpeditionTier;

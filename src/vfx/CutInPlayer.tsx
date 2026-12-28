@@ -8,8 +8,8 @@ export interface CutInPlayerProps {
 
 const CUT_IN_SUBTITLES: Record<'enlightened' | 'dusty' | 'broken', string> = {
   enlightened: '道心通明 · 灵台澄澈',
-  dusty: '道心蒙尘 · 心魔侵蚀',
-  broken: '道心魔化 · 堕入敌阵',
+  dusty: '道心蒙尘 · 执念偏执',
+  broken: '道心破碎 · 心魔具现',
 };
 
 /** 道心跨越阈值的 2.8 秒全幅水墨 Cut-in；精简模式下只保留朱砂印 */

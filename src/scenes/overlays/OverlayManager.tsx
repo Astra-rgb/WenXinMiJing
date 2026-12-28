@@ -12,6 +12,7 @@ import { TutorialOverlay } from './TutorialOverlay';
 import { SCENE_IDS } from '../../core/constants/scene.constants';
 import { monsterNameOf } from '../../store/selectors';
 import { resolveAsset } from '../../data/manifests/assetRegistry';
+import { getObsession } from '../../data/tables/obsessions.table';
 
 const DevDebugPanelModal = import.meta.env.DEV
   ? lazy(() => import('./DebugPanelModal').then((module) => ({ default: module.DebugPanelModal })))
@@ -78,6 +79,8 @@ export function OverlayManager(): JSX.Element {
 
   useEffect(() => {
     vfxDirector.setUnitNameResolver((unitId) => {
+      const combatUnit = useGameStore.getState().combat?.units.find((candidate) => candidate.unitId === unitId);
+      if (combatUnit?.isHeartDemonProjection) return `【心魔·${getObsession(combatUnit.obsessionId).name}】`;
       const body = unitId.replace(/^(player|enemy):/, '');
       const disciple = save?.disciples[body];
       if (disciple) return disciple.name;
@@ -90,9 +93,11 @@ export function OverlayManager(): JSX.Element {
       if (!unit) return undefined;
       const body = unitId.replace(/^(player|enemy):/, '');
       const disciple = save?.disciples[body] ?? save?.disciples[unit.sourceId];
-      const name = unit.faction === 'enemy' && unit.originalFaction === 'enemy'
-        ? monsterNameOf(unit.sourceId)
-        : disciple?.name ?? monsterNameOf(unit.sourceId);
+      const name = unit.isHeartDemonProjection
+        ? `【心魔·${getObsession(unit.obsessionId).name}】`
+        : unit.faction === 'enemy' && unit.originalFaction === 'enemy'
+          ? monsterNameOf(unit.sourceId)
+          : disciple?.name ?? monsterNameOf(unit.sourceId);
       return {
         name,
         element: unit.element,

@@ -1937,7 +1937,7 @@ describe('SPEC-054：秘境奇遇事件系统（8 个正交事件 + 单趟去重
     const base = makeEventSetup('evt_heart_demon_illusion');
     const confront = resolveExpeditionEventChoice(base.save, 'evt_heart_demon_illusion', 'confront', 20);
     expect(confront.ok).toBe(true);
-    expect(confront.triggeredEncounter).toBe('miniboss');
+    expect(confront.triggeredEncounter).toBe('heart_demon_trial');
     expect(confront.nextSave.activeExpedition!.pendingEventReward).toEqual({
       eventId: 'evt_heart_demon_illusion',
       daoHeartDelta: 40,

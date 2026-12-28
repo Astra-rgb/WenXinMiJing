@@ -318,6 +318,8 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
         spiritStones: result.pendingLoot.spiritStones,
         items,
       });
+    } else if (result.triggeredEncounter === 'heart_demon_trial') {
+      get().startCombat('heart_demon_trial');
     } else if (result.triggeredEncounter === 'miniboss') {
       get().startCombat('miniboss');
     } else if (result.triggeredEncounter === 'normal') {

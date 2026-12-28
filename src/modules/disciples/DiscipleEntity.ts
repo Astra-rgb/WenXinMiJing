@@ -3,6 +3,7 @@ import { AP_INITIAL } from '../../core/constants/combat.constants';
 import type { CombatUnit, Disciple, PositionSlot } from '../../core/types/common.types';
 import { computeDiscipleStats } from '../stats/AttributeAggregator';
 import { hasTreasureFlag } from '../../data/tables/treasures.table';
+import { resolveDiscipleObsession } from '../../data/tables/obsessions.table';
 
 export const POTION_IDS = ['potion_heal', 'potion_clarity', 'potion_purge'] as const;
 
@@ -63,6 +64,10 @@ export class DiscipleEntity extends BaseEntity {
       hasTriggeredBrokenChain: false,
       scarecrowUsedInRun: false,
       statuses: [],
+      obsessionId: resolveDiscipleObsession(this.data),
+      isHeartDemonProjection: false,
+      hasSpawnedHeartDemon: false,
+      autonomousTriggersLeft: 2,
     };
   }
 }

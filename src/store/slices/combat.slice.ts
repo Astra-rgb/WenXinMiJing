@@ -6,6 +6,7 @@ import { BROKEN_THRESHOLD, DAO_HEART_MAX, DAO_HEART_MIN } from '../../core/const
 import { clamp } from '../../core/utils/math';
 import { getObjectiveBonusStones } from '../../core/constants/economy.constants';
 import { applyDaoHeartChange } from '../../modules/disciples/DaoHeartSystem';
+import { syncHeartDemonProjections } from '../../modules/combat/HeartDemonSystem';
 import { computeDiscipleStats } from '../../modules/stats/AttributeAggregator';
 import { vfxDirector } from '../../vfx/VfxDirector';
 import { POTION_IDS } from '../../modules/disciples/DiscipleEntity';
@@ -685,21 +686,15 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
     const events = [...result.events];
     const updatedById = new Map<string, CombatUnit>();
     for (const ally of result.updatedAllies) updatedById.set(ally.unitId, ally);
-    let updatedUnit = result.updatedUnit;
-    let units = combat.units.map((candidate) => {
+    const updatedUnit = result.updatedUnit;
+    const units = combat.units.map((candidate) => {
       if (candidate.unitId === unitId) return updatedUnit;
       return updatedById.get(candidate.unitId) ?? candidate;
     });
-    const participants = units.filter(
-      (candidate) => candidate.originalFaction === 'player' && (candidate.hp > 0 || candidate.isAtDeathsDoor),
-    );
-    const allBerserk = participants.length > 0 && participants.every((candidate) => candidate.daoHeart <= BROKEN_THRESHOLD);
-    if (updatedUnit.faction === 'player' && updatedUnit.daoHeart <= BROKEN_THRESHOLD && !allBerserk) {
-      updatedUnit = { ...updatedUnit, faction: 'enemy' };
-      units = units.map((candidate) => (candidate.unitId === unitId ? updatedUnit : candidate));
-      events.push({ type: 'BERSERK_CONVERTED', data: { unitIds: [unitId] } });
-    }
-    set({ combat: { ...combat, units }, combatRng: result.rngState });
+    // M3：破碎不再转阵营，统一走心魔投影同步（敌方 4 人上限 / 每人每场 1 次）
+    const synced = syncHeartDemonProjections({ ...combat, units }, result.rngState);
+    events.push(...synced.events);
+    set({ combat: { ...synced.state, units: synced.state.units }, combatRng: synced.rngState });
     gameBus.emitAll(events);
     scheduleCombatPlayback();
   },

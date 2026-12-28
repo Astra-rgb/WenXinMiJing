@@ -94,7 +94,7 @@ export const EVENT_LIST: readonly ExpeditionEventDef[] = [
       {
         id: 'confront',
         label: '直面本心',
-        costSummary: '触发强敌级心魔试炼战',
+        costSummary: '触发心魔幻境·全员心魔战',
         rewardSummary: '胜利：全队道心 +40、迷障 -15',
       },
       {

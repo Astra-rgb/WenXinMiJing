@@ -1,8 +1,7 @@
 import type { CombatUnit, ComputedStats, PositionSlot } from '../../core/types/common.types';
-import { randomChance, randomPick } from '../../core/utils/rng';
+import { randomPick } from '../../core/utils/rng';
 import { MONSTERS, type MonsterDef, type MonsterSkillDef, type MonsterSkillEffect } from '../../data/tables/monsters.table';
 import { SKILLS, getSkillAtLevel, type SkillDef } from '../../data/tables/skills.table';
-import { getDaoHeartPhase } from '../disciples/DaoHeartSystem';
 
 export interface EnemyIntentPreview {
   skillId: string;
@@ -134,6 +133,15 @@ function chooseDiscipleAction(
   const supports = pool.filter((entry) => isSupportTargetKind(entry.skill.targetKind));
   const chosen = attacks[0] ?? supports[0];
   if (!chosen) return null;
+
+  // M3：嫉妒心魔投影优先锁定道心最高的弟子
+  if (unit.isHeartDemonProjection && unit.obsessionId === 'envy' && isAttackTargetKind(chosen.skill.targetKind)) {
+    const pool = living(chosen.targets).filter((candidate) => candidate.faction !== unit.faction);
+    if (pool.length > 0) {
+      const highest = pool.slice().sort((a, b) => b.daoHeart - a.daoHeart || a.hp - b.hp || a.unitId.localeCompare(b.unitId))[0];
+      if (highest) return { skill: chosen.skill, targetUnitId: highest.unitId, rngState };
+    }
+  }
 
   const picked = pickDiscipleTarget(unit, chosen.skill, chosen.targets, rngState, deterministic);
   return { skill: chosen.skill, targetUnitId: picked.unitId, rngState: picked.rngState };
@@ -285,13 +293,6 @@ export function chooseEnemyAction(
   skillLevels?: Record<string, number>,
 ): EnemyDecision {
   let rng = rngState;
-  const phase = getDaoHeartPhase(unit.daoHeart);
-
-  if (unit.faction === 'player' && phase === 'dusty') {
-    const loseControl = randomChance(rng, 0.5);
-    rng = loseControl.rngState;
-    if (!loseControl.value) return { action: null, rngState: rng };
-  }
 
   const monster = MONSTERS[unit.sourceId];
   if (!monster) {

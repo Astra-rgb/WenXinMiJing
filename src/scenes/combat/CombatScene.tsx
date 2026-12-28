@@ -11,6 +11,7 @@ import { applyStatuses } from '../../modules/stats/AttributeAggregator';
 import { forecastSkillAgainstTarget } from '../../modules/combat/CombatForecast';
 import { getDaoHeartPhase } from '../../modules/disciples/DaoHeartSystem';
 import { ENLIGHTENMENTS } from '../../data/tables/enlightenment.table';
+import { getObsession } from '../../data/tables/obsessions.table';
 import { previewEnemyIntent, type EnemyIntentPreview } from '../../modules/enemies/EnemyAI';
 import { BrushProgressBar } from '../../ui/primitives/BrushProgressBar';
 import { InkAssetImage } from '../../ui/primitives/InkAssetImage';
@@ -54,7 +55,7 @@ const KNOWN_MONSTER_IDS: readonly MonsterIdKey[] = [
 const KNOWN_MONSTER_ID_SET = new Set<string>(KNOWN_MONSTER_IDS);
 
 function artKeyOf(unit: CombatUnit, pose?: TransientPose): AssetKey {
-  if (unit.originalFaction === 'player') {
+  if (unit.originalFaction === 'player' || unit.isHeartDemonProjection) {
     if (unit.hp <= 0 && !unit.isAtDeathsDoor) return `disciple.${unit.element}.dead` as AssetKey;
     if (unit.isAtDeathsDoor) return `disciple.${unit.element}.deaths_door` as AssetKey;
     if (pose === 'attack') return `disciple.${unit.element}.attack` as AssetKey;
@@ -92,18 +93,19 @@ function daoPhaseChipOf(unit: CombatUnit): DaoPhaseChip | null {
     };
   }
   if (phase === 'dusty') {
+    const obsession = getObsession(unit.obsessionId);
     return {
       kind: 'dusty',
       label: '蒙尘',
-      title: '道心蒙尘 · 减益',
-      content: '命中 -10%、灵力 -10%，施法有 25% 概率触发心魔反噬（道心 -10、损失 5% 气血）',
+      title: `道心蒙尘 · 执念偏执（${obsession.name}）`,
+      content: `${obsession.dustyBiasTitle}：${obsession.dustyBiasDesc}`,
     };
   }
   return {
     kind: 'broken',
     label: '破碎',
-    title: '道心破碎 · 魔化',
-    content: '道心破碎陷入魔化并转入敌阵，可由队友击至濒死打醒',
+    title: '道心破碎 · 心魔投影',
+    content: '道心跌破 -200 时将在敌方空位具象【心魔投影】；击杀投影可令本体回复 +50 道心、+2 灵气',
   };
 }
 
@@ -432,6 +434,7 @@ export function CombatScene(): JSX.Element {
     ? legalTargetsFor(previewSkillId).map((unit) => unit.unitId)
     : [];
   const nameOf = (unit: CombatUnit): string => {
+    if (unit.isHeartDemonProjection) return `【心魔·${getObsession(unit.obsessionId).name}】`;
     if (unit.faction === 'enemy' && unit.originalFaction === 'enemy') return monsterNameOf(unit.sourceId);
     return save.disciples[unit.sourceId]?.name ?? '无名弟子';
   };
@@ -509,6 +512,7 @@ export function CombatScene(): JSX.Element {
     const isLegal = !resolving && (skillTargetIds.includes(unit.unitId) || swapTargets.includes(unit.unitId) || potionTargets.includes(unit.unitId));
     const canInspect = !resolving && !pendingPotion && !swapMode && !selectedSkillId && unit.originalFaction === 'player';
     const isActive = unit.unitId === displayActiveUnitId;
+    const isProjection = unit.isHeartDemonProjection === true;
     const berserk = unit.faction === 'enemy' && unit.originalFaction === 'player';
     const isEnemyMonster = unit.faction === 'enemy' && unit.originalFaction === 'enemy';
     const shown = displayedVitals[unit.unitId] ?? {
@@ -600,7 +604,7 @@ export function CombatScene(): JSX.Element {
         }}
         data-stage-unit-id={unit.unitId}
         type="button"
-        className={`ink-unit ${unit.originalFaction === 'player' ? 'is-disciple-unit' : 'is-monster-unit'}${berserk ? ' is-berserk-unit' : ''}${isLegal ? ' legal-target' : ''}${isActive ? ' active-unit' : ''}${isThreatened ? ' is-intent-threatened' : ''}${isDead ? ' is-dead' : ''}${unit.isAtDeathsDoor ? ' is-deaths-door' : ''}${pose ? ` pose-${pose}` : ''}${!pose && !isDead && !unit.isAtDeathsDoor ? ' is-idle-alive' : ''}${clashRoleClass}`}
+        className={`ink-unit ${unit.originalFaction === 'player' ? 'is-disciple-unit' : isProjection ? 'is-monster-unit is-heart-demon-projection' : 'is-monster-unit'}${berserk ? ' is-berserk-unit' : ''}${isLegal ? ' legal-target' : ''}${isActive ? ' active-unit' : ''}${isThreatened ? ' is-intent-threatened' : ''}${isDead ? ' is-dead' : ''}${unit.isAtDeathsDoor ? ' is-deaths-door' : ''}${pose ? ` pose-${pose}` : ''}${!pose && !isDead && !unit.isAtDeathsDoor ? ' is-idle-alive' : ''}${clashRoleClass}`}
         onClick={() => onUnitClick(unit)}
         onMouseEnter={() => setHoveredTargetId(unit.unitId)}
         onMouseLeave={() => setHoveredTargetId((prev) => (prev === unit.unitId ? null : prev))}
@@ -677,7 +681,7 @@ export function CombatScene(): JSX.Element {
           {isActive && !vfx.clash && <span className="ink-unit-active-seal" aria-hidden="true" />}
           <InkAssetImage
             assetKey={artKeyOf(unit, pose)}
-            className={berserk ? 'ink-berserk-enemy' : 'ink-desaturate'}
+            className={isProjection ? 'ink-heart-demon-projection' : berserk ? 'ink-berserk-enemy' : 'ink-desaturate'}
             transparent
             hideLabel
           />

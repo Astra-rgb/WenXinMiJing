@@ -39,6 +39,11 @@ export function buildEncounter(
   let rng = rngState;
   const composition: MonsterDef[] = [];
 
+  // 心魔幻境全员心魔战：不生成怪物，由 CombatEngine 用全员执念投影构建敌方阵容
+  if (kind === 'heart_demon_trial') {
+    return { nextState: [], events: [], rngState: rng };
+  }
+
   if (kind === 'elite') {
     composition.push(
       getMonster('monster_stone_smash_ape'),

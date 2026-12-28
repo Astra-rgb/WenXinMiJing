@@ -49,6 +49,9 @@ import {
   getEligibleWashTreasures,
   isBreakthroughReady,
 } from '../../src/modules/disciples/RealmSystem';
+import { syncHeartDemonProjections } from '../../src/modules/combat/HeartDemonSystem';
+import { dispatchCombatAction } from '../../src/modules/combat/CombatEngine';
+import { applyLoveTrialReaction } from '../../src/modules/combat/AutonomousBehavior';
 
 declare const process: { cwd(): string };
 
@@ -587,5 +590,78 @@ describe('SPEC-055 不变量：修仙境界突破三原则', () => {
     expect(result.nextSave.disciples[id].level).toBe(3);
     expect(result.nextSave.disciples[id].realmPerks).toBeUndefined();
     expect(result.nextSave.disciples[id].tribulationLuck).toBeUndefined();
+  });
+});
+
+describe('SPEC-057 M3 不变量：心魔投影上限 · 不误删负面性格 · 不转阵营 · 自主行为防吞噬防死循环', () => {
+  async function readSrc(relativePath: string): Promise<string> {
+    const moduleName = 'node:fs';
+    const fs = (await import(/* @vite-ignore */ moduleName)) as {
+      readFileSync(path: string, encoding: string): string;
+    };
+    return fs.readFileSync(`${process.cwd().replace(/\\/g, '/')}/${relativePath}`, 'utf8');
+  }
+
+  it('心魔投影受敌方存活 4 人上限约束，且单名弟子每场至多具象 1 次', () => {
+    const owner = makeUnit('owner', 'player', 1, { daoHeart: -200, maxHp: 200, hasSpawnedHeartDemon: false });
+    const enemies = [1, 2, 3, 4].map((slot) => makeUnit(`foe${slot}`, 'enemy', slot as PositionSlot));
+    const full = makeCombatState([owner, ...enemies], 'owner');
+    const blocked = syncHeartDemonProjections(full, 11);
+    expect(blocked.state.units.filter((unit) => unit.isHeartDemonProjection)).toHaveLength(0);
+    expect(blocked.state.units.find((unit) => unit.unitId === 'owner')!.hasSpawnedHeartDemon).toBe(false);
+
+    const withGap = makeCombatState([owner, ...enemies.map((enemy, index) => (index === 0 ? { ...enemy, hp: 0 } : enemy))], 'owner');
+    const once = syncHeartDemonProjections(withGap, 11);
+    const projections = once.state.units.filter((unit) => unit.isHeartDemonProjection);
+    expect(projections).toHaveLength(1);
+    expect(once.state.units.filter((unit) => unit.faction === 'enemy' && (unit.hp > 0 || unit.isAtDeathsDoor)).length).toBeLessThanOrEqual(4);
+    const twice = syncHeartDemonProjections(once.state, 12);
+    expect(twice.state.units.filter((unit) => unit.isHeartDemonProjection)).toHaveLength(1);
+  });
+
+  it('击杀心魔投影只回本体道心与灵气，不误删负面性格（源码级 + 运行时）', async () => {
+    const heartDemonSrc = await readSrc('src/modules/combat/HeartDemonSystem.ts');
+    const skillExecutorSrc = await readSrc('src/modules/combat/SkillExecutor.ts');
+    expect(heartDemonSrc.includes('negativeTraits')).toBe(false);
+    expect(heartDemonSrc.includes('positiveTraits')).toBe(false);
+    // 击杀投影分支仅做 DaoHeart/AP 结算，不触碰性格字段
+    const killRewardFn = heartDemonSrc.slice(heartDemonSrc.indexOf('export function resolveHeartDemonKill'));
+    expect(killRewardFn.includes('negativeTraits')).toBe(false);
+    expect(killRewardFn.includes('positiveTraits')).toBe(false);
+    expect(skillExecutorSrc.includes('clearBerserkByAlly')).toBe(false);
+  });
+
+  it('单人破碎不把玩家 faction 改为 enemy，而是在敌方空位具象投影', () => {
+    const owner = makeUnit('owner', 'player', 1, { daoHeart: -200, hasSpawnedHeartDemon: false });
+    const healthy = makeUnit('healthy', 'player', 2, { daoHeart: 0 });
+    const foe = makeUnit('foe', 'enemy', 1, { sourceId: 'monster_stone_smash_ape' });
+    const state = makeCombatState([owner, healthy, foe], healthy.unitId);
+    const result = dispatchCombatAction(state, { type: 'END_TURN', unitId: healthy.unitId }, 21);
+    const ownerAfter = result.nextState.units.find((unit) => unit.unitId === 'owner')!;
+    expect(ownerAfter.faction).toBe('player');
+    const projection = result.nextState.units.find((unit) => unit.isHeartDemonProjection === true)!;
+    expect(projection.faction).toBe('enemy');
+    expect(projection.projectionOwnerUnitId).toBe('owner');
+  });
+
+  it('自主行为不吞法宝（不触碰背包/宝库/掉落）且同轮触发有上限、无递归', async () => {
+    const autoSrc = await readSrc('src/modules/combat/AutonomousBehavior.ts');
+    const heartDemonSrc = await readSrc('src/modules/combat/HeartDemonSystem.ts');
+    for (const forbidden of ['inventoryTreasureIds', 'removeItemFromBackpack', 'treasureIds', 'droppedTreasureIds.push']) {
+      expect(autoSrc.includes(forbidden)).toBe(false);
+      expect(heartDemonSrc.includes(forbidden)).toBe(false);
+    }
+    // 情劫蒙尘偏执：同一大轮内反复受击只回 1 次灵气、道心只扣 1 次，不递归触发
+    const victim = makeUnit('victim', 'player', 1);
+    const love = makeUnit('love', 'player', 2, { ap: 1, maxAp: 7, daoHeart: -110, obsessionId: 'love_trial', hasTriggeredDustyChain: true });
+    const events: Array<{ type: string }> = [];
+    let units = [victim, love];
+    for (let index = 0; index < 20; index += 1) {
+      const result = applyLoveTrialReaction(units, victim, 1, 5, events as never);
+      units = result.units;
+    }
+    expect(units.find((unit) => unit.unitId === 'love')!.ap).toBe(2);
+    expect(units.find((unit) => unit.unitId === 'love')!.daoHeart).toBe(-120);
+    expect(events.filter((event) => event.type === 'AP_GAINED')).toHaveLength(1);
   });
 });

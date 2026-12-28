@@ -24,6 +24,8 @@ import { getTreasure, hasTreasureFlag, TREASURE_SHOP_PRICES } from '../../data/t
 import { OUTER_BOSS_NODE_ID, OUTER_LEVEL, OUTER_OBJECTIVE_REQUIREMENTS } from '../../data/levels/outer.level';
 import { increaseMiasma, getMiasmaTier } from './MiasmaSystem';
 import { pickExpeditionEvent } from './EventResolver';
+import { resolveDiscipleObsession } from '../../data/tables/obsessions.table';
+import { getDaoHeartPhase } from '../disciples/DaoHeartSystem';
 
 export interface MoveResult {
   expedition: ExpeditionState;
@@ -287,9 +289,18 @@ export function resolveChestChoice(
   );
   const nextDisciples = cloneDisciples(disciples);
   let backpack = exp.backpack.map((slot) => ({ ...slot }));
-  const miasma = clamp(exp.miasma + (choice === 'deep' ? 12 : 0), 0, 100);
+  // M3 贪婪执念蒙尘偏执：队内存在蒙尘贪婪弟子深探古匣时，迷障额外 +6、法宝掉率 +0.10
+  const greedyDustyDeep = choice === 'deep' && exp.partyOrder.some((id) => {
+    const disciple = disciples[id];
+    return Boolean(disciple)
+      && disciple.status !== 'dead'
+      && resolveDiscipleObsession(disciple) === 'greed'
+      && getDaoHeartPhase(disciple.daoHeart) === 'dusty';
+  });
+  const miasma = clamp(exp.miasma + (choice === 'deep' ? 12 : 0) + (greedyDustyDeep ? 6 : 0), 0, 100);
   if (miasma !== exp.miasma) events.push({ type: 'MIASMA_CHANGED', value: miasma });
-  const dropBonus = miasma >= 91 ? 0.45 : miasma >= 71 ? 0.30 : miasma >= 46 ? 0.15 : 0;
+  const dropBonus = (miasma >= 91 ? 0.45 : miasma >= 71 ? 0.30 : miasma >= 46 ? 0.15 : 0)
+    + (greedyDustyDeep ? 0.10 : 0);
   const loot = generateChestChoiceLoot(rng, choice, { dropBonus, expeditionTier: exp.tier });
   rng = loot.rngState;
   // 新手教学宝箱无论稳妥或深探均不触发伏击战

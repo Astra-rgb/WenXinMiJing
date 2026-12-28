@@ -12338,3 +12338,23 @@ body,
   text-align: center;
   color: var(--ink-text-muted);
 }
+
+/* M3：弟子主执念徽章与心魔投影暗墨紫重影 */
+.ink-badge.obsession-badge {
+  border-color: rgba(106, 62, 138, 0.5);
+  color: #4a2f63;
+  background: linear-gradient(180deg, rgba(244, 238, 250, 0.96), rgba(230, 218, 240, 0.9));
+}
+
+.ink-obsession-tooltip {
+  max-width: 360px;
+  line-height: 1.65;
+}
+
+.ink-unit.is-heart-demon-projection .ink-unit-art img {
+  transform: scaleX(-1);
+  filter: contrast(1.1) saturate(0.66) brightness(0.8)
+    drop-shadow(0 0 12px rgba(112, 58, 164, 0.66))
+    drop-shadow(0 0 4px rgba(76, 36, 112, 0.72))
+    drop-shadow(0 8px 14px rgba(20, 12, 26, 0.44));
+}

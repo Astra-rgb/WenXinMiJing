@@ -54,7 +54,7 @@ export interface EventResolutionResult {
   reason?: string;
   nextSave: GameSave;
   summaryText: string;
-  triggeredEncounter: 'none' | 'normal' | 'miniboss';
+  triggeredEncounter: 'none' | 'normal' | 'miniboss' | 'heart_demon_trial';
   pendingLoot?: {
     title: string;
     spiritStones: number;
@@ -539,13 +539,13 @@ export function resolveExpeditionEventChoice(
       break;
     }
     case 'evt_heart_demon_illusion:confront': {
-      triggeredEncounter = 'miniboss';
+      triggeredEncounter = 'heart_demon_trial';
       expedition.pendingEventReward = {
         eventId,
         daoHeartDelta: 40,
         miasmaDelta: -15,
       };
-      summaryText = '直面本心：触发强敌级心魔试炼战，胜利后全队道心 +40、迷障 -15';
+      summaryText = '直面本心：触发心魔幻境·全员心魔战，胜利后全队道心 +40、迷障 -15';
       break;
     }
     case 'evt_heart_demon_illusion:suppress': {

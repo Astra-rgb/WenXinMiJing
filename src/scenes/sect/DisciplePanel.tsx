@@ -25,6 +25,7 @@ import { selectRoster, selectRosterCap, spiritRootTierOf } from '../../store/sel
 import { REALM_PERKS, formatRealmName, isBreakthroughReady } from '../../modules/disciples/RealmSystem';
 import { BreakthroughModal } from './BreakthroughModal';
 import { getSkillAssetKey, getTreasureAssetKey } from '../../data/manifests/assetRegistry';
+import { formatObsessionTooltip, getObsession, resolveDiscipleObsession } from '../../data/tables/obsessions.table';
 import type { AssetKey } from '../../core/types/asset.types';
 import type { ElementType } from '../../core/types/common.types';
 
@@ -206,6 +207,9 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
   const daoVal = toNonNegInt(currentDaoHeart - DAO_HEART_MIN);
   const daoMax = DAO_HEART_MAX - DAO_HEART_MIN;
   const realmName = formatRealmName(disciple.level);
+  const obsessionId = resolveDiscipleObsession(disciple);
+  const obsession = getObsession(obsessionId);
+  const obsessionTip = formatObsessionTooltip(obsessionId);
   const breakthroughReady = !isRecruitCandidate && !inCombat && disciple.status !== 'dead' && isBreakthroughReady(disciple);
   const canBreakthroughInSect = breakthroughReady && disciple.status === 'idle' && !save.activeExpedition;
   const realmPerks = disciple.realmPerks ?? [];
@@ -265,6 +269,17 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
           <span className="ink-row" style={{ gap: 12 }}>
             <strong>{disciple.name}</strong>
             <span className="ink-badge">{realmName}</span>
+            <Tooltip
+              placement="bottom"
+              title={obsessionTip.title}
+              content={(
+                <div className="ink-obsession-tooltip">
+                  {obsessionTip.content.split('\n').map((line) => <div key={line}>{line}</div>)}
+                </div>
+              )}
+            >
+              <span className="ink-badge obsession-badge">执念 · {obsession.name}</span>
+            </Tooltip>
             <SpiritRootBadge element={disciple.element} tier={tier} size="md" />
             {isRecruitCandidate && <span className="ink-badge">前院待选</span>}
             {inCombat && <span className="ink-badge danger">战斗中</span>}

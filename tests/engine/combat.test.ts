@@ -1327,8 +1327,8 @@ describe('SPEC-032：P0 止血修复与性格/法宝词条全量实装', () => {
   });
 });
 
-describe('SPEC-033：P1-1 蒙尘战中代价与 P1-4 高阶秘境数值缩放', () => {
-  it('P1-1：蒙尘我方弟子命中 -10%、灵力 -10%', () => {
+describe('SPEC-057：旧版蒙尘减益与心魔反噬已移除', () => {
+  it('P1-1 覆盖：蒙尘我方弟子不再有命中 -10%、灵力 -10% 的旧版减益', () => {
     const caster = (daoHeart: number) => mkUnit('c', 'player', 2, { daoHeart });
     const target = mkUnit('e', 'enemy', 1, { hp: 500, maxHp: 500 });
     const clear = mkState([caster(0), target], {
@@ -1343,25 +1343,18 @@ describe('SPEC-033：P1-1 蒙尘战中代价与 P1-4 高阶秘境数值缩放', 
       .events.find((event) => event.type === 'DAMAGE' && event.unitId === 'e')!.value!;
     const dustyDamage = executeSkill(dusty, 'c', 'skill_metal_1', ['e'], 1)
       .events.find((event) => event.type === 'DAMAGE' && event.unitId === 'e')!.value!;
-    expect(dustyDamage).toBe(Math.round(clearDamage * 0.9));
-    expect(dustyDamage).toBeLessThan(clearDamage);
+    expect(dustyDamage).toBe(clearDamage);
 
-    // 命中 50 → 蒙尘 40；种子 14 的首次掷骰 0.4480，恰落在两者之间
-    const hitClear = mkState([caster(0), target], {
-      c: mkStats({ atk: 40, hitRate: 50, critRate: 0 }),
-      e: mkStats(),
-    }, 50);
+    // 命中 50：蒙尘不再扣命中，种子 14 的掷骰下仍应命中
     const hitDusty = mkState([caster(-100), target], {
       c: mkStats({ atk: 40, hitRate: 50, critRate: 0 }),
       e: mkStats(),
     }, 50);
-    expect(executeSkill(hitClear, 'c', 'skill_metal_1', ['e'], 14).events.some((event) => event.type === 'DAMAGE')).toBe(true);
-    const missRes = executeSkill(hitDusty, 'c', 'skill_metal_1', ['e'], 14);
-    expect(missRes.events.some((event) => event.type === 'MISS' && event.targetId === 'e')).toBe(true);
-    expect(missRes.events.some((event) => event.type === 'CRIT')).toBe(false);
+    const hitRes = executeSkill(hitDusty, 'c', 'skill_metal_1', ['e'], 14);
+    expect(hitRes.events.some((event) => event.type === 'DAMAGE')).toBe(true);
   });
 
-  it('P1-1：蒙尘主动施技触发 25% 心魔反噬（道心 -10、扣 5% maxHp、最低留 1 HP）', () => {
+  it('P1-1 覆盖：蒙尘主动施技不再触发 25% 心魔反噬', () => {
     const setup = (daoHeart: number, hp = 100): CombatState => {
       const disciple = makeDisciple('dusty', 30);
       disciple.daoHeart = daoHeart;
@@ -1375,31 +1368,13 @@ describe('SPEC-033：P1-1 蒙尘战中代价与 P1-4 高阶秘境数值缩放', 
     const actorId = 'player:dusty';
     const enemyId = setup(0).units.find((unit) => unit.faction === 'enemy')!.unitId;
     const action = { type: 'USE_SKILL' as const, unitId: actorId, skillId: 'skill_metal_1', targetUnitId: enemyId };
-
-    // 种子 5：命中且不暴击，第三次掷骰 0.2198 < 0.25，必然触发反噬
-    const triggered = dispatchCombatAction(setup(-100), action, 5);
-    const backlash = triggered.events.find((event) => event.type === 'DAOHART_SHIFT' && event.unitId === actorId);
-    expect(backlash).toMatchObject({ value: -10, label: '心魔反噬' });
-    expect(triggered.events.filter((event) => event.type === 'DAOHART_SHIFT' && event.unitId === actorId)).toHaveLength(1);
-    const caster = triggered.nextState.units.find((unit) => unit.unitId === actorId)!;
-    expect(caster.daoHeart).toBe(-110);
-    expect(caster.hp).toBe(90);
-    expect(caster.isAtDeathsDoor).toBe(false);
-
-    // 种子 7 命中且不暴击，反噬掷骰 > 0.25，不触发反噬
-    const notTriggered = dispatchCombatAction(setup(-100), action, 7);
-    expect(notTriggered.events.some((event) => event.label === '心魔反噬')).toBe(false);
-    expect(notTriggered.nextState.units.find((unit) => unit.unitId === actorId)!.daoHeart).toBe(-100);
-    expect(notTriggered.nextState.units.find((unit) => unit.unitId === actorId)!.hp).toBe(100);
-
-    // 澄澈（0）施技即使反噬掷骰 < 0.25 也绝不反噬
-    const clear = dispatchCombatAction(setup(0), action, 5);
-    expect(clear.events.some((event) => event.label === '心魔反噬')).toBe(false);
-
-    // 2 HP 时反噬伤害 10 点但绝不致死，最低保留 1 HP
-    const nearlyDead = dispatchCombatAction(setup(-100, 2), action, 5);
-    expect(nearlyDead.nextState.units.find((unit) => unit.unitId === actorId)!.hp).toBe(1);
-    expect(nearlyDead.nextState.units.find((unit) => unit.unitId === actorId)!.isAtDeathsDoor).toBe(false);
+    for (const seed of [5, 7]) {
+      const result = dispatchCombatAction(setup(-100), action, seed);
+      expect(result.events.some((event) => event.label === '心魔反噬')).toBe(false);
+      const caster = result.nextState.units.find((unit) => unit.unitId === actorId)!;
+      expect(caster.daoHeart).toBe(-100);
+      expect(caster.hp).toBe(100);
+    }
   });
 
   it('P1-4：buildEncounter 与 createCombatState 按 outer→deep→abyss→ancient 严格递增缩放 HP/ATK/SPD', () => {

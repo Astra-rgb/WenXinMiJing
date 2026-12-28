@@ -149,7 +149,7 @@ const EVENT_TEXT: Partial<Record<GameEvent['type'], (event: GameEvent) => { text
   },
   POSITION_SWAP: () => ({ text: '换位', tone: 'info' }),
   FORCED_MOVE: () => ({ text: '位移', tone: 'info' }),
-  BERSERK_CLEARED: () => ({ text: '清醒', tone: 'heal' }),
+  BERSERK_CLEARED: (event) => ({ text: event.label || '清醒', tone: 'heal' }),
   CORRUPTION_CHAIN: () => ({ text: '道心震荡', tone: 'dao' }),
   BERSERK_CHAIN: () => ({ text: '入魔连锁', tone: 'dao' }),
   FOOD_CHECK: (event) => ({ text: event.label === 'starved' ? '断粮' : '分粮', tone: event.label === 'starved' ? 'dao' : 'heal' }),
@@ -834,8 +834,8 @@ export class VfxDirector {
       const phase = String(event.label ?? '');
       const kind = phase === 'enlightened' || phase === 'dusty' || phase === 'broken' ? phase : 'dusty';
       this.enqueueCutIn(kind, event.unitId);
-      if (kind === 'dusty') this.pushBark(event.unitId, '心魔扰神……', 'corrupt');
-      else if (kind === 'broken') this.pushBark(event.unitId, '万念俱灰！', 'corrupt');
+      if (kind === 'dusty') this.pushBark(event.unitId, '执念难抑……', 'corrupt');
+      else if (kind === 'broken') this.pushBark(event.unitId, '心魔具现！', 'corrupt');
       else if (kind === 'enlightened') this.pushBark(event.unitId, '灵台清明！', 'heroic');
     }
     if (event.type === 'BERSERK_CONVERTED' && Array.isArray(event.data?.unitIds)) {
