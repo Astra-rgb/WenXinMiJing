@@ -1,4 +1,4 @@
-import type { EncounterKind, ExpeditionTier, SelectableObjectiveType } from '../../core/types/common.types';
+import type { EncounterKind, ExpeditionTier, MapNode, SelectableObjectiveType } from '../../core/types/common.types';
 import type { StoreSlice } from '../useGameStore';
 import { gameBus } from '../../core/events/EventBus';
 import { ITEM_PRICES } from '../../core/constants/economy.constants';
@@ -16,6 +16,8 @@ import {
   type ChestChoice,
 } from '../../modules/expedition/NodeEventResolver';
 import { generateOuterMap } from '../../modules/expedition/MapGenerator';
+import { resolveExpeditionEventChoice } from '../../modules/expedition/EventResolver';
+import type { ExpeditionEventId } from '../../data/tables/events.table';
 import { getMiasmaTier, initialMiasmaForTier, useWardOrb } from '../../modules/expedition/MiasmaSystem';
 import { isTutorialPreUnlock, setTutorialStateStep } from '../../modules/tutorial/TutorialSystem';
 import { OUTER_LEVEL } from '../../data/levels/outer.level';
@@ -42,6 +44,10 @@ export function resolvePartySlots(prep: Pick<PrepState, 'partyIds' | 'partySlots
 
 export const SUPPLY_ITEM_IDS: readonly string[] = ['food', 'ward_orb', 'potion_heal', 'potion_clarity', 'potion_purge'];
 
+const VALID_JUMP_NODE_TYPES = new Set<MapNode['type']>([
+  'start', 'battle', 'miniboss', 'elite', 'chest', 'camp', 'shop', 'event',
+]);
+
 export interface ExpeditionSlice {
   prep: PrepState;
   hoveredNodeId: string | null;
@@ -60,6 +66,7 @@ export interface ExpeditionSlice {
   moveToNode: (nodeId: string, bypassAdjacency?: boolean) => void;
   chooseChestOption: (choice: ChestChoice) => boolean;
   chooseCampOption: (choice: CampChoice) => boolean;
+  chooseEventOption: (optionId: string) => boolean;
   dismissBountyPrompt: () => void;
   debugJumpToNode: (nodeId: string, triggerEvent?: boolean) => boolean;
   useWardOrbNow: () => void;
@@ -285,12 +292,50 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
     return true;
   },
 
+  chooseEventOption: (optionId) => {
+    const save = get().save;
+    const expedition = save?.activeExpedition;
+    const eventId = expedition?.activeEventId;
+    if (!save || !expedition || !eventId) return false;
+    const result = resolveExpeditionEventChoice(save, eventId as ExpeditionEventId, optionId, save.rngSeed);
+    if (!result.ok) {
+      get().pushToast(result.reason ?? '奇遇结算失败', 'warn');
+      return false;
+    }
+    get().adoptSave(result.nextSave);
+    gameBus.emitAll(result.events);
+    if (result.pendingLoot) {
+      const items: PendingLootItem[] = result.pendingLoot.items.map((item, index) => ({
+        key: `${item.key}:${index}`,
+        itemId: item.itemId,
+        kind: item.kind,
+        quantity: item.quantity,
+        status: 'pending' as const,
+      }));
+      get().openPendingLoot({
+        source: 'battle',
+        title: result.pendingLoot.title,
+        spiritStones: result.pendingLoot.spiritStones,
+        items,
+      });
+    } else if (result.triggeredEncounter === 'miniboss') {
+      get().startCombat('miniboss');
+    } else if (result.triggeredEncounter === 'normal') {
+      get().startCombat('normal');
+    }
+    if (result.summaryText) get().pushToast(result.summaryText);
+    return true;
+  },
+
   /** 调试/编辑器直达任意秘境节点：自动补齐存档与外围出征状态，可选取直达后立即触发节点事件 */
   debugJumpToNode: (nodeId, triggerEvent = false) => {
     const existingSave = get().save;
-    const nodeKnown = existingSave?.activeExpedition
-      ? Boolean(existingSave.activeExpedition.nodes[nodeId])
-      : nodeId === 'n0' || nodeId === 'n19' || /^n_[1-8]_[0-3]$/.test(nodeId);
+    const typeShortcut = nodeId.startsWith('type:') ? (nodeId.slice(5) as MapNode['type']) : null;
+    const isTypeShortcut = Boolean(typeShortcut && VALID_JUMP_NODE_TYPES.has(typeShortcut));
+    const nodeKnown = isTypeShortcut
+      || (existingSave?.activeExpedition
+        ? Boolean(existingSave.activeExpedition.nodes[nodeId])
+        : nodeId === 'n0' || nodeId === 'n19' || /^n_[1-8]_[0-3]$/.test(nodeId));
     if (!nodeKnown) {
       get().pushToast(`节点 ${nodeId} 不存在，无法直达`, 'warn');
       return false;
@@ -335,19 +380,33 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
     }
 
     const expedition = save.activeExpedition;
-    const targetNode = expedition.nodes[nodeId];
+    let resolvedNodeId = nodeId;
+    if (isTypeShortcut && typeShortcut) {
+      const sorted = Object.values(expedition.nodes).sort(
+        (a, b) => (a.layer - b.layer) || ((a.lane ?? 0) - (b.lane ?? 0)) || a.id.localeCompare(b.id),
+      );
+      const matched = sorted.find((n) => n.type === typeShortcut && !n.cleared)
+        ?? sorted.find((n) => n.type === typeShortcut);
+      if (!matched) {
+        get().pushToast(`当前秘境中无 ${typeShortcut} 类型节点`, 'warn');
+        return false;
+      }
+      resolvedNodeId = matched.id;
+    }
+
+    const targetNode = expedition.nodes[resolvedNodeId];
     if (!targetNode) {
-      get().pushToast(`节点 ${nodeId} 不存在，无法直达`, 'warn');
+      get().pushToast(`节点 ${resolvedNodeId} 不存在，无法直达`, 'warn');
       return false;
     }
 
     const nodes = {
       ...expedition.nodes,
-      [nodeId]: { ...targetNode, unlocked: true },
+      [resolvedNodeId]: { ...targetNode, unlocked: true },
     };
     get().adoptSave({
       ...save,
-      activeExpedition: { ...expedition, nodes, currentNodeId: nodeId },
+      activeExpedition: { ...expedition, nodes, currentNodeId: resolvedNodeId, activeEventId: null },
     });
 
     if (triggerEvent) {
@@ -357,13 +416,15 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
         if (!targetNode.cleared) get().startCombat('elite');
       } else if (targetNode.type === 'chest') {
         if (!targetNode.cleared) {
-          get().moveToNode(nodeId, true);
+          get().moveToNode(resolvedNodeId, true);
           get().chooseChestOption('safe');
         }
       } else if (targetNode.type === 'miniboss') {
         if (!targetNode.cleared) get().startCombat('miniboss');
+      } else if (targetNode.type === 'event') {
+        if (!targetNode.cleared) get().moveToNode(resolvedNodeId, true);
       } else if (targetNode.type === 'camp') {
-        get().moveToNode(nodeId);
+        get().moveToNode(resolvedNodeId, true);
         get().pushToast('已抵达营地，可自由休整');
       } else if (targetNode.type === 'shop') {
         get().pushToast('已抵达秘境商店');
@@ -375,7 +436,7 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
     } else {
       get().setScene(SCENE_IDS.expeditionMap);
     }
-    if (!triggerEvent) get().pushToast(`已直达秘境节点 ${nodeId}`);
+    if (!triggerEvent) get().pushToast(`已直达秘境节点 ${resolvedNodeId}`);
     return true;
   },
 

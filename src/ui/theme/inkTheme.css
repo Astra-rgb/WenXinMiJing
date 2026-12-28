@@ -11908,3 +11908,182 @@ body,
     box-shadow: none;
   }
 }
+
+/* ---------- SPEC-054：秘境奇遇节点与奇遇抉择弹窗 ---------- */
+.ink-node.is-event {
+  border-color: rgba(37, 99, 166, 0.78);
+  background: rgba(230, 241, 253, 0.95);
+}
+
+.ink-node.is-event .ink-node-seal {
+  border-color: #1f548f;
+  background: #2563a6;
+  color: #f7fbff;
+}
+
+.ink-node.is-battle {
+  border-color: rgba(94, 82, 68, 0.62);
+  background: rgba(246, 242, 235, 0.95);
+}
+
+.ink-node.is-battle .ink-node-seal {
+  border-color: #4e463e;
+  background: #5b5248;
+  color: #faf7f0;
+}
+
+.ink-node.is-chest {
+  border-color: rgba(176, 126, 36, 0.8);
+  background: rgba(253, 246, 224, 0.96);
+}
+
+.ink-node.is-chest .ink-node-seal {
+  border-color: #8f6418;
+  background: #a87720;
+  color: #fffbf0;
+}
+
+.ink-node.is-camp {
+  border-color: rgba(47, 115, 80, 0.78);
+  background: rgba(231, 246, 237, 0.95);
+}
+
+.ink-node.is-camp .ink-node-seal {
+  border-color: #255c40;
+  background: #2f7350;
+  color: #f4fbf7;
+}
+
+.ink-node.is-shop {
+  border-color: rgba(109, 70, 138, 0.78);
+  background: rgba(244, 236, 251, 0.95);
+}
+
+.ink-node.is-shop .ink-node-seal {
+  border-color: #573570;
+  background: #6d468a;
+  color: #fbf7ff;
+}
+
+.ink-node.is-elite {
+  border-color: rgba(112, 30, 62, 0.84);
+  background: rgba(249, 234, 240, 0.96);
+}
+
+.ink-node.is-elite .ink-node-seal {
+  border-color: #4d142b;
+  background: #6b1d3d;
+  color: #fff6f9;
+}
+
+.ink-node.current {
+  border-color: var(--ink-cinnabar);
+  box-shadow: 0 0 0 2.5px rgba(179, 58, 46, 0.34), 0 6px 16px rgba(179, 58, 46, 0.18);
+}
+
+.ink-node.reachable {
+  box-shadow: 0 0 0 2px rgba(179, 58, 46, 0.32), 0 4px 12px rgba(179, 58, 46, 0.16);
+}
+
+.event-modal {
+  width: 720px;
+  max-width: 100%;
+}
+
+.event-modal-head {
+  justify-content: center;
+}
+
+.event-modal-title {
+  font-family: var(--font-display);
+  font-size: 19px;
+  letter-spacing: 0.08em;
+  color: #2563a6;
+}
+
+.event-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.event-modal-desc {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--ink-text);
+}
+
+.event-modal-options {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.event-option-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid rgba(132, 114, 86, 0.42);
+  border-radius: 10px;
+  background: rgba(253, 250, 243, 0.94);
+  color: var(--ink-text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(30, 36, 43, 0.08);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.event-option-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: #2e4a6c;
+  box-shadow: 0 6px 14px rgba(46, 74, 108, 0.18);
+}
+
+.event-option-card:focus-visible {
+  outline: 2px solid #2e4a6c;
+  outline-offset: 2px;
+}
+
+.event-option-card:disabled,
+.event-option-card.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  filter: grayscale(0.25);
+}
+
+.event-option-title {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #22384f;
+}
+
+.event-option-cost {
+  font-size: 13px;
+  line-height: 1.45;
+  color: #8a2a22;
+}
+
+.event-option-reward {
+  font-size: 13px;
+  line-height: 1.45;
+  color: #3c5a44;
+}
+
+.event-option-reason {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ink-text-muted);
+}
+
+.event-modal-note {
+  font-size: 12px;
+  text-align: center;
+  color: var(--ink-text-muted);
+}

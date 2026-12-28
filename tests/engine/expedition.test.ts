@@ -16,6 +16,7 @@ import {
 import { computeRecommendedSupplies } from '../../src/scenes/sect/ExpeditionShopScene';
 import {
   MIN_NON_FINAL_BATTLES_ON_PATH,
+  countEventNodes,
   countMinibossNodes,
   generateOuterMap,
   getVisibleNodeIds,
@@ -23,6 +24,21 @@ import {
   maxNonFinalBattlesOnPath,
   minNonFinalBattlesOnPath,
 } from '../../src/modules/expedition/MapGenerator';
+import {
+  evaluateEventOptions,
+  pickExpeditionEvent,
+  resolveExpeditionEventChoice,
+} from '../../src/modules/expedition/EventResolver';
+import {
+  AUCTION_BLINDBOX_PRICES,
+  EVENT_DEFS,
+  EVENT_LIST,
+  PAWN_RELIC_RATE,
+  SACRIFICE_MIN_TREASURE_TIER,
+  TIER_EVENT_STONE_MUL,
+  type ExpeditionEventId,
+} from '../../src/data/tables/events.table';
+import { SKILL_MAX_LEVEL } from '../../src/core/constants/combat.constants';
 import { initialMiasmaForTier, useWardOrb } from '../../src/modules/expedition/MiasmaSystem';
 import { moveToMapNode, resolveCampChoice, resolveChestChoice, syncCombatOutcomeWithLoot, buyDungeonTreasure } from '../../src/modules/expedition/NodeEventResolver';
 import { settleExpedition } from '../../src/modules/sect/SettlementService';
@@ -692,13 +708,13 @@ describe('SPEC-024：高阶秘境解锁文案与禁入校验', () => {
     expect(unlockConditionText(locked, 'outer')).toBe('已开启');
     expect(unlockConditionText(locked, 'deep')).toBe('外围通关 0/2 解锁');
     expect(unlockConditionText(locked, 'abyss')).toBe('深处通关 0/2 解锁');
-    expect(unlockConditionText(locked, 'ancient')).toBe('绝地通关 0/2 解锁');
+    expect(unlockConditionText(locked, 'ancient')).toBe('渊隙通关 0/2 解锁');
     expect(prepPartyLegal(locked)).toBe(false);
 
     const progressed = { ...base, completedRunsByTier: { outer: 1, deep: 2, abyss: 1, ancient: 0 } };
     expect(unlockConditionText(storeOf(progressed, 'deep', ['d1']), 'deep')).toBe('外围通关 1/2 解锁');
     expect(unlockConditionText(storeOf(progressed, 'deep', ['d1']), 'abyss')).toBe('深处通关 2/2 解锁');
-    expect(unlockConditionText(storeOf(progressed, 'deep', ['d1']), 'ancient')).toBe('绝地通关 1/2 解锁');
+    expect(unlockConditionText(storeOf(progressed, 'deep', ['d1']), 'ancient')).toBe('渊隙通关 1/2 解锁');
 
     const unlocked = {
       ...base,
@@ -1793,5 +1809,489 @@ describe('SPEC-053：随机地图强敌可绕行与最低战斗下限不变量',
       }
       for (const node of list) expect(canReachBoss[node.id]).toBe(true);
     }
+  });
+});
+
+describe('SPEC-054：秘境奇遇事件系统（8 个正交事件 + 单趟去重 + 战后奖励）', () => {
+  function makeEventSetup(
+    eventId: ExpeditionEventId,
+    opts: {
+      tier?: ExpeditionTier;
+      overrides?: Partial<ExpeditionState>;
+      saveOverrides?: Partial<GameSave>;
+      mutate?: (disciples: Record<string, Disciple>) => void;
+    } = {},
+  ): { save: GameSave; expedition: ExpeditionState; disciples: Record<string, Disciple> } {
+    const { exp, disciples } = initialExpedition();
+    if (opts.mutate) opts.mutate(disciples);
+    const eventNode: MapNode = {
+      ...exp.nodes.n0,
+      id: 'ev0',
+      layer: 2,
+      type: 'event',
+      cleared: false,
+      nextIds: [],
+    };
+    const expedition: ExpeditionState = {
+      ...exp,
+      tier: opts.tier ?? 'outer',
+      currentNodeId: 'ev0',
+      nodes: { ...exp.nodes, ev0: eventNode },
+      activeEventId: eventId,
+      seenEventIds: [eventId],
+      ...(opts.overrides ?? {}),
+    };
+    return {
+      save: { ...makeSave(expedition, disciples), ...(opts.saveOverrides ?? {}) },
+      expedition,
+      disciples,
+    };
+  }
+
+  it('pickExpeditionEvent 单趟去重：已见事件不再抽中，8 个全见后才循环复用', () => {
+    const allIds = EVENT_LIST.map((event) => event.id);
+    expect(allIds).toHaveLength(8);
+    const first = pickExpeditionEvent([], 123);
+    expect(allIds).toContain(first.eventId);
+    const seen = [first.eventId];
+    const second = pickExpeditionEvent(seen, first.rngState);
+    expect(second.eventId).not.toBe(first.eventId);
+    const sevenSeen = allIds.slice(0, 7);
+    for (let seed = 1; seed <= 30; seed += 1) {
+      expect(pickExpeditionEvent(sevenSeen, seed).eventId).toBe(allIds[7]);
+    }
+    const allSeen = pickExpeditionEvent(allIds, 77);
+    expect(allIds).toContain(allSeen.eventId);
+  });
+
+  it('moveToMapNode 踩入未清 event 节点：写入 activeEventId 与 seenEventIds，不直接触发战斗', () => {
+    const { exp, disciples } = initialExpedition();
+    const withEvent: ExpeditionState = {
+      ...exp,
+      nodes: {
+        ...exp.nodes,
+        ev1: { ...exp.nodes.n0, id: 'ev1', layer: 1, type: 'event', cleared: false, nextIds: [] },
+      },
+    };
+    withEvent.nodes.n0 = { ...withEvent.nodes.n0, nextIds: ['ev1'] };
+    const moved = moveToMapNode(withEvent, disciples, 'ev1', 55);
+    const nextExp = moved.nextState.expedition;
+    expect(moved.nextState.triggeredEncounter).toBe('none');
+    expect(nextExp.activeEventId).toBeTruthy();
+    expect(nextExp.seenEventIds).toEqual([nextExp.activeEventId]);
+    expect(nextExp.nodes.ev1.cleared).toBe(false);
+  });
+
+  it('evt_wandering_rescue：分粮相救（干粮/回血丹兜底 + 前院招新 + 宝物）、趁危劫掠按档缩放、袖手疾走', () => {
+    const rescue = makeEventSetup('evt_wandering_rescue');
+    const rescued = resolveExpeditionEventChoice(rescue.save, 'evt_wandering_rescue', 'rescue', 10);
+    expect(rescued.ok).toBe(true);
+    expect(rescued.nextSave.activeExpedition!.activeEventId).toBeNull();
+    expect(rescued.nextSave.activeExpedition!.nodes.ev0.cleared).toBe(true);
+    expect(rescued.nextSave.rngSeed).toBe(rescued.rngState);
+    expect(countItem(rescued.nextSave.activeExpedition!.backpack, 'food')).toBe(8 - 2);
+    expect(rescued.nextSave.recruitPool).toHaveLength(1);
+    expect(rescued.pendingLoot?.items).toHaveLength(1);
+    expect(rescued.pendingLoot?.items[0].kind).toBe('relic');
+
+    // 无干粮但有回血丹：改扣回血丹 ×1
+    const noFood = makeEventSetup('evt_wandering_rescue', {
+      overrides: {
+        backpack: [
+          { itemId: 'potion_heal', kind: 'potion', quantity: 1 },
+          { itemId: 'ward_orb', kind: 'ward_orb', quantity: 3 },
+        ],
+      },
+    });
+    const viaHeal = resolveExpeditionEventChoice(noFood.save, 'evt_wandering_rescue', 'rescue', 11);
+    expect(viaHeal.ok).toBe(true);
+    expect(countItem(viaHeal.nextSave.activeExpedition!.backpack, 'potion_heal')).toBe(0);
+
+    // 干粮与回血丹均不足：不可选
+    const empty = makeEventSetup('evt_wandering_rescue', { overrides: { backpack: [] } });
+    const rescueOpt = evaluateEventOptions(empty.save, 'evt_wandering_rescue').find((opt) => opt.id === 'rescue')!;
+    expect(rescueOpt.enabled).toBe(false);
+    expect(rescueOpt.disabledReason).toBeTruthy();
+    expect(resolveExpeditionEventChoice(empty.save, 'evt_wandering_rescue', 'rescue', 12).ok).toBe(false);
+
+    // 趁危劫掠：按档位倍率缩放灵石
+    const deep = makeEventSetup('evt_wandering_rescue', { tier: 'deep' });
+    const plundered = resolveExpeditionEventChoice(deep.save, 'evt_wandering_rescue', 'plunder', 13);
+    expect(plundered.ok).toBe(true);
+    expect(plundered.nextSave.activeExpedition!.earnedSpiritStones).toBe(Math.round(120 * TIER_EVENT_STONE_MUL.deep));
+    expect(plundered.nextSave.disciples.d1.daoHeart).toBe(-25);
+    expect(plundered.nextSave.activeExpedition!.miasma).toBe(8);
+
+    const left = resolveExpeditionEventChoice(rescue.save, 'evt_wandering_rescue', 'leave', 14);
+    expect(left.ok).toBe(true);
+    expect(left.nextSave.disciples.d1.daoHeart).toBe(-10);
+  });
+
+  it('evt_heart_demon_illusion：直面本心挂载强敌战与战后奖励、强压心念扣最低道心者、破阵硬闯', () => {
+    const base = makeEventSetup('evt_heart_demon_illusion');
+    const confront = resolveExpeditionEventChoice(base.save, 'evt_heart_demon_illusion', 'confront', 20);
+    expect(confront.ok).toBe(true);
+    expect(confront.triggeredEncounter).toBe('miniboss');
+    expect(confront.nextSave.activeExpedition!.pendingEventReward).toEqual({
+      eventId: 'evt_heart_demon_illusion',
+      daoHeartDelta: 40,
+      miasmaDelta: -15,
+    });
+
+    const suppress = makeEventSetup('evt_heart_demon_illusion', {
+      overrides: { miasma: 40 },
+      mutate: (disciples) => {
+        disciples.d2.daoHeart = -50;
+        disciples.d2.hp = 100;
+        disciples.d3.daoHeart = -5;
+      },
+    });
+    const suppressed = resolveExpeditionEventChoice(suppress.save, 'evt_heart_demon_illusion', 'suppress', 21);
+    expect(suppressed.ok).toBe(true);
+    expect(suppressed.nextSave.disciples.d2.daoHeart).toBe(-70);
+    expect(suppressed.nextSave.disciples.d2.hp).toBe(90);
+    expect(suppressed.nextSave.activeExpedition!.miasma).toBe(20);
+
+    const breakout = resolveExpeditionEventChoice(base.save, 'evt_heart_demon_illusion', 'break_out', 22);
+    expect(breakout.ok).toBe(true);
+    expect(breakout.nextSave.activeExpedition!.miasma).toBe(12);
+  });
+
+  it('evt_spirit_beast：以食通灵（通明扣道心/否则扣干粮 + 防具法宝 + 回血 25%）、强行降服挂普通战奖励、绕行避兽', () => {
+    const feed = makeEventSetup('evt_spirit_beast', {
+      overrides: { partyOrder: ['d1'] },
+      mutate: (disciples) => {
+        disciples.d1.hp = 40;
+      },
+    });
+    const fed = resolveExpeditionEventChoice(feed.save, 'evt_spirit_beast', 'feed', 30);
+    expect(fed.ok).toBe(true);
+    expect(countItem(fed.nextSave.activeExpedition!.backpack, 'food')).toBe(5);
+    expect(fed.nextSave.disciples.d1.hp).toBe(65);
+    expect(fed.pendingLoot?.items).toHaveLength(1);
+    const fedTreasureId = fed.pendingLoot!.items[0].itemId;
+    expect(TREASURES[fedTreasureId]).toBeDefined();
+
+    const enlightened = makeEventSetup('evt_spirit_beast', {
+      overrides: { partyOrder: ['d1'] },
+      mutate: (disciples) => {
+        disciples.d1.daoHeart = 100;
+      },
+    });
+    const fedByDao = resolveExpeditionEventChoice(enlightened.save, 'evt_spirit_beast', 'feed', 31);
+    expect(fedByDao.ok).toBe(true);
+    expect(fedByDao.nextSave.disciples.d1.daoHeart).toBe(85);
+    expect(countItem(fedByDao.nextSave.activeExpedition!.backpack, 'food')).toBe(8);
+
+    const noUse = makeEventSetup('evt_spirit_beast', { overrides: { backpack: [] } });
+    const feedOpt = evaluateEventOptions(noUse.save, 'evt_spirit_beast').find((opt) => opt.id === 'feed')!;
+    expect(feedOpt.enabled).toBe(false);
+
+    const subdue = resolveExpeditionEventChoice(feed.save, 'evt_spirit_beast', 'subdue', 32);
+    expect(subdue.ok).toBe(true);
+    expect(subdue.triggeredEncounter).toBe('normal');
+    expect(subdue.nextSave.activeExpedition!.miasma).toBe(10);
+    expect(subdue.nextSave.activeExpedition!.pendingEventReward).toEqual({
+      eventId: 'evt_spirit_beast',
+      spiritStones: Math.round(140 * TIER_EVENT_STONE_MUL.outer),
+      grantEliteRelic: true,
+    });
+
+    const detourFood = resolveExpeditionEventChoice(feed.save, 'evt_spirit_beast', 'detour', 33);
+    expect(detourFood.ok).toBe(true);
+    expect(countItem(detourFood.nextSave.activeExpedition!.backpack, 'food')).toBe(7);
+    const detourEmpty = resolveExpeditionEventChoice(noUse.save, 'evt_spirit_beast', 'detour', 34);
+    expect(detourEmpty.ok).toBe(true);
+    expect(detourEmpty.nextSave.activeExpedition!.miasma).toBe(8);
+  });
+
+  it('evt_sect_betrayal：清心渡化（清心丹 + 正面性格 + 宝物）、清理门户挂强敌战奖励、破财买路与不足降级', () => {
+    const purify = makeEventSetup('evt_sect_betrayal', {
+      overrides: {
+        partyOrder: ['d1'],
+        backpack: [
+          { itemId: 'potion_clarity', kind: 'potion', quantity: 1 },
+          { itemId: 'food', kind: 'food', quantity: 2 },
+        ],
+      },
+    });
+    const purified = resolveExpeditionEventChoice(purify.save, 'evt_sect_betrayal', 'purify', 40);
+    expect(purified.ok).toBe(true);
+    expect(countItem(purified.nextSave.activeExpedition!.backpack, 'potion_clarity')).toBe(0);
+    expect(purified.nextSave.disciples.d1.daoHeart).toBe(-15);
+    expect(purified.nextSave.disciples.d1.positiveTraits).toHaveLength(1);
+    expect(purified.pendingLoot?.items[0].kind).toBe('relic');
+
+    const noClarity = makeEventSetup('evt_sect_betrayal', { overrides: { backpack: [] } });
+    const purifyOpt = evaluateEventOptions(noClarity.save, 'evt_sect_betrayal').find((opt) => opt.id === 'purify')!;
+    expect(purifyOpt.enabled).toBe(false);
+
+    const purge = resolveExpeditionEventChoice(purify.save, 'evt_sect_betrayal', 'purge', 41);
+    expect(purge.ok).toBe(true);
+    expect(purge.triggeredEncounter).toBe('miniboss');
+    expect(purge.nextSave.activeExpedition!.pendingEventReward).toEqual({
+      eventId: 'evt_sect_betrayal',
+      spiritStones: Math.round(180 * TIER_EVENT_STONE_MUL.outer),
+      daoHeartDelta: 15,
+      grantEliteRelic: true,
+    });
+
+    const bribeOk = makeEventSetup('evt_sect_betrayal', {
+      overrides: { earnedSpiritStones: 50 },
+      saveOverrides: { spiritStones: 200 },
+    });
+    const bribed = resolveExpeditionEventChoice(bribeOk.save, 'evt_sect_betrayal', 'bribe', 42);
+    expect(bribed.ok).toBe(true);
+    expect(bribed.nextSave.activeExpedition!.earnedSpiritStones).toBe(0);
+    expect(bribed.nextSave.spiritStones).toBe(200 - (120 - 50));
+
+    const bribePoor = makeEventSetup('evt_sect_betrayal', {
+      saveOverrides: { spiritStones: 10 },
+    });
+    const forced = resolveExpeditionEventChoice(bribePoor.save, 'evt_sect_betrayal', 'bribe', 43);
+    expect(forced.ok).toBe(true);
+    expect(forced.nextSave.spiritStones).toBe(10);
+    expect(forced.nextSave.activeExpedition!.miasma).toBe(18);
+  });
+
+  it('evt_shadow_auction：盲盒按档定价/扣款/品阶权重、七折典当最高估值宝物、速离鬼市', () => {
+    const rich = makeEventSetup('evt_shadow_auction', {
+      tier: 'ancient',
+      overrides: { earnedSpiritStones: 500, miasma: 0 },
+      saveOverrides: { spiritStones: 5000 },
+    });
+    const boxed = resolveExpeditionEventChoice(rich.save, 'evt_shadow_auction', 'blindbox', 50);
+    expect(boxed.ok).toBe(true);
+    const price = AUCTION_BLINDBOX_PRICES.ancient;
+    expect(boxed.nextSave.activeExpedition!.earnedSpiritStones).toBe(0);
+    expect(boxed.nextSave.spiritStones).toBe(5000 - (price - 500));
+    expect(boxed.nextSave.activeExpedition!.miasma).toBe(10);
+    expect(boxed.pendingLoot?.items).toHaveLength(1);
+    expect(boxed.pendingLoot?.items[0].kind).toBe('treasure');
+    // 太古盲盒黄阶权重为 0
+    expect(TREASURES[boxed.pendingLoot!.items[0].itemId].tier).not.toBe('huang');
+
+    const poor = makeEventSetup('evt_shadow_auction', {
+      saveOverrides: { spiritStones: 100 },
+    });
+    const boxOpt = evaluateEventOptions(poor.save, 'evt_shadow_auction').find((opt) => opt.id === 'blindbox')!;
+    expect(boxOpt.enabled).toBe(false);
+    expect(boxOpt.disabledReason).toContain(`${AUCTION_BLINDBOX_PRICES.outer}`);
+
+    const pawn = makeEventSetup('evt_shadow_auction', {
+      overrides: {
+        backpack: [
+          { itemId: 'food', kind: 'food', quantity: 2 },
+          { itemId: 'relic_jade_fragment', kind: 'relic', quantity: 1 },
+          { itemId: 'relic_primeval_jade', kind: 'relic', quantity: 1 },
+        ],
+      },
+    });
+    const pawned = resolveExpeditionEventChoice(pawn.save, 'evt_shadow_auction', 'pawn', 51);
+    expect(pawned.ok).toBe(true);
+    expect(pawned.nextSave.activeExpedition!.earnedSpiritStones).toBe(
+      Math.round(RELIC_VALUES.relic_primeval_jade * PAWN_RELIC_RATE),
+    );
+    expect(countItem(pawned.nextSave.activeExpedition!.backpack, 'relic_primeval_jade')).toBe(0);
+    expect(countItem(pawned.nextSave.activeExpedition!.backpack, 'relic_jade_fragment')).toBe(1);
+
+    const pawnEmpty = makeEventSetup('evt_shadow_auction', { overrides: { backpack: [] } });
+    const pawnOpt = evaluateEventOptions(pawnEmpty.save, 'evt_shadow_auction').find((opt) => opt.id === 'pawn')!;
+    expect(pawnOpt.enabled).toBe(false);
+
+    const left = resolveExpeditionEventChoice(pawn.save, 'evt_shadow_auction', 'leave', 52);
+    expect(left.ok).toBe(true);
+    expect(left.nextSave.activeExpedition!.miasma).toBe(8);
+  });
+
+  it('evt_forbidden_art：强悟禁碑（道心 -40 + 二/三阶负面性格 + 技能升级/满级转经验）、拓印残篇平分经验、封碑撤离', () => {
+    const learn = makeEventSetup('evt_forbidden_art', {
+      overrides: { partyOrder: ['d1'] },
+      mutate: (disciples) => {
+        disciples.d1.level = 3;
+        disciples.d1.equippedSkillIds = ['skill_metal_1'];
+        disciples.d1.skillLevels = { skill_metal_1: 1 };
+      },
+    });
+    const learned = resolveExpeditionEventChoice(learn.save, 'evt_forbidden_art', 'comprehend', 60);
+    expect(learned.ok).toBe(true);
+    expect(learned.nextSave.disciples.d1.daoHeart).toBe(-40);
+    expect(learned.nextSave.disciples.d1.skillLevels.skill_metal_1).toBe(2);
+    const negId = learned.nextSave.disciples.d1.negativeTraits[0]?.id;
+    expect(negId).toBeTruthy();
+    const negDef = TRAIT_LIST.find((trait) => trait.id === negId)!;
+    expect(negDef.polarity).toBe('negative');
+    expect([2, 3]).toContain(negDef.tier);
+
+    const maxed = makeEventSetup('evt_forbidden_art', {
+      overrides: { partyOrder: ['d1'] },
+      mutate: (disciples) => {
+        disciples.d1.equippedSkillIds = ['skill_metal_1'];
+        disciples.d1.skillLevels = { skill_metal_1: SKILL_MAX_LEVEL };
+      },
+    });
+    const expGain = resolveExpeditionEventChoice(maxed.save, 'evt_forbidden_art', 'comprehend', 61);
+    expect(expGain.ok).toBe(true);
+    expect(expGain.nextSave.disciples.d1.exp).toBe(Math.round(180 * TIER_EVENT_STONE_MUL.outer));
+
+    const rubbing = resolveExpeditionEventChoice(learn.save, 'evt_forbidden_art', 'rubbing', 62);
+    expect(rubbing.ok).toBe(true);
+    expect(rubbing.nextSave.disciples.d1.hp).toBe(85);
+    expect(rubbing.nextSave.activeExpedition!.miasma).toBe(10);
+    expect(rubbing.nextSave.disciples.d1.exp).toBe(Math.round(120 / 1));
+
+    const seal = resolveExpeditionEventChoice(learn.save, 'evt_forbidden_art', 'seal', 63);
+    expect(seal.ok).toBe(true);
+    expect(seal.nextSave.activeExpedition!.miasma).toBe(8);
+  });
+
+  it('evt_tribulation_omen：借雷洗髓标记 tribulationLuck、破障引雷耗珠清障得灵石、贴壁避雷', () => {
+    const temper = makeEventSetup('evt_tribulation_omen', {
+      overrides: { partyOrder: ['d1'] },
+    });
+    const tempered = resolveExpeditionEventChoice(temper.save, 'evt_tribulation_omen', 'temper', 70);
+    expect(tempered.ok).toBe(true);
+    expect(tempered.nextSave.disciples.d1.hp).toBe(75);
+    expect(tempered.nextSave.disciples.d1.daoHeart).toBe(-10);
+    expect(tempered.nextSave.disciples.d1.tribulationLuck).toBe(true);
+    expect(tempered.nextSave.disciples.d1.exp).toBe(Math.round(80 * TIER_EVENT_STONE_MUL.outer));
+
+    const channel = makeEventSetup('evt_tribulation_omen', { overrides: { miasma: 50 } });
+    const channeled = resolveExpeditionEventChoice(channel.save, 'evt_tribulation_omen', 'channel', 71);
+    expect(channeled.ok).toBe(true);
+    expect(countItem(channeled.nextSave.activeExpedition!.backpack, 'ward_orb')).toBe(2);
+    expect(channeled.nextSave.activeExpedition!.miasma).toBe(20);
+    expect(channeled.nextSave.activeExpedition!.earnedSpiritStones).toBe(
+      Math.round(110 * TIER_EVENT_STONE_MUL.outer),
+    );
+
+    const noOrb = makeEventSetup('evt_tribulation_omen', { overrides: { backpack: [] } });
+    const channelOpt = evaluateEventOptions(noOrb.save, 'evt_tribulation_omen').find((opt) => opt.id === 'channel')!;
+    expect(channelOpt.enabled).toBe(false);
+
+    const shelter = resolveExpeditionEventChoice(temper.save, 'evt_tribulation_omen', 'shelter', 72);
+    expect(shelter.ok).toBe(true);
+    expect(shelter.nextSave.disciples.d1.hp).toBe(90);
+    expect(shelter.nextSave.activeExpedition!.miasma).toBe(6);
+  });
+
+  it('evt_sacrifice_altar：献宝镇魂按档校验最低品阶并优先消耗最低符合品阶、重血换器必得法宝、踏碎石坛概率伏击', () => {
+    const offer = makeEventSetup('evt_sacrifice_altar', {
+      overrides: {
+        miasma: 60,
+        backpack: [
+          { itemId: 'treasure_001', kind: 'treasure', quantity: 1 },
+          { itemId: 'treasure_041', kind: 'treasure', quantity: 1 },
+        ],
+      },
+    });
+    const offered = resolveExpeditionEventChoice(offer.save, 'evt_sacrifice_altar', 'offer_treasure', 80);
+    expect(offered.ok).toBe(true);
+    expect(countItem(offered.nextSave.activeExpedition!.backpack, 'treasure_001')).toBe(0);
+    expect(countItem(offered.nextSave.activeExpedition!.backpack, 'treasure_041')).toBe(1);
+    expect(offered.nextSave.activeExpedition!.miasma).toBe(20);
+    expect(offered.nextSave.disciples.d1.daoHeart).toBe(35);
+
+    // 深处要求玄级及以上：仅黄级法宝时不可选
+    const deepLow = makeEventSetup('evt_sacrifice_altar', {
+      tier: 'deep',
+      overrides: { backpack: [{ itemId: 'treasure_001', kind: 'treasure', quantity: 1 }] },
+    });
+    expect(SACRIFICE_MIN_TREASURE_TIER.deep).toBe('xuan');
+    const offerOpt = evaluateEventOptions(deepLow.save, 'evt_sacrifice_altar').find((opt) => opt.id === 'offer_treasure')!;
+    expect(offerOpt.enabled).toBe(false);
+    expect(resolveExpeditionEventChoice(deepLow.save, 'evt_sacrifice_altar', 'offer_treasure', 81).ok).toBe(false);
+
+    const deepMixed = makeEventSetup('evt_sacrifice_altar', {
+      tier: 'deep',
+      overrides: {
+        backpack: [
+          { itemId: 'treasure_001', kind: 'treasure', quantity: 1 },
+          { itemId: 'treasure_013', kind: 'treasure', quantity: 1 },
+        ],
+      },
+    });
+    const deepOffered = resolveExpeditionEventChoice(deepMixed.save, 'evt_sacrifice_altar', 'offer_treasure', 82);
+    expect(deepOffered.ok).toBe(true);
+    expect(countItem(deepOffered.nextSave.activeExpedition!.backpack, 'treasure_013')).toBe(0);
+    expect(countItem(deepOffered.nextSave.activeExpedition!.backpack, 'treasure_001')).toBe(1);
+
+    const blood = resolveExpeditionEventChoice(offer.save, 'evt_sacrifice_altar', 'blood_pact', 83);
+    expect(blood.ok).toBe(true);
+    expect(blood.nextSave.disciples.d1.hp).toBe(65);
+    expect(blood.nextSave.disciples.d1.daoHeart).toBe(-20);
+    expect(blood.nextSave.activeExpedition!.miasma).toBe(75);
+    expect(blood.pendingLoot?.items[0].kind).toBe('treasure');
+    expect(TREASURES[blood.pendingLoot!.items[0].itemId]).toBeDefined();
+
+    let ambushCount = 0;
+    for (let seed = 1; seed <= 40; seed += 1) {
+      const smashed = resolveExpeditionEventChoice(offer.save, 'evt_sacrifice_altar', 'smash', seed);
+      expect(smashed.ok).toBe(true);
+      expect(smashed.nextSave.activeExpedition!.miasma).toBe(60 + 12 > 100 ? 100 : 72);
+      if (smashed.triggeredEncounter === 'normal') ambushCount += 1;
+    }
+    expect(ambushCount).toBeGreaterThan(0);
+    expect(ambushCount).toBeLessThan(40);
+  });
+
+  it('事件触发战斗的 pendingEventReward：胜利兑现一次并清空（含精英宝物），战败/逃跑仅清空不发奖', () => {
+    const reward = {
+      eventId: 'evt_sect_betrayal',
+      spiritStones: 180,
+      daoHeartDelta: 15,
+      grantEliteRelic: true,
+    };
+    const { save } = makeEventSetup('evt_sect_betrayal', {
+      overrides: { pendingEventReward: reward, earnedSpiritStones: 0, miasma: 30 },
+    });
+    const victoryCombat = makeVictoryCombat([makePlayerUnit('d1'), makeEnemyUnit()], { encounterKind: 'normal' });
+    const won = syncCombatOutcomeWithLoot(save, victoryCombat, 17, { autoStoreItems: false });
+    expect(won.nextSave.activeExpedition!.pendingEventReward).toBeNull();
+    expect(won.nextSave.disciples.d1.daoHeart).toBe(15);
+    expect(won.nextSave.activeExpedition!.earnedSpiritStones).toBeGreaterThanOrEqual(180 + 35);
+    // 普通战斗至少 1 件宝物 + 奇遇奖励 1 件精英宝物
+    expect(won.loot!.relicIds.length).toBeGreaterThanOrEqual(2);
+
+    const fledCombat = makeVictoryCombat([makePlayerUnit('d1'), makeEnemyUnit()], { outcome: 'fled' });
+    const fled = syncCombatOutcomeWithLoot(save, fledCombat, 17, { autoStoreItems: false });
+    expect(fled.nextSave.activeExpedition!.pendingEventReward).toBeNull();
+    expect(fled.nextSave.activeExpedition!.earnedSpiritStones).toBe(0);
+    expect(fled.nextSave.disciples.d1.daoHeart).toBe(0);
+    expect(fled.loot).toBeNull();
+
+    // 心魔幻境胜利：道心 +40、迷障 -15
+    const heart = makeEventSetup('evt_heart_demon_illusion', {
+      overrides: {
+        miasma: 40,
+        pendingEventReward: { eventId: 'evt_heart_demon_illusion', daoHeartDelta: 40, miasmaDelta: -15 },
+      },
+    });
+    const heartCombat = makeVictoryCombat([makePlayerUnit('d1'), makeEnemyUnit()], { miasma: 40 });
+    const heartWon = syncCombatOutcomeWithLoot(heart.save, heartCombat, 19, { autoStoreItems: false });
+    expect(heartWon.nextSave.activeExpedition!.pendingEventReward).toBeNull();
+    expect(heartWon.nextSave.disciples.d1.daoHeart).toBe(40);
+    expect(heartWon.nextSave.activeExpedition!.miasma).toBe(25);
+  });
+
+  it('地图生成 200 种子：奇遇节点 >=2、仅分布于层 2–7 且无连续 event -> event（既有悬赏不变量零回归）', () => {
+    for (let seed = 1; seed <= 200; seed += 1) {
+      const nodes = generateOuterMap(seed).nextState;
+      expect(countEventNodes(nodes)).toBeGreaterThanOrEqual(2);
+      expect(countMinibossNodes(nodes)).toBeGreaterThanOrEqual(1);
+      expect(hasMinibossFreePath(nodes)).toBe(true);
+      expect(maxNonFinalBattlesOnPath(nodes)).toBeGreaterThanOrEqual(OBJECTIVE_BATTLE_HARDENED_TARGET);
+      expect(minNonFinalBattlesOnPath(nodes)).toBeGreaterThanOrEqual(MIN_NON_FINAL_BATTLES_ON_PATH);
+      for (const node of Object.values(nodes)) {
+        if (node.type !== 'event') continue;
+        expect(node.layer).toBeGreaterThanOrEqual(2);
+        expect(node.layer).toBeLessThanOrEqual(7);
+        for (const nextId of node.nextIds) {
+          expect(nodes[nextId].type).not.toBe('event');
+        }
+      }
+    }
+    // 第八个事件表项存在且定义完整
+    expect(Object.keys(EVENT_DEFS)).toHaveLength(8);
   });
 });

@@ -24,6 +24,7 @@ import { DisciplePanel } from '../sect/DisciplePanel';
 import { CampModal } from './modals/CampModal';
 import { ShopModal } from './modals/ShopModal';
 import { ChestModal } from './modals/ChestModal';
+import { EventModal } from './modals/EventModal';
 import { BountyCompleteModal } from './modals/BountyCompleteModal';
 import { FoodCheckModal } from './modals/FoodCheckModal';
 import { BackpackFullModal } from './modals/BackpackFullModal';
@@ -47,6 +48,7 @@ const NODE_ICON: Record<MapNode['type'], string> = {
   chest: '宝',
   camp: '营',
   shop: '肆',
+  event: '奇',
 };
 
 const NODE_LABEL: Record<MapNode['type'], string> = {
@@ -57,6 +59,7 @@ const NODE_LABEL: Record<MapNode['type'], string> = {
   chest: '宝箱',
   camp: '营地',
   shop: '秘境商店',
+  event: '奇遇',
 };
 
 type MapEdgeState = 'abandoned' | 'future' | 'traveled' | 'nextStep' | 'previewed';
@@ -111,7 +114,7 @@ export function ExpeditionScene(): JSX.Element {
   const setTutorialStep = useGameStore((state) => state.setTutorialStep);
   const [modalQueue, setModalQueue] = useState<Exclude<SceneModal, null>[]>([]);
   const modal = modalQueue[0] ?? null;
-  const hasBlockingModal = Boolean(modal) || bountyPromptOpen;
+  const hasBlockingModal = Boolean(modal) || bountyPromptOpen || Boolean(save?.activeExpedition?.activeEventId);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const dragSuppressRef = useRef(false);
   const mapRef = useRef<HTMLDivElement | null>(null);
@@ -556,7 +559,7 @@ export function ExpeditionScene(): JSX.Element {
                     isFuture ? 'future' : '',
                     isAbandoned ? 'abandoned' : '',
                     isPreviewed ? 'previewed' : '',
-                    node.type === 'miniboss' ? 'is-miniboss' : '',
+                    node.type ? `is-${node.type}` : '',
                   ].filter(Boolean).join(' ');
                   const canPreview = isNext || isFuture;
                   return (
@@ -716,6 +719,8 @@ export function ExpeditionScene(): JSX.Element {
         <BackpackFullModal itemId={modal.itemId} overflow={modal.overflow} onClose={closeModal} />
       )}
       {bountyPromptOpen && !pendingLoot && <BountyCompleteModal />}
+      {/* 奇遇弹窗直接由 activeEventId 驱动（刷新可恢复），并与队列弹窗先后互斥 */}
+      {expedition.activeEventId && !pendingLoot && !modal && !bountyPromptOpen && <EventModal />}
       {selectedDiscipleId && <DisciplePanel discipleId={selectedDiscipleId} />}
     </div>
   );

@@ -690,6 +690,102 @@ describe('SPEC-019：调试直达秘境任意节点', () => {
     expect(store().save!.activeExpedition!.currentNodeId).toBe(chestId);
     expect(store().scene).toBe('expedition_map');
   });
+
+  it('支持 type:event 快捷直达触发奇遇，以及真实 n_layer_lane 与 camp 节点直达', () => {
+    expect(store().save).toBeNull();
+    expect(store().debugJumpToNode('type:event', true)).toBe(true);
+    const expAfterEvent = store().save!.activeExpedition!;
+    expect(expAfterEvent.nodes[expAfterEvent.currentNodeId].type).toBe('event');
+    expect(expAfterEvent.activeEventId).toBeTruthy();
+
+    const realNode = Object.values(expAfterEvent.nodes).find((node) => /^n_[1-8]_[0-3]$/.test(node.id))!;
+    expect(store().debugJumpToNode(realNode.id, false)).toBe(true);
+    expect(store().save!.activeExpedition!.currentNodeId).toBe(realNode.id);
+    expect(store().save!.activeExpedition!.activeEventId).toBeNull();
+
+    const campNode = Object.values(expAfterEvent.nodes).find((node) => node.type === 'camp')!;
+    expect(store().debugJumpToNode(campNode.id, true)).toBe(true);
+    expect(store().save!.activeExpedition!.currentNodeId).toBe(campNode.id);
+  });
+
+  it('F3 战斗中修改出战弟子属性可实时同步到 combat.stats / units / skillLevels，且支持 debugPatchCombatUnit', () => {
+    store().startNewGame();
+    const base = store().save!;
+    const nodes = generateOuterMap(42).nextState;
+    const battleId = Object.values(nodes).find((node) => node.type === 'battle')!.id;
+    const party = Object.keys(base.disciples).slice(0, 2);
+    const targetId = party[0];
+    store().adoptSave({
+      ...base,
+      activeExpedition: {
+        tier: 'outer',
+        objectiveType: 'explore',
+        objectiveCompleted: false,
+        nodes,
+        currentNodeId: 'n0',
+        unlockedNewNodeCount: 0,
+        miasma: 0,
+        partyOrder: party,
+        backpack: [],
+        earnedSpiritStones: 0,
+        droppedTreasureIds: [],
+      },
+    });
+    expect(store().debugJumpToNode(battleId, true)).toBe(true);
+
+    const combatBefore = store().combat!;
+    const unitBefore = combatBefore.units.find((u) => u.originalFaction === 'player' && u.sourceId === targetId)!;
+    const skillId = Object.keys(unitBefore.skillCooldowns)[0];
+    const damagedHp = Math.max(1, unitBefore.hp - 17);
+    store().debugPatchCombatUnit(unitBefore.unitId, { hp: damagedHp, shield: 24, ap: 2, daoHeart: 45 });
+    expect(store().combat!.units.find((u) => u.unitId === unitBefore.unitId)!.hp).toBe(damagedHp);
+    expect(store().combat!.units.find((u) => u.unitId === unitBefore.unitId)!.shield).toBe(24);
+    expect(store().combat!.units.find((u) => u.unitId === unitBefore.unitId)!.ap).toBe(2);
+    expect(store().combat!.units.find((u) => u.unitId === unitBefore.unitId)!.daoHeart).toBe(45);
+
+    const saveNow = store().save!;
+    const discipleNow = saveNow.disciples[targetId];
+    store().adoptSave({
+      ...saveNow,
+      disciples: {
+        ...saveNow.disciples,
+        [targetId]: {
+          ...discipleNow,
+          atk: 999,
+          speed: 77,
+          resistances: { ...discipleNow.resistances, fire: 66 },
+          skillLevels: { ...discipleNow.skillLevels, [skillId]: 5 },
+          treasureIds: ['treasure_001', null, null],
+        },
+      },
+    });
+    store().debugSyncCombatDisciple(targetId);
+
+    const combatAfter = store().combat!;
+    const unitAfter = combatAfter.units.find((u) => u.unitId === unitBefore.unitId)!;
+    expect(combatAfter.stats[unitBefore.unitId].atk).toBe(999);
+    expect(combatAfter.stats[unitBefore.unitId].speed).toBe(77);
+    expect(combatAfter.stats[unitBefore.unitId].resistances.fire).toBe(66);
+    expect(combatAfter.skillLevelsByUnit[unitBefore.unitId][skillId]).toBe(5);
+    expect(combatAfter.treasureByDisciple[targetId]).toEqual(['treasure_001']);
+    // 默认不覆盖战斗中已扣减的血量与道心
+    expect(unitAfter.hp).toBe(damagedHp);
+    expect(unitAfter.daoHeart).toBe(45);
+
+    // 显式要求同步血量与道心时立即生效
+    const saveNow2 = store().save!;
+    store().adoptSave({
+      ...saveNow2,
+      disciples: {
+        ...saveNow2.disciples,
+        [targetId]: { ...saveNow2.disciples[targetId], hp: 50, daoHeart: 110 },
+      },
+    });
+    store().debugSyncCombatDisciple(targetId, { syncHp: true, syncDaoHeart: true });
+    const unitSynced = store().combat!.units.find((u) => u.unitId === unitBefore.unitId)!;
+    expect(unitSynced.hp).toBe(50);
+    expect(unitSynced.daoHeart).toBe(110);
+  });
 });
 
 describe('SPEC-032：P0-3 战利品弹窗收下离开不静默丢宝', () => {

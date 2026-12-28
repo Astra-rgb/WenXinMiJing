@@ -239,6 +239,11 @@ export function generateBattleLoot(
   };
 }
 
+/** 奇遇事件战斗胜利奖励：按精英宝物权重抽取 1 件宝物 */
+export function pickEliteRelicId(rngState: number): { value: string | null; rngState: number } {
+  return pickRelic(rngState, ELITE_RELIC_WEIGHTS);
+}
+
 /** 按本档普通池抽取 1 件 slay_miniboss 悬赏奖励法宝 */
 export function pickObjectiveBonusTreasure(
   rngState: number,

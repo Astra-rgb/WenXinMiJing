@@ -211,6 +211,11 @@ function buildOuterMapAttempt(rngState: number): { nodes: Record<string, MapNode
       if (layer <= 1) return false;
       if ((parentsOf[id] ?? []).some((pid) => nodes[pid]?.type === 'shop')) return false;
     }
+    if (candidate === 'event') {
+      if (layer <= 1 || layer >= 8) return false;
+      if ((parentsOf[id] ?? []).some((pid) => nodes[pid]?.type === 'event')) return false;
+      if ((nodes[id]?.nextIds ?? []).some((childId) => nodes[childId]?.type === 'event')) return false;
+    }
     return true;
   };
 
@@ -219,10 +224,11 @@ function buildOuterMapAttempt(rngState: number): { nodes: Record<string, MapNode
     for (const id of ids) {
       const siblingTypes = new Set((siblingsOf[id] ?? []).map((sid) => nodes[sid]?.type));
       const candidates: Array<{ type: MapNode['type']; weight: number }> = [
-        { type: 'battle', weight: 46 },
-        { type: 'chest', weight: 22 },
-        { type: 'camp', weight: 16 },
-        { type: 'shop', weight: 16 },
+        { type: 'battle', weight: 36 },
+        { type: 'chest', weight: 18 },
+        { type: 'event', weight: 18 },
+        { type: 'camp', weight: 14 },
+        { type: 'shop', weight: 14 },
       ];
       const weighted = candidates.filter((entry) => canAssignType(id, layer, entry.type));
 
@@ -245,7 +251,7 @@ function buildOuterMapAttempt(rngState: number): { nodes: Record<string, MapNode
     }
   }
 
-  // 保底全图至少 2 个宝箱（保证 collect_relics 目标可完成）与至少 1 个商店
+  // 保底全图至少 2 个宝箱（保证 collect_relics 目标可完成）、至少 1 个商店与至少 2 处奇遇
   const ensureMinCount = (targetType: MapNode['type'], minCount: number, minLayer: number, maxLayer: number): void => {
     let count = Object.values(nodes).filter((node) => node.type === targetType).length;
     if (count >= minCount) return;
@@ -262,6 +268,7 @@ function buildOuterMapAttempt(rngState: number): { nodes: Record<string, MapNode
   };
   ensureMinCount('chest', 2, 1, 7);
   ensureMinCount('shop', 1, 2, 7);
+  ensureMinCount('event', 2, 2, 7);
 
   // 层 4–6 安插 1–2 处中段强敌：同层保留 >=1 条非强敌路径可绕行，父节点不得为强敌
   const minibossCandidates = Object.values(nodes).filter((node) => {
@@ -295,11 +302,12 @@ function buildOuterMapAttempt(rngState: number): { nodes: Record<string, MapNode
   // 保持全图 chest >= 2、shop >= 1、同层保留 >=2 个非强敌节点且父子不直连。
   if (minibossCount < 1) {
     const countType = (type: MapNode['type']): number => Object.values(nodes).filter((node) => node.type === type).length;
-    const fallbackTypes: MapNode['type'][] = ['camp', 'chest', 'shop'];
+    const fallbackTypes: MapNode['type'][] = ['camp', 'chest', 'shop', 'event'];
     for (const fallbackType of fallbackTypes) {
       if (minibossCount >= 1) break;
       if (fallbackType === 'chest' && countType('chest') <= 2) continue;
       if (fallbackType === 'shop' && countType('shop') <= 1) continue;
+      if (fallbackType === 'event' && countType('event') <= 2) continue;
       const candidates = Object.values(nodes).filter((node) => {
         if (node.layer < 4 || node.layer > 6 || node.type !== fallbackType) return false;
         const layerNodes = Object.values(nodes).filter((candidate) => candidate.layer === node.layer);
@@ -336,6 +344,7 @@ function buildOuterMapAttempt(rngState: number): { nodes: Record<string, MapNode
       if (node.type === 'camp') return true;
       if (node.type === 'chest') return countType('chest') > 2;
       if (node.type === 'shop') return countType('shop') > 1;
+      if (node.type === 'event') return countType('event') > 2;
       return false;
     });
     if (!convertId) break;
@@ -354,11 +363,13 @@ function buildOuterMapAttempt(rngState: number): { nodes: Record<string, MapNode
         if (node.type === 'battle' || node.type === 'miniboss') return false;
         if (node.type === 'chest') return countType('chest') > 2;
         if (node.type === 'shop') return countType('shop') > 1;
+        if (node.type === 'event') return countType('event') > 2;
         return node.type === 'camp';
       });
     const target = convertible.find((node) => node.type === 'camp')
       ?? convertible.find((node) => node.type === 'chest')
-      ?? convertible.find((node) => node.type === 'shop');
+      ?? convertible.find((node) => node.type === 'shop')
+      ?? convertible.find((node) => node.type === 'event');
     if (!target) break;
     target.type = 'battle';
   }
@@ -369,6 +380,11 @@ function buildOuterMapAttempt(rngState: number): { nodes: Record<string, MapNode
 /** 统计地图中段强敌（miniboss）节点数量 */
 export function countMinibossNodes(nodes: Record<string, MapNode>): number {
   return Object.values(nodes).filter((node) => node.type === 'miniboss').length;
+}
+
+/** 统计地图奇遇（event）节点数量 */
+export function countEventNodes(nodes: Record<string, MapNode>): number {
+  return Object.values(nodes).filter((node) => node.type === 'event').length;
 }
 
 /** 沿 n0 → n19 的 DAG 拓扑 DP 求单条可达路径上 battle/miniboss 节点数的最大值 */
@@ -487,7 +503,8 @@ export function generateOuterMap(rngState: number): EngineResult<Record<string, 
     const okMinibossFree = hasMinibossFreePath(built.nodes);
     const okBattles = maxNonFinalBattlesOnPath(built.nodes) >= OBJECTIVE_BATTLE_HARDENED_TARGET;
     const okMinBattles = minNonFinalBattlesOnPath(built.nodes) >= MIN_NON_FINAL_BATTLES_ON_PATH;
-    if (okMiniboss && okMinibossFree && okBattles && okMinBattles) break;
+    const okEvents = countEventNodes(built.nodes) >= 2;
+    if (okMiniboss && okMinibossFree && okBattles && okMinBattles && okEvents) break;
     seed = nextRandom(built.rng).rngState;
     built = buildOuterMapAttempt(seed);
   }

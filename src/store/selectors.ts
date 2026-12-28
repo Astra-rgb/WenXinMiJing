@@ -21,7 +21,7 @@ import { supplyCartCost } from './slices/expedition.slice';
 export const TIER_NAMES: Record<ExpeditionTier, string> = {
   outer: '一档·外围秘境',
   deep: '二档·深处秘境',
-  abyss: '三档·绝地秘境',
+  abyss: '三档·渊隙秘境',
   ancient: '终局·太古禁地',
 };
 
@@ -148,7 +148,7 @@ export function unlockConditionText(state: GameStore, tier: ExpeditionTier): str
   const count = Math.min(done, 2);
   if (tier === 'deep') return `外围通关 ${count}/2 解锁`;
   if (tier === 'abyss') return `深处通关 ${count}/2 解锁`;
-  return `绝地通关 ${count}/2 解锁`;
+  return `渊隙通关 ${count}/2 解锁`;
 }
 
 export function prepPartyLegal(state: GameStore): boolean {

@@ -18,11 +18,12 @@ import type { GameSave } from '../../core/types/save.types';
 import { clamp } from '../../core/utils/math';
 import { randomChance, randomPick } from '../../core/utils/rng';
 import { addItemToBackpack, countItem, removeItemFromBackpack, resolveMaxSlots } from '../items/BackpackManager';
-import { generateBattleLoot, generateChestChoiceLoot, generateChestLoot, type ChestLoot } from '../items/LootGenerator';
+import { generateBattleLoot, generateChestChoiceLoot, generateChestLoot, pickEliteRelicId, type ChestLoot } from '../items/LootGenerator';
 import { getTrait } from '../../data/tables/traits.table';
 import { getTreasure, hasTreasureFlag, TREASURE_SHOP_PRICES } from '../../data/tables/treasures.table';
 import { OUTER_BOSS_NODE_ID, OUTER_LEVEL, OUTER_OBJECTIVE_REQUIREMENTS } from '../../data/levels/outer.level';
 import { increaseMiasma, getMiasmaTier } from './MiasmaSystem';
+import { pickExpeditionEvent } from './EventResolver';
 
 export interface MoveResult {
   expedition: ExpeditionState;
@@ -112,6 +113,8 @@ export function moveToMapNode(
   let miasma = exp.miasma;
   let backpack = exp.backpack.map((slot) => ({ ...slot }));
   let earnedSpiritStones = exp.earnedSpiritStones;
+  let activeEventId: string | null = exp.activeEventId ?? null;
+  let seenEventIds: string[] = (exp.seenEventIds ?? []).slice();
   const nextDisciples = cloneDisciples(disciples);
   const isNew = !target.visited;
 
@@ -211,6 +214,15 @@ export function moveToMapNode(
     case 'camp':
       // 营地不再踩点静默回血，改由 CampModal 三选一策略结算（resolveCampChoice）
       break;
+    case 'event': {
+      // 踩入未清奇遇节点：抽取本趟未见的奇遇事件并挂起 activeEventId，由 EventModal 负责抉择结算
+      if (target.cleared) break;
+      const picked = pickExpeditionEvent(seenEventIds, rng);
+      rng = picked.rngState;
+      activeEventId = picked.eventId;
+      seenEventIds = [...seenEventIds, picked.eventId];
+      break;
+    }
     case 'shop':
     case 'start':
       break;
@@ -224,6 +236,7 @@ export function moveToMapNode(
     miasma,
     backpack,
     earnedSpiritStones,
+    ...(activeEventId !== null || seenEventIds.length > 0 ? { activeEventId, seenEventIds } : {}),
   };
   checkObjective(expedition);
   if (expedition.objectiveCompleted) events.push({ type: 'OBJECTIVE_COMPLETED', label: expedition.objectiveType });
@@ -425,6 +438,10 @@ function cloneSaveDeep(save: GameSave): GameSave {
           partyOrder: save.activeExpedition.partyOrder.slice(),
           backpack: save.activeExpedition.backpack.map((slot) => ({ ...slot })),
           droppedTreasureIds: save.activeExpedition.droppedTreasureIds.slice(),
+          ...(save.activeExpedition.seenEventIds ? { seenEventIds: save.activeExpedition.seenEventIds.slice() } : {}),
+          ...(save.activeExpedition.pendingEventReward
+            ? { pendingEventReward: { ...save.activeExpedition.pendingEventReward } }
+            : {}),
           ...(save.activeExpedition.purchasedShopItems
             ? {
                 purchasedShopItems: Object.fromEntries(
@@ -484,11 +501,19 @@ function livingPlayerUnits(combat: CombatState) {
   );
 }
 
-function applyCombatOutcome(save: GameSave, combat: CombatState): { nextSave: GameSave; isFinalBossVictory: boolean } {
+function applyCombatOutcome(save: GameSave, combat: CombatState, rngState = save.rngSeed): {
+  nextSave: GameSave;
+  isFinalBossVictory: boolean;
+  rngState: number;
+  eventRelicIds: string[];
+} {
+  let rng = rngState >>> 0;
   const nextSave = cloneSaveDeep(save);
   const expedition = nextSave.activeExpedition;
-  if (!expedition) return { nextSave, isFinalBossVictory: false };
+  if (!expedition) return { nextSave, isFinalBossVictory: false, rngState: rng, eventRelicIds: [] };
   const currentNode = expedition.nodes[expedition.currentNodeId];
+  const pendingEventReward = expedition.pendingEventReward ?? null;
+  expedition.pendingEventReward = null;
   const isFinalBossVictory = combat.outcome === 'victory'
     && combat.encounterKind !== 'miniboss'
     && (combat.encounterKind === 'elite' || combat.encounterKind === 'tutorial_boss' || currentNode?.type === 'elite' || expedition.currentNodeId === OUTER_BOSS_NODE_ID);
@@ -521,6 +546,25 @@ function applyCombatOutcome(save: GameSave, combat: CombatState): { nextSave: Ga
   }
   // 战斗中降下的迷障（如破障珠）必须保留回秘境大地图，避免战后回弹
   expedition.miasma = clamp(combat.miasma, 0, 100);
+
+  // 奇遇触发战斗的专属奖励：仅胜利兑现一次并立即清零，战败/逃跑不发奖
+  const eventRelicIds: string[] = [];
+  if (combat.outcome === 'victory' && pendingEventReward) {
+    if (typeof pendingEventReward.spiritStones === 'number') {
+      expedition.earnedSpiritStones += Math.round(pendingEventReward.spiritStones);
+    }
+    if (typeof pendingEventReward.daoHeartDelta === 'number') {
+      shiftDaoHeart(nextSave.disciples, expedition.partyOrder, pendingEventReward.daoHeartDelta);
+    }
+    if (typeof pendingEventReward.miasmaDelta === 'number') {
+      expedition.miasma = Math.round(clamp(expedition.miasma + pendingEventReward.miasmaDelta, 0, 100));
+    }
+    if (pendingEventReward.grantEliteRelic) {
+      const picked = pickEliteRelicId(rng);
+      rng = picked.rngState;
+      if (picked.value) eventRelicIds.push(picked.value);
+    }
+  }
 
   if (combat.outcome === 'victory') {
     // 胜利即把当前节点标记为已清，折返不再重复触发战斗/宝箱
@@ -559,7 +603,7 @@ function applyCombatOutcome(save: GameSave, combat: CombatState): { nextSave: Ga
     expedition.droppedTreasureIds = [];
   }
 
-  return { nextSave, isFinalBossVictory };
+  return { nextSave, isFinalBossVictory, rngState: rng, eventRelicIds };
 }
 
 export interface CombatSyncResult {
@@ -580,21 +624,28 @@ export function syncCombatOutcomeWithLoot(
 ): CombatSyncResult {
   const autoStoreItems = options.autoStoreItems ?? true;
   const wasCompleted = Boolean(save.activeExpedition?.objectiveCompleted);
-  const { nextSave, isFinalBossVictory } = applyCombatOutcome(save, combat);
+  const applied = applyCombatOutcome(save, combat, rngState);
+  const { nextSave, isFinalBossVictory } = applied;
+  let rng = applied.rngState;
   const objectiveJustCompleted = !wasCompleted
     && Boolean(nextSave.activeExpedition?.objectiveCompleted)
     && !isFinalBossVictory;
   if (combat.outcome !== 'victory') {
-    return { nextSave, loot: null, isFinalBossVictory: false, objectiveJustCompleted: false, rngState };
+    return { nextSave, loot: null, isFinalBossVictory: false, objectiveJustCompleted: false, rngState: rng };
   }
   const expedition = nextSave.activeExpedition;
   if (!expedition) {
-    return { nextSave, loot: null, isFinalBossVictory, objectiveJustCompleted: false, rngState };
+    return { nextSave, loot: null, isFinalBossVictory, objectiveJustCompleted: false, rngState: rng };
   }
 
   const lootEncounterKind = isFinalBossVictory ? 'elite' : combat.encounterKind === 'miniboss' ? 'miniboss' : 'normal';
-  const generated = generateBattleLoot(rngState, lootEncounterKind, combat.miasma, expedition.tier);
-  const rng = generated.rngState;
+  const generated = generateBattleLoot(rng, lootEncounterKind, combat.miasma, expedition.tier);
+  rng = generated.rngState;
+  // 奇遇事件胜利奖励中的精英宝物并入本场战利品，统一由拾取弹窗承接
+  if (applied.eventRelicIds.length > 0) {
+    generated.relicIds = [...applied.eventRelicIds, ...generated.relicIds];
+    generated.relicId = generated.relicIds[0] ?? null;
+  }
   // 通关法宝 100% 兑现整备页承诺：Boss 胜利强制使用出征锁定的指定法宝
   const lockedClearTreasureId = isFinalBossVictory ? expedition.clearRewardTreasureId : undefined;
   if (lockedClearTreasureId && getTreasure(lockedClearTreasureId)) {
@@ -638,5 +689,17 @@ export function syncCombatOutcomeWithLoot(
 
 /** 战斗结果同步回秘境：弟子 HP/道心/阵亡、背包消耗、经验、精英节点清除（不含战利品掉落） */
 export function syncCombatOutcomeToExpedition(save: GameSave, combat: CombatState): GameSave {
-  return applyCombatOutcome(save, combat).nextSave;
+  const applied = applyCombatOutcome(save, combat, save.rngSeed);
+  const nextSave = applied.nextSave;
+  const expedition = nextSave.activeExpedition;
+  if (expedition && applied.eventRelicIds.length > 0) {
+    const maxSlots = resolveMaxSlots(expedition.partyOrder.map((id) => nextSave.disciples[id]?.treasureIds ?? []));
+    let backpack = expedition.backpack.map((slot) => ({ ...slot }));
+    for (const relicId of applied.eventRelicIds) {
+      backpack = addItemToBackpack(backpack, maxSlots, relicId, 1).backpack;
+    }
+    expedition.backpack = backpack;
+    nextSave.rngSeed = applied.rngState;
+  }
+  return nextSave;
 }

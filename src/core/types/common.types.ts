@@ -96,6 +96,17 @@ export interface Disciple {
   disciplineActivity?: DisciplineActivityId;
   /** 受戒中所占蒲团槽位 0..2；缺省按顺序顺延占位 */
   disciplineSlotIndex?: 0 | 1 | 2;
+  /** 「天劫异象」奇遇赋予的渡劫机缘标记（供后续破境雷劫使用） */
+  tribulationLuck?: boolean;
+}
+
+/** 奇遇事件触发战斗后的胜利专属奖励（仅胜利兑现一次，战败/逃跑清零不发） */
+export interface EventBattleReward {
+  eventId: string;
+  spiritStones?: number;
+  daoHeartDelta?: number;
+  miasmaDelta?: number;
+  grantEliteRelic?: boolean;
 }
 
 export interface CombatUnit {
@@ -133,7 +144,7 @@ export interface MapNode {
   id: string;
   layer: number;
   lane?: number;
-  type: 'start' | 'battle' | 'miniboss' | 'elite' | 'chest' | 'camp' | 'shop';
+  type: 'start' | 'battle' | 'miniboss' | 'elite' | 'chest' | 'camp' | 'shop' | 'event';
   nextIds: string[];
   visited: boolean;
   unlocked: boolean;
@@ -172,6 +183,12 @@ export interface ExpeditionState {
   bountyPromptShown?: boolean;
   /** 新手引导单线序章秘境标记 */
   isTutorial?: boolean;
+  /** 本趟已触发奇遇去重表 */
+  seenEventIds?: string[];
+  /** 当前待结算奇遇事件 ID（刷新不丢状态） */
+  activeEventId?: string | null;
+  /** 奇遇触发战斗的待兑现胜利奖励 */
+  pendingEventReward?: EventBattleReward | null;
 }
 
 export interface CombatState {

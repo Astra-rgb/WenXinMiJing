@@ -44,7 +44,7 @@ export const EXPEDITION_RECOMMENDED_SUPPLIES: Record<ExpeditionTier, { food: num
 const EXPEDITION_DISPLAY_TITLE: Record<ExpeditionTier, string> = {
   outer: '一档·外围秘境',
   deep: '二档·深处秘境',
-  abyss: '三档·绝地秘境',
+  abyss: '三档·渊隙秘境',
   ancient: '终局·太古禁地',
 };
 

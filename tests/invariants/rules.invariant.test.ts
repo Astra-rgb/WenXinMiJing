@@ -5,6 +5,7 @@ import {
   startExpedition,
 } from '../../src/modules/sect/SectManager';
 import {
+  countEventNodes,
   countMinibossNodes,
   generateOuterMap,
   generateTutorialMap,
@@ -12,6 +13,8 @@ import {
   maxNonFinalBattlesOnPath,
   minNonFinalBattlesOnPath,
 } from '../../src/modules/expedition/MapGenerator';
+import { evaluateEventOptions } from '../../src/modules/expedition/EventResolver';
+import { EVENT_LIST } from '../../src/data/tables/events.table';
 import {
   evaluateSkillAvailability,
   getLegalSkillTargets,
@@ -190,6 +193,50 @@ describe('SPEC-052 不变量：出征配置 SSOT', () => {
       expect(countMinibossNodes(nodes)).toBeGreaterThanOrEqual(1);
       // slay_elite：存在终点 elite 节点
       expect(list.some((node) => node.type === 'elite')).toBe(true);
+      // SPEC-054：奇遇节点 >= 2、仅分布于层 2–7、禁止连续 event -> event
+      expect(countEventNodes(nodes)).toBeGreaterThanOrEqual(2);
+      for (const node of list) {
+        if (node.type !== 'event') continue;
+        expect(node.layer).toBeGreaterThanOrEqual(2);
+        expect(node.layer).toBeLessThanOrEqual(7);
+        for (const nextId of node.nextIds) {
+          expect(nodes[nextId].type).not.toBe('event');
+        }
+      }
+    }
+  });
+
+  it('事件表零空过 / 零无代价选项不变量：8 个正交事件各 3 个抉择，代价与收益均非空且非免费', () => {
+    expect(EVENT_LIST).toHaveLength(8);
+    expect(EVENT_LIST.map((event) => event.id).sort()).toEqual([
+      'evt_forbidden_art',
+      'evt_heart_demon_illusion',
+      'evt_sacrifice_altar',
+      'evt_sect_betrayal',
+      'evt_shadow_auction',
+      'evt_spirit_beast',
+      'evt_tribulation_omen',
+      'evt_wandering_rescue',
+    ]);
+    const baseline = createInitialSave(2026);
+    for (const event of EVENT_LIST) {
+      expect(event.title.trim().length).toBeGreaterThan(0);
+      expect(event.description.trim().length).toBeGreaterThan(0);
+      expect(event.options).toHaveLength(3);
+      expect(new Set(event.options.map((option) => option.id)).size).toBe(3);
+      for (const option of event.options) {
+        expect(option.label.trim().length).toBeGreaterThan(0);
+        expect(option.costSummary.trim().length).toBeGreaterThan(0);
+        expect(option.rewardSummary.trim().length).toBeGreaterThan(0);
+        expect(/免费|无事发生|无消耗|无代价/.test(option.costSummary)).toBe(false);
+      }
+      const evaluated = evaluateEventOptions(baseline, event.id);
+      expect(evaluated).toHaveLength(3);
+      for (const option of evaluated) {
+        expect(option.costSummary.trim().length).toBeGreaterThan(0);
+        expect(option.rewardSummary.trim().length).toBeGreaterThan(0);
+        if (!option.enabled) expect(option.disabledReason?.trim().length ?? 0).toBeGreaterThan(0);
+      }
     }
   });
 });

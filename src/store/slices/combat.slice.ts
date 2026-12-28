@@ -2,9 +2,11 @@ import type { CombatState, Disciple, EncounterKind, PositionSlot, CombatUnit, Ga
 import type { StoreSlice } from '../useGameStore';
 import { gameBus } from '../../core/events/EventBus';
 import { SKILLS, isAoeSkill } from '../../data/tables/skills.table';
-import { BROKEN_THRESHOLD } from '../../core/constants/combat.constants';
+import { BROKEN_THRESHOLD, DAO_HEART_MAX, DAO_HEART_MIN } from '../../core/constants/combat.constants';
+import { clamp } from '../../core/utils/math';
 import { getObjectiveBonusStones } from '../../core/constants/economy.constants';
 import { applyDaoHeartChange } from '../../modules/disciples/DaoHeartSystem';
+import { computeDiscipleStats } from '../../modules/stats/AttributeAggregator';
 import { vfxDirector } from '../../vfx/VfxDirector';
 import { POTION_IDS } from '../../modules/disciples/DiscipleEntity';
 import { createCombatState, dispatchCombatAction, stepEnemyTurn, stepSingleEnemyTurn, type CombatAction } from '../../modules/combat/CombatEngine';
@@ -58,6 +60,12 @@ export interface PendingLootModalState {
   items: PendingLootItem[];
 }
 
+export interface DebugSyncCombatDiscipleOptions {
+  syncHp?: boolean;
+  syncDaoHeart?: boolean;
+  recomputeDerived?: boolean;
+}
+
 export interface CombatSlice {
   combat: CombatState | null;
   combatRng: number;
@@ -90,6 +98,11 @@ export interface CombatSlice {
   claimAllPendingLoot: () => void;
   closePendingLoot: () => void;
   debugApplyCombatDaoHeart: (unitId: string, targetDaoHeart: number) => void;
+  debugSyncCombatDisciple: (discipleId: string, options?: DebugSyncCombatDiscipleOptions) => void;
+  debugPatchCombatUnit: (
+    unitId: string,
+    patch: Partial<Pick<CombatUnit, 'hp' | 'shield' | 'ap' | 'maxAp' | 'daoHeart'>>,
+  ) => void;
 }
 
 function autoTarget(state: CombatState, caster: CombatUnit, skillId: string): string | undefined {
@@ -689,6 +702,126 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
     set({ combat: { ...combat, units }, combatRng: result.rngState });
     gameBus.emitAll(events);
     scheduleCombatPlayback();
+  },
+
+  debugSyncCombatDisciple: (discipleId, options) => {
+    const save = get().save;
+    const combat = get().combat;
+    const disciple = save?.disciples[discipleId];
+    const unit = combat?.units.find((candidate) => candidate.originalFaction === 'player' && candidate.sourceId === discipleId);
+    if (!save || !combat || !disciple || !unit) return;
+
+    const computed = computeDiscipleStats(disciple);
+    let nextStats = computed;
+    if (options?.recomputeDerived) {
+      const derivedMaxHp = Math.max(1, Math.round(computed.maxHp));
+      const syncedDisciple: Disciple = {
+        ...disciple,
+        maxHp: derivedMaxHp,
+        hp: clamp(Math.round(disciple.hp), 0, derivedMaxHp),
+        atk: Math.round(computed.atk),
+        critRate: Math.round(computed.critRate),
+        hitRate: Math.round(computed.hitRate),
+        evasion: Math.round(computed.evasion),
+        speed: Math.round(computed.speed),
+        deathDoorResist: Math.round(computed.deathDoorResist),
+        resistances: { ...computed.resistances },
+      };
+      get().adoptSave({
+        ...save,
+        disciples: { ...save.disciples, [discipleId]: syncedDisciple },
+      });
+    } else {
+      nextStats = {
+        ...computed,
+        maxHp: Math.max(1, disciple.maxHp),
+        atk: disciple.atk,
+        critRate: disciple.critRate,
+        hitRate: disciple.hitRate,
+        evasion: disciple.evasion,
+        speed: disciple.speed,
+        deathDoorResist: disciple.deathDoorResist,
+        resistances: { ...disciple.resistances },
+      };
+    }
+
+    const nextMaxHp = Math.max(1, Math.round(nextStats.maxHp));
+    const nextHp = options?.syncHp
+      ? clamp(Math.round(disciple.hp), 0, nextMaxHp)
+      : clamp(unit.hp, 0, nextMaxHp);
+    const nextIsAtDeathsDoor = options?.syncHp
+      ? (nextHp <= 0 ? (unit.isAtDeathsDoor || disciple.hp <= 0) : false)
+      : (nextHp > 0 ? false : unit.isAtDeathsDoor);
+    const nextDaoHeart = options?.syncDaoHeart
+      ? clamp(Math.round(disciple.daoHeart), DAO_HEART_MIN, DAO_HEART_MAX)
+      : unit.daoHeart;
+    const nextMaxAp = Math.max(1, Math.round(nextStats.apMax));
+    const nextAp = Math.min(unit.ap, nextMaxAp);
+    const skillKeys = disciple.equippedSkillIds.length > 0
+      ? disciple.equippedSkillIds
+      : Object.keys(unit.skillCooldowns);
+    const nextSkillCooldowns = Object.fromEntries(
+      skillKeys.map((id) => [id, unit.skillCooldowns[id] ?? 0]),
+    );
+
+    const nextUnits = combat.units.map((candidate) => (
+      candidate.unitId === unit.unitId
+        ? {
+            ...candidate,
+            element: disciple.element,
+            spiritRootValue: disciple.spiritRootValue,
+            maxHp: nextMaxHp,
+            hp: nextHp,
+            isAtDeathsDoor: nextIsAtDeathsDoor,
+            deathDoorResist: Math.round(nextStats.deathDoorResist),
+            maxAp: nextMaxAp,
+            ap: nextAp,
+            daoHeart: nextDaoHeart,
+            skillCooldowns: nextSkillCooldowns,
+          }
+        : candidate
+    ));
+
+    set({
+      combat: {
+        ...combat,
+        units: nextUnits,
+        stats: { ...combat.stats, [unit.unitId]: nextStats },
+        treasureByDisciple: {
+          ...combat.treasureByDisciple,
+          [disciple.id]: disciple.treasureIds.filter((id): id is string => id !== null),
+        },
+        skillLevelsByUnit: {
+          ...combat.skillLevelsByUnit,
+          [unit.unitId]: { ...disciple.skillLevels },
+        },
+      },
+    });
+  },
+
+  debugPatchCombatUnit: (unitId, patch) => {
+    const combat = get().combat;
+    if (!combat) return;
+    const units = combat.units.map((candidate) => {
+      if (candidate.unitId !== unitId) return candidate;
+      const maxAp = patch.maxAp !== undefined ? Math.max(1, Math.round(patch.maxAp)) : candidate.maxAp;
+      const hp = patch.hp !== undefined ? clamp(Math.round(patch.hp), 0, candidate.maxHp) : candidate.hp;
+      const shield = patch.shield !== undefined ? Math.max(0, Math.round(patch.shield)) : candidate.shield;
+      const ap = patch.ap !== undefined ? clamp(Math.round(patch.ap), 0, maxAp) : Math.min(candidate.ap, maxAp);
+      const daoHeart = patch.daoHeart !== undefined
+        ? clamp(Math.round(patch.daoHeart), DAO_HEART_MIN, DAO_HEART_MAX)
+        : candidate.daoHeart;
+      return {
+        ...candidate,
+        hp,
+        isAtDeathsDoor: hp <= 0 ? candidate.isAtDeathsDoor : false,
+        shield,
+        ap,
+        maxAp,
+        daoHeart,
+      };
+    });
+    set({ combat: { ...combat, units } });
   },
   };
 };

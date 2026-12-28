@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useGameStore } from '../../store/useGameStore';
+import type { DebugSyncCombatDiscipleOptions } from '../../store/slices/combat.slice';
 import {
   ELEMENT_LABELS,
   SPIRIT_ROOT_RANGES,
@@ -14,7 +15,6 @@ import { TRAIT_LIST, TRAITS } from '../../data/tables/traits.table';
 import { ITEM_LIST } from '../../data/tables/items.table';
 import { createDisciple } from '../../modules/disciples/DiscipleFactory';
 import { clamp } from '../../core/utils/math';
-import { OUTER_LEVEL } from '../../data/levels/outer.level';
 import type { MapNode } from '../../core/types/common.types';
 
 type DebugTab = 'global' | 'disciple' | 'gear' | 'trait_combat';
@@ -36,7 +36,19 @@ const MAP_NODE_TYPE_LABELS: Record<MapNode['type'], string> = {
   chest: '宝箱',
   camp: '营地',
   shop: '商店',
+  event: '奇遇',
 };
+
+const DEBUG_QUICK_JUMP_TYPES: readonly { target: string; label: string; type: MapNode['type'] }[] = [
+  { target: 'n0', label: '入山口', type: 'start' },
+  { target: 'type:battle', label: '首个战斗', type: 'battle' },
+  { target: 'type:event', label: '首个奇遇', type: 'event' },
+  { target: 'type:chest', label: '首个宝箱', type: 'chest' },
+  { target: 'type:shop', label: '首个商店', type: 'shop' },
+  { target: 'type:camp', label: '首个营地', type: 'camp' },
+  { target: 'type:miniboss', label: '首个强敌', type: 'miniboss' },
+  { target: 'n19', label: '终局首领', type: 'elite' },
+];
 
 /** 内置全参数调试面板（F3 / 按钮呼出）：实时调整灵石、等级、灵根、属性、法宝、技能、性格与战斗状态 */
 export function DebugPanelModal(): JSX.Element | null {
@@ -48,6 +60,8 @@ export function DebugPanelModal(): JSX.Element | null {
   const pushToast = useGameStore((state) => state.pushToast);
   const debugJumpToNode = useGameStore((state) => state.debugJumpToNode);
   const debugApplyCombatDaoHeart = useGameStore((state) => state.debugApplyCombatDaoHeart);
+  const debugSyncCombatDisciple = useGameStore((state) => state.debugSyncCombatDisciple);
+  const debugPatchCombatUnit = useGameStore((state) => state.debugPatchCombatUnit);
 
   const [tab, setTab] = useState<DebugTab>('global');
   const [selectedDiscipleId, setSelectedDiscipleId] = useState<string>('');
@@ -60,10 +74,21 @@ export function DebugPanelModal(): JSX.Element | null {
   if (!debugOpen) return null;
 
   const disciples = save ? Object.values(save.disciples) : [];
-  const activeDisciple = disciples.find((d) => d.id === selectedDiscipleId) ?? disciples[0];
   const combatDisciples = combat
     ? combat.units.filter((unit) => unit.originalFaction === 'player')
     : [];
+  const inCombatIds = new Set(combatDisciples.map((unit) => unit.sourceId));
+  const defaultCombatDiscipleId = combat
+    ? (combat.units.find((unit) => unit.unitId === combat.activeUnitId && unit.originalFaction === 'player')?.sourceId
+      ?? combatDisciples[0]?.sourceId)
+    : undefined;
+  const activeDisciple = disciples.find((d) => d.id === selectedDiscipleId)
+    ?? (defaultCombatDiscipleId ? disciples.find((d) => d.id === defaultCombatDiscipleId) : undefined)
+    ?? disciples[0];
+  const liveCombatUnit = activeDisciple && combat
+    ? combat.units.find((unit) => unit.originalFaction === 'player' && unit.sourceId === activeDisciple.id)
+    : undefined;
+  const liveCombatStats = liveCombatUnit && combat ? combat.stats[liveCombatUnit.unitId] : undefined;
   const activeCombatUnit = combatDisciples.find((unit) => unit.unitId === debugUnitId) ?? combatDisciples[0];
 
   const updateSave = (mutator: (draft: GameSave) => GameSave): void => {
@@ -71,7 +96,11 @@ export function DebugPanelModal(): JSX.Element | null {
     adoptSave(mutator(save));
   };
 
-  const patchDisciple = (discipleId: string, updater: (d: Disciple) => Disciple): void => {
+  const patchDisciple = (
+    discipleId: string,
+    updater: (d: Disciple) => Disciple,
+    syncOptions?: DebugSyncCombatDiscipleOptions,
+  ): void => {
     updateSave((s) => {
       const target = s.disciples[discipleId];
       if (!target) return s;
@@ -83,6 +112,9 @@ export function DebugPanelModal(): JSX.Element | null {
         },
       };
     });
+    if (useGameStore.getState().combat) {
+      debugSyncCombatDisciple(discipleId, syncOptions);
+    }
   };
 
   const handleAddDisciple = (element: ElementType): void => {
@@ -392,27 +424,46 @@ export function DebugPanelModal(): JSX.Element | null {
                       直达并触发事件
                     </label>
                     <div className="debug-node-grid">
-                      {OUTER_LEVEL.nodeTemplate.map((node) => {
-                        const type = save.activeExpedition?.nodes[node.id]?.type ?? node.type;
-                        return (
-                          <button
-                            key={node.id}
-                            type="button"
-                            className={`debug-node-chip is-${type}`}
-                            title={`第 ${node.layer} 层 · ${MAP_NODE_TYPE_LABELS[type]}`}
-                            onClick={() => {
-                              const ok = debugJumpToNode(node.id, jumpTriggerEvent);
-                              if (!ok) pushToast(`${node.id} 跳转失败`, 'warn');
-                            }}
-                          >
-                            <span className="debug-node-id">{node.id}</span>
-                            <span className="debug-node-type">{MAP_NODE_TYPE_LABELS[type]}</span>
-                          </button>
-                        );
-                      })}
+                      {save.activeExpedition
+                        ? Object.values(save.activeExpedition.nodes)
+                            .sort((a, b) => (a.layer - b.layer) || ((a.lane ?? 0) - (b.lane ?? 0)) || a.id.localeCompare(b.id))
+                            .map((node) => (
+                              <button
+                                key={node.id}
+                                type="button"
+                                className={`debug-node-chip is-${node.type}${save.activeExpedition?.currentNodeId === node.id ? ' active' : ''}`}
+                                title={`第 ${node.layer} 层 · ${MAP_NODE_TYPE_LABELS[node.type]}`}
+                                onClick={() => {
+                                  const ok = debugJumpToNode(node.id, jumpTriggerEvent);
+                                  if (!ok) pushToast(`${node.id} 跳转失败`, 'warn');
+                                  else if (jumpTriggerEvent) setDebugOpen(false);
+                                }}
+                              >
+                                <span className="debug-node-id">L{node.layer}·{node.id}</span>
+                                <span className="debug-node-type">{MAP_NODE_TYPE_LABELS[node.type]}</span>
+                              </button>
+                            ))
+                        : DEBUG_QUICK_JUMP_TYPES.map((item) => (
+                            <button
+                              key={item.target}
+                              type="button"
+                              className={`debug-node-chip is-${item.type}`}
+                              title={`自动出征并直达：${item.label}`}
+                              onClick={() => {
+                                const ok = debugJumpToNode(item.target, jumpTriggerEvent);
+                                if (!ok) pushToast(`${item.label} 跳转失败`, 'warn');
+                                else if (jumpTriggerEvent) setDebugOpen(false);
+                              }}
+                            >
+                              <span className="debug-node-id">{item.label}</span>
+                              <span className="debug-node-type">{MAP_NODE_TYPE_LABELS[item.type]}</span>
+                            </button>
+                          ))}
                     </div>
                     <div className="ink-muted" style={{ marginTop: 6, fontSize: 12 }}>
-                      共 20 个节点（9 层）；未出征时自动补齐存档与编队并进入外围秘境
+                      {save.activeExpedition
+                        ? `当前秘境共 ${Object.keys(save.activeExpedition.nodes).length} 个节点（点击即直达真实节点）`
+                        : '未出征时按类型直达将自动补齐存档与随机外围秘境'}
                     </div>
                   </div>
                 </div>
@@ -427,7 +478,7 @@ export function DebugPanelModal(): JSX.Element | null {
                   >
                     {disciples.map((d) => (
                       <option key={d.id} value={d.id}>
-                        {d.name}（{ELEMENT_LABELS[d.element]} · Lv.{d.level}）
+                        {d.name}（{ELEMENT_LABELS[d.element]} · Lv.{d.level}{inCombatIds.has(d.id) ? ' · 出战中' : ''}）
                       </option>
                     ))}
                   </select>
@@ -443,6 +494,11 @@ export function DebugPanelModal(): JSX.Element | null {
 
               {tab === 'disciple' && activeDisciple && (
                 <div className="debug-scroll ink-col">
+                  {liveCombatUnit && (
+                    <div className="ink-muted" style={{ fontSize: 12 }}>
+                      战斗中修改将实时生效于当前出战单位（{liveCombatUnit.position} 号位）
+                    </div>
+                  )}
                   <div className="ink-subcard">
                     <div className="ink-row" style={{ justifyContent: 'space-between' }}>
                       <span className="ink-section-title" style={{ marginBottom: 0 }}>等级、状态与灵根</span>
@@ -450,12 +506,16 @@ export function DebugPanelModal(): JSX.Element | null {
                         type="button"
                         className="ink-btn is-sm"
                         onClick={() =>
-                          patchDisciple(activeDisciple.id, (d) => ({
-                            ...d,
-                            hp: d.maxHp,
-                            daoHeart: 0,
-                            status: 'idle',
-                          }))
+                          patchDisciple(
+                            activeDisciple.id,
+                            (d) => ({
+                              ...d,
+                              hp: liveCombatUnit?.maxHp ?? d.maxHp,
+                              daoHeart: 0,
+                              status: 'idle',
+                            }),
+                            { syncHp: true, syncDaoHeart: true },
+                          )
                         }
                       >
                         一键满血闲置+澄澈
@@ -470,10 +530,14 @@ export function DebugPanelModal(): JSX.Element | null {
                           max={10}
                           value={activeDisciple.level}
                           onChange={(e) =>
-                            patchDisciple(activeDisciple.id, (d) => ({
-                              ...d,
-                              level: clamp(Math.round(Number(e.target.value) || 1), 1, 10),
-                            }))
+                            patchDisciple(
+                              activeDisciple.id,
+                              (d) => ({
+                                ...d,
+                                level: clamp(Math.round(Number(e.target.value) || 1), 1, 10),
+                              }),
+                              { recomputeDerived: true },
+                            )
                           }
                         />
                       </label>
@@ -513,12 +577,16 @@ export function DebugPanelModal(): JSX.Element | null {
                           type="number"
                           min={DAO_HEART_MIN}
                           max={DAO_HEART_MAX}
-                          value={activeDisciple.daoHeart}
+                          value={liveCombatUnit ? liveCombatUnit.daoHeart : activeDisciple.daoHeart}
                           onChange={(e) =>
-                            patchDisciple(activeDisciple.id, (d) => ({
-                              ...d,
-                              daoHeart: clamp(Math.round(Number(e.target.value) || 0), DAO_HEART_MIN, DAO_HEART_MAX),
-                            }))
+                            patchDisciple(
+                              activeDisciple.id,
+                              (d) => ({
+                                ...d,
+                                daoHeart: clamp(Math.round(Number(e.target.value) || 0), DAO_HEART_MIN, DAO_HEART_MAX),
+                              }),
+                              { syncDaoHeart: true },
+                            )
                           }
                         />
                       </label>
@@ -534,7 +602,7 @@ export function DebugPanelModal(): JSX.Element | null {
                           key={label}
                           type="button"
                           className="ink-btn is-sm"
-                          onClick={() => patchDisciple(activeDisciple.id, (d) => ({ ...d, daoHeart: val }))}
+                          onClick={() => patchDisciple(activeDisciple.id, (d) => ({ ...d, daoHeart: val }), { syncDaoHeart: true })}
                         >
                           {label}
                         </button>
@@ -547,10 +615,14 @@ export function DebugPanelModal(): JSX.Element | null {
                         <select
                           value={activeDisciple.element}
                           onChange={(e) =>
-                            patchDisciple(activeDisciple.id, (d) => ({
-                              ...d,
-                              element: e.target.value as ElementType,
-                            }))
+                            patchDisciple(
+                              activeDisciple.id,
+                              (d) => ({
+                                ...d,
+                                element: e.target.value as ElementType,
+                              }),
+                              { recomputeDerived: true },
+                            )
                           }
                         >
                           {ELEMENTS.map((el) => (
@@ -566,10 +638,14 @@ export function DebugPanelModal(): JSX.Element | null {
                           max={100}
                           value={activeDisciple.spiritRootValue}
                           onChange={(e) =>
-                            patchDisciple(activeDisciple.id, (d) => ({
-                              ...d,
-                              spiritRootValue: clamp(Math.round(Number(e.target.value) || 1), 1, 100),
-                            }))
+                            patchDisciple(
+                              activeDisciple.id,
+                              (d) => ({
+                                ...d,
+                                spiritRootValue: clamp(Math.round(Number(e.target.value) || 1), 1, 100),
+                              }),
+                              { recomputeDerived: true },
+                            )
                           }
                         />
                       </label>
@@ -581,10 +657,14 @@ export function DebugPanelModal(): JSX.Element | null {
                           max={5}
                           value={activeDisciple.spiritForgeTier ?? activeDisciple.forgeTier}
                           onChange={(e) =>
-                            patchDisciple(activeDisciple.id, (d) => ({
-                              ...d,
-                              spiritForgeTier: clamp(Math.round(Number(e.target.value) || 0), 0, 5),
-                            }))
+                            patchDisciple(
+                              activeDisciple.id,
+                              (d) => ({
+                                ...d,
+                                spiritForgeTier: clamp(Math.round(Number(e.target.value) || 0), 0, 5),
+                              }),
+                              { recomputeDerived: true },
+                            )
                           }
                         />
                       </label>
@@ -596,10 +676,14 @@ export function DebugPanelModal(): JSX.Element | null {
                           max={5}
                           value={activeDisciple.hpForgeTier ?? activeDisciple.forgeTier}
                           onChange={(e) =>
-                            patchDisciple(activeDisciple.id, (d) => ({
-                              ...d,
-                              hpForgeTier: clamp(Math.round(Number(e.target.value) || 0), 0, 5),
-                            }))
+                            patchDisciple(
+                              activeDisciple.id,
+                              (d) => ({
+                                ...d,
+                                hpForgeTier: clamp(Math.round(Number(e.target.value) || 0), 0, 5),
+                              }),
+                              { recomputeDerived: true },
+                            )
                           }
                         />
                       </label>
@@ -612,10 +696,14 @@ export function DebugPanelModal(): JSX.Element | null {
                           type="button"
                           className="ink-btn is-sm"
                           onClick={() =>
-                            patchDisciple(activeDisciple.id, (d) => ({
-                              ...d,
-                              spiritRootValue: Math.round((SPIRIT_ROOT_RANGES[t].min + SPIRIT_ROOT_RANGES[t].max) / 2),
-                            }))
+                            patchDisciple(
+                              activeDisciple.id,
+                              (d) => ({
+                                ...d,
+                                spiritRootValue: Math.round((SPIRIT_ROOT_RANGES[t].min + SPIRIT_ROOT_RANGES[t].max) / 2),
+                              }),
+                              { recomputeDerived: true },
+                            )
                           }
                         >
                           {TIER_LABELS[t]}
@@ -636,38 +724,56 @@ export function DebugPanelModal(): JSX.Element | null {
                         ['hitRate', '命中%'],
                         ['evasion', '闪避%'],
                         ['deathDoorResist', '濒死抗性%'],
-                      ] as const).map(([field, label]) => (
-                        <label key={field} className="debug-field">
-                          <span>{label}</span>
-                          <input
-                            type="number"
-                            value={activeDisciple[field]}
-                            onChange={(e) =>
-                              patchDisciple(activeDisciple.id, (d) => ({
-                                ...d,
-                                [field]: Math.max(0, Math.round(Number(e.target.value) || 0)),
-                              }))
-                            }
-                          />
-                        </label>
-                      ))}
+                      ] as const).map(([field, label]) => {
+                        const displayVal = liveCombatUnit
+                          ? field === 'hp'
+                            ? liveCombatUnit.hp
+                            : field === 'deathDoorResist'
+                              ? liveCombatUnit.deathDoorResist
+                              : Math.round(liveCombatStats?.[field] ?? activeDisciple[field])
+                          : activeDisciple[field];
+                        return (
+                          <label key={field} className="debug-field">
+                            <span>{label}</span>
+                            <input
+                              type="number"
+                              value={displayVal}
+                              onChange={(e) =>
+                                patchDisciple(
+                                  activeDisciple.id,
+                                  (d) => ({
+                                    ...d,
+                                    [field]: Math.max(0, Math.round(Number(e.target.value) || 0)),
+                                  }),
+                                  field === 'hp' ? { syncHp: true } : undefined,
+                                )
+                              }
+                            />
+                          </label>
+                        );
+                      })}
                     </div>
                     <div className="debug-grid-5">
-                      {ELEMENTS.map((el) => (
-                        <label key={el} className="debug-field">
-                          <span>{ELEMENT_LABELS[el]}抗</span>
-                          <input
-                            type="number"
-                            value={activeDisciple.resistances[el]}
-                            onChange={(e) =>
-                              patchDisciple(activeDisciple.id, (d) => ({
-                                ...d,
-                                resistances: { ...d.resistances, [el]: Math.round(Number(e.target.value) || 0) },
-                              }))
-                            }
-                          />
-                        </label>
-                      ))}
+                      {ELEMENTS.map((el) => {
+                        const displayRes = liveCombatStats
+                          ? Math.round(liveCombatStats.resistances[el])
+                          : activeDisciple.resistances[el];
+                        return (
+                          <label key={el} className="debug-field">
+                            <span>{ELEMENT_LABELS[el]}抗</span>
+                            <input
+                              type="number"
+                              value={displayRes}
+                              onChange={(e) =>
+                                patchDisciple(activeDisciple.id, (d) => ({
+                                  ...d,
+                                  resistances: { ...d.resistances, [el]: Math.round(Number(e.target.value) || 0) },
+                                }))
+                              }
+                            />
+                          </label>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
@@ -724,11 +830,15 @@ export function DebugPanelModal(): JSX.Element | null {
                             value={activeDisciple.treasureIds[slotIndex] ?? ''}
                             onChange={(e) => {
                               const nextId = e.target.value || null;
-                              patchDisciple(activeDisciple.id, (d) => {
-                                const next = d.treasureIds.slice();
-                                next[slotIndex] = nextId;
-                                return { ...d, treasureIds: next };
-                              });
+                              patchDisciple(
+                                activeDisciple.id,
+                                (d) => {
+                                  const next = d.treasureIds.slice();
+                                  next[slotIndex] = nextId;
+                                  return { ...d, treasureIds: next };
+                                },
+                                { recomputeDerived: true },
+                              );
                             }}
                           >
                             <option value="">（空）</option>
@@ -749,11 +859,15 @@ export function DebugPanelModal(): JSX.Element | null {
                         className="ink-btn is-sm"
                         onClick={() => {
                           const elementSkills = SKILL_LIST.filter((sk) => sk.element === activeDisciple.element).map((sk) => sk.id);
-                          patchDisciple(activeDisciple.id, (d) => ({
-                            ...d,
-                            learnedSkillIds: elementSkills,
-                            skillLevels: Object.fromEntries(elementSkills.map((id) => [id, SKILL_MAX_LEVEL])),
-                          }));
+                          patchDisciple(
+                            activeDisciple.id,
+                            (d) => ({
+                              ...d,
+                              learnedSkillIds: elementSkills,
+                              skillLevels: Object.fromEntries(elementSkills.map((id) => [id, SKILL_MAX_LEVEL])),
+                            }),
+                            { recomputeDerived: true },
+                          );
                         }}
                       >
                         全学且升至 Lv.{SKILL_MAX_LEVEL}
@@ -844,11 +958,15 @@ export function DebugPanelModal(): JSX.Element | null {
                         onClick={() => {
                           const def = TRAITS[addTraitId];
                           if (!def) return;
-                          patchDisciple(activeDisciple.id, (d) => {
-                            const key = def.polarity === 'positive' ? 'positiveTraits' : 'negativeTraits';
-                            if (d[key].some((slot) => slot.id === def.id)) return d;
-                            return { ...d, [key]: [...d[key], { id: def.id, locked: false }] };
-                          });
+                          patchDisciple(
+                            activeDisciple.id,
+                            (d) => {
+                              const key = def.polarity === 'positive' ? 'positiveTraits' : 'negativeTraits';
+                              if (d[key].some((slot) => slot.id === def.id)) return d;
+                              return { ...d, [key]: [...d[key], { id: def.id, locked: false }] };
+                            },
+                            { recomputeDerived: true },
+                          );
                         }}
                       >
                         添加性格
@@ -876,10 +994,14 @@ export function DebugPanelModal(): JSX.Element | null {
                               type="button"
                               className="ink-btn is-sm"
                               onClick={() =>
-                                patchDisciple(activeDisciple.id, (d) => ({
-                                  ...d,
-                                  [field]: d[field].filter((item) => item.id !== slot.id),
-                                }))
+                                patchDisciple(
+                                  activeDisciple.id,
+                                  (d) => ({
+                                    ...d,
+                                    [field]: d[field].filter((item) => item.id !== slot.id),
+                                  }),
+                                  { recomputeDerived: true },
+                                )
                               }
                             >
                               移除
@@ -947,6 +1069,51 @@ export function DebugPanelModal(): JSX.Element | null {
                           魔化 (-200)
                         </button>
                       </div>
+                      {activeCombatUnit && (
+                        <div className="debug-grid-3" style={{ marginTop: 6, marginBottom: 6 }}>
+                          <label className="debug-field">
+                            <span>当前血量 (0–{activeCombatUnit.maxHp})</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={activeCombatUnit.maxHp}
+                              value={activeCombatUnit.hp}
+                              onChange={(e) =>
+                                debugPatchCombatUnit(activeCombatUnit.unitId, {
+                                  hp: Math.round(Number(e.target.value) || 0),
+                                })
+                              }
+                            />
+                          </label>
+                          <label className="debug-field">
+                            <span>当前护盾</span>
+                            <input
+                              type="number"
+                              min={0}
+                              value={activeCombatUnit.shield}
+                              onChange={(e) =>
+                                debugPatchCombatUnit(activeCombatUnit.unitId, {
+                                  shield: Math.round(Number(e.target.value) || 0),
+                                })
+                              }
+                            />
+                          </label>
+                          <label className="debug-field">
+                            <span>当前灵气 (0–{activeCombatUnit.maxAp})</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={activeCombatUnit.maxAp}
+                              value={activeCombatUnit.ap}
+                              onChange={(e) =>
+                                debugPatchCombatUnit(activeCombatUnit.unitId, {
+                                  ap: Math.round(Number(e.target.value) || 0),
+                                })
+                              }
+                            />
+                          </label>
+                        </div>
+                      )}
                       <div className="ink-row wrap" style={{ gap: 6 }}>
                         <button
                           type="button"

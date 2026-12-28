@@ -23,7 +23,17 @@ import type { BuildingId } from '../../data/tables/buildings.table';
 import { SCENE_IDS } from '../../core/constants/scene.constants';
 import type { SceneId } from '../../core/constants/scene.constants';
 import type { MapNode } from '../../core/types/common.types';
-import { OUTER_LEVEL } from '../../data/levels/outer.level';
+
+const DEV_QUICK_JUMP_TYPES: readonly { target: string; label: string; type: MapNode['type'] }[] = [
+  { target: 'n0', label: '入山口', type: 'start' },
+  { target: 'type:battle', label: '首个战斗', type: 'battle' },
+  { target: 'type:event', label: '首个奇遇', type: 'event' },
+  { target: 'type:chest', label: '首个宝箱', type: 'chest' },
+  { target: 'type:shop', label: '首个商店', type: 'shop' },
+  { target: 'type:camp', label: '首个营地', type: 'camp' },
+  { target: 'type:miniboss', label: '首个强敌', type: 'miniboss' },
+  { target: 'n19', label: '终局首领', type: 'elite' },
+];
 
 interface SliderFieldProps {
   label: string;
@@ -718,6 +728,7 @@ const MAP_NODE_TYPE_LABELS: Record<MapNode['type'], string> = {
   chest: '宝箱',
   camp: '营地',
   shop: '商店',
+  event: '奇遇',
 };
 
 /** 开发态可视化布局编辑器：元素点选检查器、建筑坐标拖拽、界面尺寸、一键跳场景、写回 JSON */
@@ -925,24 +936,39 @@ export function VisualEditorOverlay(): JSX.Element {
                       直达并触发事件
                     </label>
                     <div className="wxmj-dev-nodegrid">
-                      {OUTER_LEVEL.nodeTemplate.map((node) => {
-                        const type = liveNodes?.[node.id]?.type ?? node.type;
-                        return (
-                          <button
-                            key={node.id}
-                            type="button"
-                            className={`wxmj-dev-node-chip is-${type}`}
-                            title={`第 ${node.layer} 层 · ${MAP_NODE_TYPE_LABELS[type]}`}
-                            onClick={() => {
-                              const ok = debugJumpToNode(node.id, jumpTriggerEvent);
-                              if (!ok) pushToast(`${node.id} 跳转失败`, 'warn');
-                            }}
-                          >
-                            <span className="wxmj-dev-node-id">{node.id}</span>
-                            <span className="wxmj-dev-node-type">{MAP_NODE_TYPE_LABELS[type]}</span>
-                          </button>
-                        );
-                      })}
+                      {liveNodes
+                        ? Object.values(liveNodes)
+                            .sort((a, b) => (a.layer - b.layer) || ((a.lane ?? 0) - (b.lane ?? 0)) || a.id.localeCompare(b.id))
+                            .map((node) => (
+                              <button
+                                key={node.id}
+                                type="button"
+                                className={`wxmj-dev-node-chip is-${node.type}`}
+                                title={`第 ${node.layer} 层 · ${MAP_NODE_TYPE_LABELS[node.type]}`}
+                                onClick={() => {
+                                  const ok = debugJumpToNode(node.id, jumpTriggerEvent);
+                                  if (!ok) pushToast(`${node.id} 跳转失败`, 'warn');
+                                }}
+                              >
+                                <span className="wxmj-dev-node-id">L{node.layer}·{node.id}</span>
+                                <span className="wxmj-dev-node-type">{MAP_NODE_TYPE_LABELS[node.type]}</span>
+                              </button>
+                            ))
+                        : DEV_QUICK_JUMP_TYPES.map((item) => (
+                            <button
+                              key={item.target}
+                              type="button"
+                              className={`wxmj-dev-node-chip is-${item.type}`}
+                              title={`自动出征并直达：${item.label}`}
+                              onClick={() => {
+                                const ok = debugJumpToNode(item.target, jumpTriggerEvent);
+                                if (!ok) pushToast(`${item.label} 跳转失败`, 'warn');
+                              }}
+                            >
+                              <span className="wxmj-dev-node-id">{item.label}</span>
+                              <span className="wxmj-dev-node-type">{MAP_NODE_TYPE_LABELS[item.type]}</span>
+                            </button>
+                          ))}
                     </div>
                     <div className="wxmj-dev-hint">点击节点直达该层；无存档/未出征时自动补齐并进入外围秘境</div>
                   </div>
