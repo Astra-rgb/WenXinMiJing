@@ -13,6 +13,16 @@ export interface PreloadOptions {
   timeoutMs?: number;
 }
 
+export interface BackgroundPreloadOptions extends PreloadOptions {
+  /** 启动前空闲让出延迟（毫秒）；> 0 时优先使用 requestIdleCallback，不支持时回退 setTimeout */
+  idleDelayMs?: number;
+}
+
+export interface BackgroundPreloadHandle {
+  cancel: () => void;
+  done: Promise<void>;
+}
+
 const DEFAULT_CONCURRENCY = 6;
 const DEFAULT_TIMEOUT_MS = 4000;
 
@@ -22,6 +32,13 @@ const inFlightLoads = new Map<string, Promise<void>>();
 export function clearAssetLoaderCache(): void {
   loadedSrcCache.clear();
   inFlightLoads.clear();
+}
+
+/** 该资产是否已就绪（已缓存，或程序化兜底无需网络加载） */
+export function isAssetLoaded(key: AssetKey): boolean {
+  const entry = resolveAsset(key);
+  if (entry.src === null) return true;
+  return loadedSrcCache.has(entry.src);
 }
 
 function loadImage(src: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<void> {
@@ -96,4 +113,74 @@ export async function preloadAssets(
   const workerCount = Math.min(concurrency, total);
   await Promise.all(Array.from({ length: workerCount }, () => worker()));
   return true;
+}
+
+/**
+ * 后台分级预热：不阻塞主流程，默认 2 并发 + 5s 单图超时；
+ * 复用 loadedSrcCache / inFlightLoads，已加载或 src=null 的资源直接跳过；
+ * cancel() 后立即停止拉起后续未发起请求，已发起请求自然收尾，done 必定正常 resolve。
+ */
+export function preloadAssetsInBackground(
+  keys: readonly AssetKey[],
+  options?: BackgroundPreloadOptions,
+): BackgroundPreloadHandle {
+  const concurrency = Math.max(1, Math.floor(options?.concurrency ?? 2));
+  const timeoutMs = options?.timeoutMs ?? 5000;
+  const idleDelayMs = Math.max(0, options?.idleDelayMs ?? 0);
+  let cancelled = false;
+  let cancelIdle: (() => void) | null = null;
+
+  const targets: { key: AssetKey; src: string }[] = [];
+  const seenSrc = new Set<string>();
+  for (const key of keys) {
+    const entry = resolveAsset(key);
+    if (entry.src === null || seenSrc.has(entry.src) || loadedSrcCache.has(entry.src)) continue;
+    seenSrc.add(entry.src);
+    targets.push({ key, src: entry.src });
+  }
+
+  const waitIdle = (): Promise<void> => {
+    if (idleDelayMs <= 0 || cancelled) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      let settled = false;
+      const finish = (): void => {
+        if (settled) return;
+        settled = true;
+        cancelIdle = null;
+        resolve();
+      };
+      cancelIdle = finish;
+      const scope = globalThis as unknown as {
+        requestIdleCallback?: (callback: () => void, opts?: { timeout?: number }) => number;
+      };
+      if (typeof scope.requestIdleCallback === 'function') {
+        scope.requestIdleCallback(finish, { timeout: idleDelayMs });
+      } else {
+        setTimeout(finish, idleDelayMs);
+      }
+    });
+  };
+
+  const done = (async (): Promise<void> => {
+    await waitIdle();
+    if (cancelled || targets.length === 0) return;
+    let nextIndex = 0;
+    const worker = async (): Promise<void> => {
+      while (!cancelled && nextIndex < targets.length) {
+        const target = targets[nextIndex];
+        nextIndex += 1;
+        await loadImage(target.src, timeoutMs);
+      }
+    };
+    const workerCount = Math.min(concurrency, targets.length);
+    await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  })();
+
+  return {
+    cancel: () => {
+      cancelled = true;
+      cancelIdle?.();
+    },
+    done,
+  };
 }

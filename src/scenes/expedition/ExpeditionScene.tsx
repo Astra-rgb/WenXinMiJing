@@ -7,9 +7,12 @@ import {
   spiritRootLabelOf,
 } from '../../store/selectors';
 import { gameBus } from '../../core/events/EventBus';
-import type { Disciple, GameEvent, MapNode } from '../../core/types/common.types';
+import type { Disciple, ElementType, GameEvent, MapNode } from '../../core/types/common.types';
 import { resolveMaxSlots } from '../../modules/items/BackpackManager';
 import { resolveAsset } from '../../data/manifests/assetRegistry';
+import { buildExpeditionPreloadPlan } from '../../data/manifests/outer.manifest';
+import { preloadAssetsInBackground, type BackgroundPreloadHandle } from '../../services/AssetLoader';
+import { isMobileMemoryConstrained } from '../../ui/layout/viewportScale';
 import { TUTORIAL_NODE_IDS } from '../../modules/expedition/MapGenerator';
 import type { AssetKey } from '../../core/types/asset.types';
 import { BrushProgressBar } from '../../ui/primitives/BrushProgressBar';
@@ -56,6 +59,38 @@ const NODE_LABEL: Record<MapNode['type'], string> = {
   shop: '秘境商店',
 };
 
+type MapEdgeState = 'abandoned' | 'future' | 'traveled' | 'nextStep' | 'previewed';
+
+/** 路线分层绘制优先级：高亮/可选路线后绘制，永不被淡线遮盖 */
+const MAP_EDGE_RENDER_ORDER: Record<MapEdgeState, number> = {
+  abandoned: 0,
+  future: 1,
+  traveled: 2,
+  nextStep: 3,
+  previewed: 4,
+};
+
+const MAP_EDGE_STYLE: Record<
+  MapEdgeState,
+  { stroke: string; strokeWidth: number; strokeDasharray?: string; markerEnd?: string; className?: string }
+> = {
+  abandoned: { stroke: 'rgba(92, 86, 78, 0.22)', strokeWidth: 1.2, strokeDasharray: '3 5' },
+  future: { stroke: 'rgba(42, 36, 30, 0.72)', strokeWidth: 2.2, strokeDasharray: '7 4', className: 'ink-map-edge is-future' },
+  traveled: { stroke: 'rgba(168, 48, 38, 0.88)', strokeWidth: 3.0 },
+  nextStep: {
+    stroke: 'rgba(186, 52, 40, 0.92)',
+    strokeWidth: 2.8,
+    strokeDasharray: '8 5',
+    markerEnd: 'url(#ink-map-arrow-next)',
+    className: 'ink-map-edge is-next-step',
+  },
+  previewed: {
+    stroke: 'rgba(196, 54, 38, 0.98)',
+    strokeWidth: 3.6,
+    markerEnd: 'url(#ink-map-arrow-preview)',
+  },
+};
+
 /** 秘境探索：迷雾舆图 + 悬停迷障预判 + 4 类节点事件 */
 export function ExpeditionScene(): JSX.Element {
   const store = useGameStore();
@@ -91,6 +126,40 @@ export function ExpeditionScene(): JSX.Element {
   }, [hasBlockingModal, setExpeditionModalOpen]);
 
   useEffect(() => () => setExpeditionModalOpen(false), [setExpeditionModalOpen]);
+
+  const preloadPartySig = expedition
+    ? `${expedition.isTutorial ? 1 : 0}:${expedition.partyOrder
+        .map((discipleId) => save?.disciples[discipleId]?.element ?? '')
+        .join(',')}`
+    : '';
+
+  // 非移动端进入舆图后的 L1→L2 分级后台预热（不阻塞首屏，卸载即取消）
+  useEffect(() => {
+    if (!preloadPartySig) return;
+    if (isMobileMemoryConstrained()) return;
+    if (import.meta.env.MODE === 'test') return;
+    const state = useGameStore.getState();
+    const activeExpedition = state.save?.activeExpedition;
+    if (!activeExpedition) return;
+    const partyElements: ElementType[] = activeExpedition.partyOrder
+      .map((discipleId) => state.save?.disciples[discipleId]?.element)
+      .filter((element): element is ElementType => Boolean(element));
+    const plan = buildExpeditionPreloadPlan(partyElements, { isTutorial: activeExpedition.isTutorial });
+    const handles: BackgroundPreloadHandle[] = [];
+    let disposed = false;
+    const warmHandle = preloadAssetsInBackground(plan.warmCombat, { concurrency: 2, timeoutMs: 5000 });
+    handles.push(warmHandle);
+    void warmHandle.done.then(() => {
+      if (disposed) return;
+      handles.push(
+        preloadAssetsInBackground(plan.idleExtras, { concurrency: 1, timeoutMs: 5000, idleDelayMs: 300 }),
+      );
+    });
+    return () => {
+      disposed = true;
+      for (const handle of handles) handle.cancel();
+    };
+  }, [preloadPartySig]);
 
   /** 按 1600×900 舞台缩放倍率把 getBoundingClientRect 还原回逻辑像素坐标 */
   const measureEdges = useCallback(() => {
@@ -396,35 +465,75 @@ export function ExpeditionScene(): JSX.Element {
             style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 1 }}
             aria-hidden="true"
           >
-            {edges.map((edge) => {
-              const fromNode = expedition.nodes[edge.fromId];
-              const toNode = expedition.nodes[edge.toId];
-              const traveled = Boolean(fromNode?.visited && toNode?.visited);
-              const previewed = previewEdgeSet.has(edge.key);
-              const nextStep = edge.fromId === expedition.currentNodeId;
-              const future = futureReachableSet.has(edge.fromId) && futureReachableSet.has(edge.toId);
-              const stroke = previewed
-                ? 'rgba(196, 62, 42, 0.94)'
-                : traveled
-                  ? 'rgba(179, 58, 46, 0.82)'
-                  : nextStep
-                    ? 'rgba(179, 58, 46, 0.65)'
-                    : future
-                      ? 'rgba(72, 62, 50, 0.42)'
-                      : 'rgba(92, 86, 78, 0.16)';
-              const strokeWidth = previewed ? 2.8 : traveled ? 2.5 : nextStep ? 2.0 : future ? 1.5 : 1.1;
-              const strokeDasharray = traveled || previewed ? undefined : nextStep ? '6 4' : '4 4';
-              return (
-                <path
-                  key={edge.key}
-                  d={edge.path}
-                  fill="none"
-                  stroke={stroke}
-                  strokeWidth={strokeWidth}
-                  strokeDasharray={strokeDasharray}
-                />
-              );
-            })}
+            <defs>
+              <marker
+                id="ink-map-arrow-next"
+                markerWidth="7"
+                markerHeight="7"
+                refX="6"
+                refY="3.5"
+                orient="auto"
+              >
+                <path d="M 0.5 0.7 L 6.4 3.5 L 0.5 6.3 Z" fill="rgba(186, 52, 40, 0.92)" />
+              </marker>
+              <marker
+                id="ink-map-arrow-preview"
+                markerWidth="7"
+                markerHeight="7"
+                refX="6"
+                refY="3.5"
+                orient="auto"
+              >
+                <path d="M 0.5 0.7 L 6.4 3.5 L 0.5 6.3 Z" fill="rgba(196, 54, 38, 0.98)" />
+              </marker>
+            </defs>
+            {edges
+              .map((edge) => {
+                const fromNode = expedition.nodes[edge.fromId];
+                const toNode = expedition.nodes[edge.toId];
+                const previewed = previewEdgeSet.has(edge.key);
+                const traveled = Boolean(fromNode?.visited && toNode?.visited);
+                const nextStep = edge.fromId === expedition.currentNodeId;
+                const future = futureReachableSet.has(edge.fromId) && futureReachableSet.has(edge.toId);
+                const state: MapEdgeState = previewed
+                  ? 'previewed'
+                  : traveled
+                    ? 'traveled'
+                    : nextStep
+                      ? 'nextStep'
+                      : future
+                        ? 'future'
+                        : 'abandoned';
+                return { edge, state };
+              })
+              .sort((a, b) => MAP_EDGE_RENDER_ORDER[a.state] - MAP_EDGE_RENDER_ORDER[b.state])
+              .map(({ edge, state }) => {
+                const style = MAP_EDGE_STYLE[state];
+                return (
+                  <g key={edge.key}>
+                    {state !== 'abandoned' && (
+                      <path
+                        className="ink-map-edge-casing"
+                        d={edge.path}
+                        fill="none"
+                        stroke="rgba(250, 246, 237, 0.9)"
+                        strokeWidth={style.strokeWidth + 3.2}
+                        strokeLinecap="round"
+                      />
+                    )}
+                    <path
+                      className={style.className}
+                      d={edge.path}
+                      fill="none"
+                      stroke={style.stroke}
+                      strokeWidth={style.strokeWidth}
+                      strokeDasharray={style.strokeDasharray}
+                      strokeLinecap="round"
+                      markerEnd={style.markerEnd}
+                    />
+                  </g>
+                );
+              })}
           </svg>
           {layers.map((layer) => {
             const layerNodes = Object.values(expedition.nodes)
@@ -463,7 +572,7 @@ export function ExpeditionScene(): JSX.Element {
                       aria-disabled={!isNext}
                     >
                       <span className="ink-node-seal">{NODE_ICON[node.type]}</span>
-                      <span className="ink-strong" style={{ fontSize: 13 }}>
+                      <span className="ink-strong" style={{ fontSize: 14 }}>
                         {tutorialLinear && node.type === 'elite' ? '试炼首领' : NODE_LABEL[node.type]}
                       </span>
                     </button>

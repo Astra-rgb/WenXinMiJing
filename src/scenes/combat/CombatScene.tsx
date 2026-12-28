@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { activeUnit, monsterNameOf } from '../../store/selectors';
-import type { AssetKey } from '../../core/types/asset.types';
+import type { AssetKey, MonsterIdKey } from '../../core/types/asset.types';
 import type { CombatUnit, StatusInstance } from '../../core/types/common.types';
+import { preloadAssetsInBackground } from '../../services/AssetLoader';
+import { isMobileMemoryConstrained } from '../../ui/layout/viewportScale';
 import { DAO_HEART_MAX, DAO_HEART_MIN } from '../../core/constants/combat.constants';
 import { ELEMENT_LABELS } from '../../core/constants/taxonomy.constants';
 import { applyStatuses } from '../../modules/stats/AttributeAggregator';
@@ -42,6 +44,14 @@ const INTENT_LABEL: Record<EnemyIntentPreview['kind'], string> = {
   retreat: '退',
   stunned: '晕',
 };
+
+const KNOWN_MONSTER_IDS: readonly MonsterIdKey[] = [
+  'rotten_wood_puppet',
+  'heart_corrupt_crow',
+  'crimson_tail_fox',
+  'stone_smash_ape',
+];
+const KNOWN_MONSTER_ID_SET = new Set<string>(KNOWN_MONSTER_IDS);
 
 function artKeyOf(unit: CombatUnit, pose?: TransientPose): AssetKey {
   if (unit.originalFaction === 'player') {
@@ -133,6 +143,49 @@ export function CombatScene(): JSX.Element {
   const drainTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const active = useGameStore(activeUnit);
+
+  const combatPreloadSig = combat
+    ? combat.units
+        .map((unit) => `${unit.unitId}:${unit.originalFaction}:${unit.element}:${unit.sourceId}`)
+        .sort()
+        .join('|')
+    : '';
+
+  // 非移动端战斗挂载补热：按本场实际参战单位按需预热动作图，卸载即取消
+  useEffect(() => {
+    if (!combat || !combatPreloadSig) return;
+    if (isMobileMemoryConstrained()) return;
+    if (import.meta.env.MODE === 'test') return;
+    const keys: AssetKey[] = [];
+    const seen = new Set<string>();
+    const add = (key: AssetKey): void => {
+      if (seen.has(key)) return;
+      seen.add(key);
+      keys.push(key);
+    };
+    const elements = new Set(
+      combat.units.filter((unit) => unit.originalFaction === 'player').map((unit) => unit.element),
+    );
+    for (const element of elements) {
+      for (const pose of ['idle', 'attack', 'hit', 'deaths_door', 'dead'] as const) {
+        add(`disciple.${element}.${pose}` as AssetKey);
+      }
+    }
+    const monsterIds = new Set<MonsterIdKey>();
+    for (const unit of combat.units) {
+      if (unit.originalFaction !== 'enemy') continue;
+      const raw = unit.sourceId.replace(/^monster_/, '');
+      if (KNOWN_MONSTER_ID_SET.has(raw)) monsterIds.add(raw as MonsterIdKey);
+    }
+    for (const monsterId of monsterIds) {
+      for (const pose of ['idle', 'attack', 'hit'] as const) {
+        add(`monster.${monsterId}.${pose}` as AssetKey);
+      }
+    }
+    if (keys.length === 0) return;
+    const handle = preloadAssetsInBackground(keys, { concurrency: 3, timeoutMs: 5000 });
+    return () => handle.cancel();
+  }, [combatPreloadSig]);
 
   useEffect(() => {
     return () => {
@@ -528,7 +581,7 @@ export function CombatScene(): JSX.Element {
               draining={Boolean(ghost?.daoDropping)}
               tone="daoheart"
               centerMark
-              height={13}
+              height={17}
             />
             <span className="ink-unit-bar-text is-daoheart">
               {shown.daoHeart > 0 ? `+${shown.daoHeart}` : `${shown.daoHeart}`}

@@ -1758,20 +1758,20 @@ body,
 }
 
 .ink-tooltip {
-  --tooltip-scale: clamp(0.68, var(--wxmj-stage-scale, 1), 1.35);
+  --tooltip-scale: clamp(0.84, var(--wxmj-stage-scale, 1), 1.35);
   position: absolute;
   z-index: var(--ink-z-modal);
   top: calc(100% + 8px);
   left: 0;
   min-width: calc(200px * var(--tooltip-scale));
-  max-width: min(calc(310px * var(--tooltip-scale)), calc(100vw - 24px));
+  max-width: min(calc(340px * var(--tooltip-scale)), calc(100vw - 24px));
   padding: calc(10px * var(--tooltip-scale)) calc(13px * var(--tooltip-scale));
   border: 1px solid rgba(110, 94, 72, 0.68);
   border-radius: 4px;
   background: linear-gradient(180deg, #fdfaf2 0%, #f5eedf 100%);
   box-shadow: 0 14px 34px rgba(24, 28, 34, 0.22), 0 0 0 1px rgba(255, 255, 255, 0.7) inset;
   font-family: var(--font-serif);
-  font-size: max(14px, calc(17px * var(--tooltip-scale)));
+  font-size: max(15px, calc(17px * var(--tooltip-scale)));
   line-height: 1.68;
   color: var(--ink-text);
   white-space: normal;
@@ -1795,7 +1795,7 @@ body,
 }
 
 .ink-tooltip-title {
-  font-size: max(14px, calc(16px * var(--tooltip-scale)));
+  font-size: max(15px, calc(17px * var(--tooltip-scale)));
   font-weight: 600;
   letter-spacing: var(--tracking-normal);
   color: var(--ink-cinnabar-deep);
@@ -1805,8 +1805,8 @@ body,
 }
 
 .ink-tooltip-line {
-  font-size: max(13px, calc(14.5px * var(--tooltip-scale)));
-  line-height: 1.55;
+  font-size: max(14px, calc(15px * var(--tooltip-scale)));
+  line-height: 1.6;
   color: var(--ink-text);
 }
 
@@ -1830,8 +1830,8 @@ body,
 }
 
 .ink-tooltip .ink-slot-dot {
-  width: calc(10px * var(--tooltip-scale));
-  height: calc(10px * var(--tooltip-scale));
+  width: max(9px, calc(10px * var(--tooltip-scale)));
+  height: max(9px, calc(10px * var(--tooltip-scale)));
 }
 
 .ink-tooltip .ink-slot-tag {
@@ -2421,9 +2421,9 @@ body,
   flex-wrap: nowrap;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 4px;
   max-width: 100%;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1;
 }
 
@@ -2435,7 +2435,7 @@ body,
 }
 
 .ink-slot-side-label {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0;
@@ -2450,12 +2450,13 @@ body,
 }
 
 .ink-slot-diagram.has-side-labels .ink-slot-arrow {
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .ink-slot-diagram.has-side-labels .ink-slot-dot {
-  width: 5px;
-  height: 5px;
+  width: 7px;
+  height: 7px;
+  border-width: 1.5px;
 }
 
 .ink-slot-diagram.has-side-labels .ink-slot-dots.is-aoe {
@@ -2505,8 +2506,8 @@ body,
 }
 
 .ink-slot-dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   border: 1px solid rgba(68, 61, 51, 0.36);
   background: rgba(250, 247, 240, 0.72);
@@ -4075,7 +4076,7 @@ body,
 }
 
 .ink-unit-name {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.25;
   font-weight: 600;
   color: var(--ink-text);
@@ -4093,7 +4094,7 @@ body,
 
 .ink-hpbar.is-combat-bar {
   position: relative;
-  height: 15px;
+  height: 18px;
   border-radius: 3px;
   background: rgba(42, 36, 30, 0.56);
 }
@@ -4136,7 +4137,7 @@ body,
   position: relative;
   display: block;
   width: 100%;
-  height: 13px;
+  height: 17px;
 }
 
 .ink-unit-daobar > .ink-col {
@@ -4152,7 +4153,7 @@ body,
   justify-content: center;
   padding: 0 3px;
   font-family: var(--font-num);
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 700;
   line-height: 1;
   color: #fffdf7;
@@ -4168,9 +4169,9 @@ body,
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  padding: 1px 6px;
+  padding: 1px 7px;
   border-radius: 999px;
-  background: rgba(24, 20, 16, 0.62);
+  background: rgba(20, 16, 12, 0.72);
 }
 
 .ink-unit-daobar .ink-bar-center-mark,
@@ -4188,12 +4189,12 @@ body,
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
+  padding: 3px 9px;
   border: 1px solid rgba(140, 42, 33, 0.55);
   border-radius: 999px;
   background: rgba(252, 246, 238, 0.96);
   color: var(--ink-text);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.4;
   white-space: nowrap;
@@ -4206,12 +4207,12 @@ body,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   background: var(--ink-cinnabar);
   color: #faf7f0;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -4268,8 +4269,8 @@ body,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   box-sizing: border-box;
   padding: 0;
   border: 1.5px solid var(--ink-line);
@@ -4282,22 +4283,22 @@ body,
 .ink-status-chip .ink-status-icon {
   flex: 0 0 auto;
   display: block;
-  width: 13px;
-  height: 13px;
+  width: 15px;
+  height: 15px;
 }
 
 .ink-status-turns {
   position: absolute;
   right: -2px;
   bottom: -2px;
-  min-width: 11px;
-  height: 11px;
+  min-width: 13px;
+  height: 13px;
   padding: 0 2px;
   border-radius: 2px;
   font-family: var(--font-num);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
-  line-height: 11px;
+  line-height: 13px;
   text-align: center;
   color: #faf7f0;
 }
@@ -4324,22 +4325,22 @@ body,
 
 .ink-status-chip.is-more {
   width: auto;
-  min-width: 20px;
-  height: 20px;
+  min-width: 24px;
+  height: 24px;
   padding: 0 3px;
   color: var(--ink-text-soft);
   font-family: var(--font-num);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
 }
 
 .ink-status-chip.is-dao-phase {
   width: auto;
   min-width: 20px;
-  height: 20px;
-  padding: 0 5px;
+  height: 24px;
+  padding: 0 6px;
   font-family: var(--font-display);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0.04em;
@@ -4350,13 +4351,13 @@ body,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 18px;
-  padding: 0 5px;
+  height: 20px;
+  padding: 0 6px;
   box-sizing: border-box;
   border: 1px solid var(--ink-line);
   border-radius: 3px;
   font-family: var(--font-display);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0.04em;
@@ -4505,15 +4506,15 @@ body,
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  min-width: 124px;
-  max-width: 176px;
-  padding: 4px 8px;
+  min-width: 136px;
+  max-width: 196px;
+  padding: 5px 10px;
   border: 1.5px solid var(--ink-line-strong);
   border-radius: 3px;
   background: rgba(251, 247, 238, 0.97);
   box-shadow: 0 6px 16px rgba(18, 14, 10, 0.32);
   color: var(--ink-text);
-  font-size: 11px;
+  font-size: 12.5px;
   line-height: 1.3;
   white-space: nowrap;
   pointer-events: none;
@@ -4534,7 +4535,7 @@ body,
   align-items: center;
   gap: 5px;
   font-family: var(--font-num);
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 700;
   color: #9e2a20;
 }
@@ -4549,12 +4550,12 @@ body,
   border-radius: 2px;
   background: #b33a2e;
   color: #fffdf7;
-  font-size: 10px;
+  font-size: 12px;
   font-family: var(--font-display);
 }
 
 .ink-forecast-note {
-  font-size: 10px;
+  font-size: 12px;
   color: #6e5a44;
 }
 
@@ -4721,8 +4722,8 @@ body,
 /* 紧凑均衡三栏底栏：左状态 / 中灵技主台 / 右大格行囊 */
 .combat-bottom-dock {
   display: grid;
-  flex: 0 0 256px;
-  height: 256px;
+  flex: 0 0 264px;
+  height: 264px;
   grid-template-columns: 264px 1fr 524px;
   grid-template-rows: minmax(0, 1fr);
   gap: 10px;
@@ -4740,7 +4741,7 @@ body,
 
 .combat-bottom-dock .ink-panel-head {
   padding: 6px 10px;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .combat-stats-head-name {
@@ -4812,7 +4813,7 @@ body,
   border-bottom: 1px solid rgba(132, 114, 86, 0.14);
   border-radius: 0;
   background: transparent;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.35;
   min-width: 0;
 }
@@ -4827,14 +4828,14 @@ body,
 
 .combat-stat-cell em {
   font-style: normal;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-text-soft);
   white-space: nowrap;
 }
 
 .combat-stat-cell strong {
   font-family: var(--font-num);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
   color: var(--ink-text);
   white-space: nowrap;
@@ -4868,7 +4869,7 @@ body,
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-text-soft);
   line-height: 1.2;
   white-space: nowrap;
@@ -4876,7 +4877,7 @@ body,
 
 .combat-resist-item strong {
   font-family: var(--font-num);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--ink-text);
   line-height: 1.25;
@@ -4890,7 +4891,7 @@ body,
   gap: 4px 8px;
   padding-left: 4px;
   margin-top: auto;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .combat-action-row {
@@ -4981,10 +4982,10 @@ body,
 .ink-skill-card-icon {
   position: relative;
   display: block;
-  width: 62px;
-  height: 62px;
+  width: 56px;
+  height: 56px;
   aspect-ratio: 1 / 1;
-  flex: 0 0 62px;
+  flex: 0 0 56px;
   overflow: hidden;
   border-radius: 3px;
   border: 1px solid rgba(110, 94, 72, 0.42);
@@ -5010,14 +5011,14 @@ body,
   flex: 1 1 auto;
   min-width: 0;
   text-align: left;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.2;
 }
 
 .ink-skill-card-head .ink-skill-ap-badge {
   flex: 0 0 auto;
-  padding: 0 3px;
-  font-size: 10px;
+  padding: 1px 5px;
+  font-size: 12px;
   line-height: 1.35;
 }
 
@@ -5091,7 +5092,7 @@ body,
 
 .ink-skill-card-reason {
   width: 100%;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   line-height: 1.3;
   color: var(--state-danger);
@@ -5307,9 +5308,26 @@ body,
 .ink-map-scrim {
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at 50% 50%, rgba(250, 247, 240, 0.56) 0%, rgba(247, 243, 233, 0.78) 100%);
+  background: radial-gradient(circle at 50% 50%, rgba(250, 247, 240, 0.66) 0%, rgba(247, 243, 233, 0.84) 100%);
   pointer-events: none;
   z-index: 0;
+}
+
+.ink-map-edge-casing {
+  pointer-events: none;
+}
+
+.ink-map-edge.is-next-step {
+  animation: ink-map-dash-flow 1.15s linear infinite;
+}
+
+@keyframes ink-map-dash-flow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -26;
+  }
 }
 
 .ink-map-layer {
@@ -5406,7 +5424,7 @@ body,
 }
 
 .ink-map .ink-node .ink-strong {
-  font-size: 12px !important;
+  font-size: 13.5px !important;
   line-height: 1.2;
   white-space: nowrap;
 }
@@ -5426,7 +5444,7 @@ body,
 }
 
 .ink-node.reachable {
-  border-color: var(--ink-cinnabar);
+  border: 1.5px solid var(--ink-cinnabar);
   color: var(--ink-text);
   cursor: pointer;
   background: rgba(255, 253, 248, 0.98);
@@ -5442,11 +5460,11 @@ body,
 
 .ink-node.future {
   opacity: 0.92;
-  border-color: rgba(132, 114, 86, 0.44);
+  border-color: rgba(78, 66, 52, 0.56);
 }
 
 .ink-node.abandoned {
-  opacity: 0.34;
+  opacity: 0.28;
   filter: grayscale(0.9);
   box-shadow: none;
 }
@@ -11096,6 +11114,10 @@ body,
   .ink-stage-panel[data-miasma-tier] .combat-stage-bg,
   .ink-stage-panel[data-miasma-tier] .combat-stage-bg img,
   .ink-map[data-miasma-tier] > svg {
+    animation: none !important;
+  }
+
+  .ink-map-edge.is-next-step {
     animation: none !important;
   }
 }

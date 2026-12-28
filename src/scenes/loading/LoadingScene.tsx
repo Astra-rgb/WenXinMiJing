@@ -2,9 +2,14 @@ import { useEffect, useState } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { preloadAssets } from '../../services/AssetLoader';
 import type { AssetKey } from '../../core/types/asset.types';
+import type { ElementType } from '../../core/types/common.types';
 import { BOOT_MANIFEST } from '../../data/manifests/boot.manifest';
 import { SECT_MANIFEST } from '../../data/manifests/sect.manifest';
-import { OUTER_MANIFEST } from '../../data/manifests/outer.manifest';
+import {
+  OUTER_MANIFEST,
+  buildCombatEssentialKeys,
+  buildExpeditionPreloadPlan,
+} from '../../data/manifests/outer.manifest';
 import { BrushProgressBar } from '../../ui/primitives/BrushProgressBar';
 import { SCENE_IDS } from '../../core/constants/scene.constants';
 import { isMobileMemoryConstrained } from '../../ui/layout/viewportScale';
@@ -53,7 +58,19 @@ export function LoadingScene(): JSX.Element {
     const target = loading.targetScene ?? SCENE_IDS.title;
     const constrained = isMobileMemoryConstrained();
     const manifests = constrained ? MOBILE_MANIFESTS : MANIFESTS;
-    const keys = manifests[target] ?? (constrained ? (['scene.title'] as const) : BOOT_MANIFEST);
+    let keys: readonly AssetKey[] = manifests[target] ?? (constrained ? (['scene.title'] as const) : BOOT_MANIFEST);
+    if (!constrained) {
+      const state = useGameStore.getState();
+      const activeExpedition = state.save?.activeExpedition;
+      const partyElements: ElementType[] = (activeExpedition?.partyOrder ?? [])
+        .map((discipleId) => state.save?.disciples[discipleId]?.element)
+        .filter((element): element is ElementType => Boolean(element));
+      if (target === SCENE_IDS.expeditionMap) {
+        keys = buildExpeditionPreloadPlan(partyElements, { isTutorial: activeExpedition?.isTutorial }).essential;
+      } else if (target === SCENE_IDS.combat) {
+        keys = buildCombatEssentialKeys(partyElements);
+      }
+    }
     let cancelled = false;
     let finishTimer: ReturnType<typeof setTimeout> | undefined;
     setShowSkip(false);

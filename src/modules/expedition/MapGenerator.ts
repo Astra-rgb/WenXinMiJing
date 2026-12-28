@@ -7,6 +7,8 @@ const TOTAL_LAYERS = 10; // 0 (起点) + 1..8 (路径层) + 9 (Boss)
 const LANE_COUNT = 4; // 0..3 纵向四道
 const PATH_COUNT = 6;
 
+export const MIN_NON_FINAL_BATTLES_ON_PATH = 2;
+
 function shuffle<T>(items: T[], rngState: number): { items: T[]; rngState: number } {
   const result = items.slice();
   let rng = rngState;
@@ -266,7 +268,7 @@ function buildOuterMapAttempt(rngState: number): { nodes: Record<string, MapNode
     if (node.layer < 4 || node.layer > 6 || node.type !== 'battle') return false;
     const layerNodes = Object.values(nodes).filter((candidate) => candidate.layer === node.layer);
     if (layerNodes.length < 2) return false;
-    if (layerNodes.filter((candidate) => candidate.type !== 'miniboss').length < 2) return false;
+    if (layerNodes.filter((candidate) => candidate.type !== 'miniboss' && candidate.id !== node.id).length < 2) return false;
     return (parentsOf[node.id] ?? []).every((pid) => nodes[pid]?.type !== 'miniboss');
   }).map((node) => node.id);
   const shuffledMiniboss = shuffle(minibossCandidates, rng);
@@ -277,10 +279,15 @@ function buildOuterMapAttempt(rngState: number): { nodes: Record<string, MapNode
     const layer = nodes[id].layer;
     const layerNodes = Object.values(nodes).filter((candidate) => candidate.layer === layer);
     if (layerNodes.length < 2) continue;
-    if (layerNodes.filter((candidate) => candidate.type !== 'miniboss').length < 2) continue;
+    if (layerNodes.filter((candidate) => candidate.type !== 'miniboss' && candidate.id !== id).length < 2) continue;
     if ((parentsOf[id] ?? []).some((pid) => nodes[pid]?.type === 'miniboss')) continue;
     if (nodes[id].nextIds.some((childId) => nodes[childId]?.type === 'miniboss')) continue;
+    const originalType = nodes[id].type;
     nodes[id].type = 'miniboss';
+    if (!hasMinibossFreePath(nodes)) {
+      nodes[id].type = originalType;
+      continue;
+    }
     minibossCount += 1;
   }
 
@@ -297,7 +304,7 @@ function buildOuterMapAttempt(rngState: number): { nodes: Record<string, MapNode
         if (node.layer < 4 || node.layer > 6 || node.type !== fallbackType) return false;
         const layerNodes = Object.values(nodes).filter((candidate) => candidate.layer === node.layer);
         if (layerNodes.length < 2) return false;
-        if (layerNodes.filter((candidate) => candidate.type !== 'miniboss').length < 2) return false;
+        if (layerNodes.filter((candidate) => candidate.type !== 'miniboss' && candidate.id !== node.id).length < 2) return false;
         if ((parentsOf[node.id] ?? []).some((pid) => nodes[pid]?.type === 'miniboss')) return false;
         if (node.nextIds.some((childId) => nodes[childId]?.type === 'miniboss')) return false;
         return true;
@@ -305,8 +312,16 @@ function buildOuterMapAttempt(rngState: number): { nodes: Record<string, MapNode
       if (candidates.length === 0) continue;
       const shuffledFallback = shuffle(candidates, rng);
       rng = shuffledFallback.rngState;
-      nodes[shuffledFallback.items[0]].type = 'miniboss';
-      minibossCount += 1;
+      for (const candidateId of shuffledFallback.items) {
+        if (minibossCount >= 1) break;
+        const originalType = nodes[candidateId].type;
+        nodes[candidateId].type = 'miniboss';
+        if (!hasMinibossFreePath(nodes)) {
+          nodes[candidateId].type = originalType;
+          continue;
+        }
+        minibossCount += 1;
+      }
     }
   }
 
@@ -325,6 +340,27 @@ function buildOuterMapAttempt(rngState: number): { nodes: Record<string, MapNode
     });
     if (!convertId) break;
     nodes[convertId].type = 'battle';
+  }
+
+  // 最短战斗下限保底：任何 n0 → n19 路线至少经历 MIN_NON_FINAL_BATTLES_ON_PATH 场非终局战斗，
+  // 仅转化最短战斗路径上的冗余非战斗节点，保持 chest >= 2、shop >= 1 与层 8 全营地不变量。
+  while (minNonFinalBattlesOnPath(nodes) < MIN_NON_FINAL_BATTLES_ON_PATH) {
+    const path = shortestBattlePathNodeIds(nodes);
+    const countType = (type: MapNode['type']): number => Object.values(nodes).filter((node) => node.type === type).length;
+    const convertible = path
+      .map((id) => nodes[id])
+      .filter((node): node is MapNode => {
+        if (!node || node.layer < 1 || node.layer > 7) return false;
+        if (node.type === 'battle' || node.type === 'miniboss') return false;
+        if (node.type === 'chest') return countType('chest') > 2;
+        if (node.type === 'shop') return countType('shop') > 1;
+        return node.type === 'camp';
+      });
+    const target = convertible.find((node) => node.type === 'camp')
+      ?? convertible.find((node) => node.type === 'chest')
+      ?? convertible.find((node) => node.type === 'shop');
+    if (!target) break;
+    target.type = 'battle';
   }
 
   return { nodes, rng };
@@ -370,6 +406,72 @@ function bestBattlePathNodeIds(nodes: Record<string, MapNode>): string[] {
   return path;
 }
 
+/** 全局图连通检查：从 n0 出发不经过任何 miniboss 节点，是否仍可达 OUTER_BOSS_NODE_ID */
+export function hasMinibossFreePath(nodes: Record<string, MapNode>): boolean {
+  const start = nodes['n0'];
+  if (!start) return false;
+  const visited = new Set<string>();
+  const queue: string[] = ['n0'];
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    const node = nodes[id];
+    if (!node) continue;
+    if (id === OUTER_BOSS_NODE_ID) return true;
+    if (node.type === 'miniboss') continue;
+    for (const nextId of node.nextIds) {
+      if (!visited.has(nextId) && nodes[nextId] && nodes[nextId].type !== 'miniboss') {
+        queue.push(nextId);
+      }
+    }
+  }
+  return false;
+}
+
+/** 沿 n0 → n19 的 DAG 拓扑 DP 求单条可达路径上 battle/miniboss 节点数的最小值 */
+function shortestBattlePathNodeIds(nodes: Record<string, MapNode>): string[] {
+  const INF = Number.POSITIVE_INFINITY;
+  const memo = new Map<string, { count: number; next: string | null }>();
+  const visit = (id: string): { count: number; next: string | null } => {
+    const cached = memo.get(id);
+    if (cached) return cached;
+    const node = nodes[id];
+    if (!node) return { count: INF, next: null };
+    const self = node.type === 'battle' || node.type === 'miniboss' ? 1 : 0;
+    if (node.nextIds.length === 0) {
+      const leaf = { count: id === OUTER_BOSS_NODE_ID ? self : INF, next: null };
+      memo.set(id, leaf);
+      return leaf;
+    }
+    let best: { count: number; next: string | null } = { count: INF, next: null };
+    for (const nextId of node.nextIds) {
+      if (!nodes[nextId]) continue;
+      const child = visit(nextId);
+      if (child.count < best.count) best = { count: child.count, next: nextId };
+    }
+    const result = best.count === INF ? { count: INF, next: null } : { count: self + best.count, next: best.next };
+    memo.set(id, result);
+    return result;
+  };
+  const path: string[] = [];
+  const seen = new Set<string>();
+  let cursor: string | null = 'n0';
+  while (cursor && nodes[cursor] && !seen.has(cursor)) {
+    seen.add(cursor);
+    path.push(cursor);
+    cursor = visit(cursor).next;
+  }
+  return path;
+}
+
+export function minNonFinalBattlesOnPath(nodes: Record<string, MapNode>): number {
+  return shortestBattlePathNodeIds(nodes).filter((id) => {
+    const type = nodes[id]?.type;
+    return type === 'battle' || type === 'miniboss';
+  }).length;
+}
+
 export function maxNonFinalBattlesOnPath(nodes: Record<string, MapNode>): number {
   return bestBattlePathNodeIds(nodes).filter((id) => {
     const type = nodes[id]?.type;
@@ -380,10 +482,12 @@ export function maxNonFinalBattlesOnPath(nodes: Record<string, MapNode>): number
 export function generateOuterMap(rngState: number): EngineResult<Record<string, MapNode>> {
   let seed = rngState;
   let built = buildOuterMapAttempt(seed);
-  for (let attempt = 1; attempt < 8; attempt += 1) {
+  for (let attempt = 1; attempt < 16; attempt += 1) {
     const okMiniboss = countMinibossNodes(built.nodes) >= 1;
+    const okMinibossFree = hasMinibossFreePath(built.nodes);
     const okBattles = maxNonFinalBattlesOnPath(built.nodes) >= OBJECTIVE_BATTLE_HARDENED_TARGET;
-    if (okMiniboss && okBattles) break;
+    const okMinBattles = minNonFinalBattlesOnPath(built.nodes) >= MIN_NON_FINAL_BATTLES_ON_PATH;
+    if (okMiniboss && okMinibossFree && okBattles && okMinBattles) break;
     seed = nextRandom(built.rng).rngState;
     built = buildOuterMapAttempt(seed);
   }

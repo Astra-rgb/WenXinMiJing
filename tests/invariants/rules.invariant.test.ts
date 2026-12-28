@@ -8,7 +8,9 @@ import {
   countMinibossNodes,
   generateOuterMap,
   generateTutorialMap,
+  hasMinibossFreePath,
   maxNonFinalBattlesOnPath,
+  minNonFinalBattlesOnPath,
 } from '../../src/modules/expedition/MapGenerator';
 import {
   evaluateSkillAvailability,
@@ -181,6 +183,9 @@ describe('SPEC-052 不变量：出征配置 SSOT', () => {
       const list = Object.values(nodes);
       // battle_hardened：单路径非终局战斗 >= 4
       expect(maxNonFinalBattlesOnPath(nodes)).toBeGreaterThanOrEqual(OBJECTIVE_BATTLE_HARDENED_TARGET);
+      // 最低 2 场非终局战斗，且强敌全局可绕行
+      expect(minNonFinalBattlesOnPath(nodes)).toBeGreaterThanOrEqual(2);
+      expect(hasMinibossFreePath(nodes)).toBe(true);
       // slay_miniboss：至少 1 处中段强敌
       expect(countMinibossNodes(nodes)).toBeGreaterThanOrEqual(1);
       // slay_elite：存在终点 elite 节点
@@ -317,7 +322,7 @@ describe('SPEC-052 不变量：文案常量对齐 & CSS 字号下限棘轮', () 
     expect(ITEMS.ward_orb.effectDetail).toContain(`${WARD_ORB_MIASMA_REDUCTION} 点`);
   });
 
-  it('inkTheme.css 字号下限：--type-micro>=13 / --type-caption>=14 / --type-body>=15，无 <9px 且 <12px 硬编码不超过 52 条', async () => {
+  it('inkTheme.css 字号下限：--type-micro>=13 / --type-caption>=14 / --type-body>=15，无 <9px 且 <12px 硬编码不超过 42 条', async () => {
     const css = await readInkThemeCss();
     const rootStart = css.indexOf(':root');
     expect(rootStart).toBeGreaterThanOrEqual(0);
@@ -341,6 +346,6 @@ describe('SPEC-052 不变量：文案常量对齐 & CSS 字号下限棘轮', () 
     }
     expect(fontSizes.length).toBeGreaterThan(0);
     expect(fontSizes.filter((value) => value < 9)).toEqual([]);
-    expect(fontSizes.filter((value) => value < 12).length).toBeLessThanOrEqual(52);
+    expect(fontSizes.filter((value) => value < 12).length).toBeLessThanOrEqual(42);
   });
 });
