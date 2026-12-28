@@ -31,7 +31,7 @@ const STATUS_LABELS: Record<Disciple['status'], string> = {
 
 const MAP_NODE_TYPE_LABELS: Record<MapNode['type'], string> = {
   start: '起点',
-  battle: '妖氛',
+  battle: '妖袭',
   miniboss: '煞敌',
   elite: '精英',
   chest: '古匣',
@@ -42,7 +42,7 @@ const MAP_NODE_TYPE_LABELS: Record<MapNode['type'], string> = {
 
 const DEBUG_QUICK_JUMP_TYPES: readonly { target: string; label: string; type: MapNode['type'] }[] = [
   { target: 'n0', label: '入画口', type: 'start' },
-  { target: 'type:battle', label: '首个妖氛', type: 'battle' },
+  { target: 'type:battle', label: '首个妖袭', type: 'battle' },
   { target: 'type:event', label: '首个奇遇', type: 'event' },
   { target: 'type:chest', label: '首个古匣', type: 'chest' },
   { target: 'type:shop', label: '首个商店', type: 'shop' },

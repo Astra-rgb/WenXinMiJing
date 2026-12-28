@@ -10,7 +10,8 @@ import type { SkillDef } from '../../data/tables/skills.table';
 import { describeSkillEffects, type SkillCasterContext } from '../../data/skillPresenter';
 import { describeTreasure } from '../../data/treasurePresenter';
 import { SkillSlotDiagram } from '../../ui/widgets/SkillSlotDiagram';
-import { TREASURES, TREASURE_TIER_BY_ID } from '../../data/tables/treasures.table';
+import { getBaseTreasureId, getTreasure, getTreasureTier } from '../../data/tables/treasures.table';
+import { getActiveLegacyWill } from '../../modules/sect/MemorialService';
 import { canEquipTreasure } from '../../core/utils/validator';
 import { getDraggingTreasureId, setDraggingTreasureId } from '../../modules/items/treasureDragState';
 import { getDiscipleExpProgress } from '../../modules/sect/SettlementService';
@@ -27,7 +28,7 @@ import { BreakthroughModal } from './BreakthroughModal';
 import { getSkillAssetKey, getTreasureAssetKey } from '../../data/manifests/assetRegistry';
 import { formatObsessionTooltip, getObsession, resolveDiscipleObsession } from '../../data/tables/obsessions.table';
 import type { AssetKey } from '../../core/types/asset.types';
-import type { ElementType } from '../../core/types/common.types';
+import type { ElementType, QualityTier } from '../../core/types/common.types';
 
 const ELEMENT_ICON_COLOR: Record<ElementType, string> = {
   metal: '#8a6820',
@@ -53,7 +54,8 @@ function daoHeartPhaseName(value: number): string {
 }
 
 function defenseTraitText(id: string): string {
-  return TREASURES[id] ? `${TREASURES[id].name}（${TIER_LABELS[TREASURES[id].tier]}）` : id;
+  const treasure = getTreasure(id);
+  return treasure ? `${treasure.name}（${TIER_LABELS[treasure.tier]}）` : id;
 }
 
 function buildSkillTooltipContent(skill: SkillDef, level: number, caster?: SkillCasterContext): JSX.Element {
@@ -196,9 +198,10 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
   );
   const inCombat = Boolean(unit);
   const locked = Boolean(save.activeExpedition) || isRecruitCandidate || inCombat;
+  const activeLegacyWill = getActiveLegacyWill(save);
   const stats = inCombat && unit
-    ? applyStatuses(combat!.stats[unit.unitId] ?? computeDiscipleStats(disciple), unit.statuses)
-    : computeDiscipleStats(disciple);
+    ? applyStatuses(combat!.stats[unit.unitId] ?? computeDiscipleStats(disciple, { activeLegacyWill }), unit.statuses)
+    : computeDiscipleStats(disciple, { activeLegacyWill });
   const currentHp = inCombat && unit ? unit.hp : disciple.hp;
   const currentDaoHeart = inCombat && unit ? unit.daoHeart : disciple.daoHeart;
   const tier = spiritRootTierOf(disciple);
@@ -213,6 +216,9 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
   const breakthroughReady = !isRecruitCandidate && !inCombat && disciple.status !== 'dead' && isBreakthroughReady(disciple);
   const canBreakthroughInSect = breakthroughReady && disciple.status === 'idle' && !save.activeExpedition;
   const realmPerks = disciple.realmPerks ?? [];
+  const mentorRecord = disciple.mentorRecordId
+    ? save.memorials?.find((record) => record.id === disciple.mentorRecordId)
+    : undefined;
 
   const toggleSkill = (skillId: string): void => {
     if (locked) return;
@@ -238,9 +244,19 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
       pushToast('秘境进行中，无法更换法宝', 'warn');
       return;
     }
-    if (!draggedId || !TREASURES[draggedId]) return;
+    if (!draggedId || !getTreasure(draggedId)) return;
     const checkSlots = disciple.treasureIds.map((id, idx) => (idx === slotIndex ? null : id));
-    const check = canEquipTreasure(checkSlots, draggedId, TREASURE_TIER_BY_ID[draggedId], TREASURE_TIER_BY_ID);
+    if (checkSlots.some((id) => id !== null && getBaseTreasureId(id) === getBaseTreasureId(draggedId))) {
+      pushToast('同一弟子不可装备同名法宝', 'warn');
+      return;
+    }
+    const tierLookup: Record<string, QualityTier> = {};
+    for (const id of [...checkSlots, draggedId]) {
+      if (!id) continue;
+      const tier = getTreasureTier(id);
+      if (tier) tierLookup[id] = tier;
+    }
+    const check = canEquipTreasure(checkSlots, draggedId, getTreasureTier(draggedId), tierLookup);
     if (!check.ok) {
       pushToast(check.reason ?? '无法装备该法宝', 'warn');
       return;
@@ -392,10 +408,10 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
             <div className="ink-row" style={{ gap: 10, alignItems: 'center' }}>
               {([0, 1, 2] as const).map((slotIndex) => {
                 const treasureId = disciple.treasureIds[slotIndex];
-                const treasure = treasureId ? TREASURES[treasureId] : undefined;
+                const treasure = treasureId ? getTreasure(treasureId) : undefined;
                 const treasureTier = treasure?.tier ?? 'huang';
                 const pres = treasure ? describeTreasure(treasure) : null;
-                const iconKey = treasureId ? getTreasureAssetKey(treasureId) : null;
+                const iconKey = treasureId ? getTreasureAssetKey(getBaseTreasureId(treasureId)) : null;
                 const isDragOver = dragOverSlot === slotIndex;
                 const slotTooltipContent = pres ? (
                   <div className="ink-skill-tooltip-list">
@@ -491,10 +507,21 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
                     卸下
                   </button>
                   {candidates.map((treasureId) => {
-                    const treasure = TREASURES[treasureId];
+                    const treasure = getTreasure(treasureId);
                     const checkSlots = disciple.treasureIds.map((id, idx) => (idx === editingSlot ? null : id));
-                    const check = canEquipTreasure(checkSlots, treasureId, TREASURE_TIER_BY_ID[treasureId], TREASURE_TIER_BY_ID);
-                    const iconKey = getTreasureAssetKey(treasureId);
+                    const tierLookup: Record<string, QualityTier> = {};
+                    for (const id of [...checkSlots, treasureId]) {
+                      if (!id) continue;
+                      const tier = getTreasureTier(id);
+                      if (tier) tierLookup[id] = tier;
+                    }
+                    const baseConflict = checkSlots.some(
+                      (id) => id !== null && getBaseTreasureId(id) === getBaseTreasureId(treasureId),
+                    );
+                    const check = baseConflict
+                      ? { ok: false as const, reason: '同一弟子不可装备同名法宝' }
+                      : canEquipTreasure(checkSlots, treasureId, getTreasureTier(treasureId), tierLookup);
+                    const iconKey = getTreasureAssetKey(getBaseTreasureId(treasureId));
                     const pres = treasure ? describeTreasure(treasure) : null;
                     return (
                       <Tooltip
@@ -665,6 +692,29 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
                   </div>
                 );
               })}
+            </div>
+
+            <div className="ink-divider" />
+            <div className="ink-section-title">宗门遗志与师徒衣钵</div>
+            <div className="disciple-legacy-info">
+              {activeLegacyWill ? (
+                <div>
+                  当前生效遗志：<strong>{activeLegacyWill.name}</strong>
+                  <span className="ink-muted">
+                    （{ELEMENT_LABELS[activeLegacyWill.element]} · {formatRealmName(activeLegacyWill.levelAtDeath)} · 来自 {activeLegacyWill.discipleName}）
+                  </span>
+                </div>
+              ) : (
+                <span className="ink-muted">宗门暂未挂载遗志印记</span>
+              )}
+              {mentorRecord && (
+                <div>
+                  师徒衣钵来源：<strong>{mentorRecord.name}</strong>
+                  <span className="ink-muted">
+                    （{formatRealmName(mentorRecord.levelAtDeath)} · {mentorRecord.highTierRewardSummary ?? '传承薪火'}）
+                  </span>
+                </div>
+              )}
             </div>
           </div>
         </div>

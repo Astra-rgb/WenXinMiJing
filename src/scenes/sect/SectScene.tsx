@@ -16,6 +16,8 @@ import { DisciplinePanel } from './panels/DisciplinePanel';
 import { ForgePanel } from './panels/ForgePanel';
 import { LibraryPanel } from './panels/LibraryPanel';
 import { VaultDrawer } from './panels/VaultDrawer';
+import { MemorialDrawer } from './panels/MemorialDrawer';
+import { hasPendingMemorialAction } from '../../modules/sect/MemorialService';
 import { SCENE_IDS } from '../../core/constants/scene.constants';
 import { BgmControl } from '../../ui/widgets/BgmControl';
 import { getUnlockedBuildings } from '../../modules/tutorial/TutorialSystem';
@@ -92,6 +94,8 @@ export function SectScene(): JSX.Element {
   const openDisciplePanel = useGameStore((state) => state.openDisciplePanel);
   const vaultOpen = useGameStore((state) => state.vaultOpen);
   const setVaultOpen = useGameStore((state) => state.setVaultOpen);
+  const memorialOpen = useGameStore((state) => state.memorialOpen);
+  const setMemorialOpen = useGameStore((state) => state.setMemorialOpen);
   const setPaused = useGameStore((state) => state.setPaused);
   const setGlossaryOpen = useGameStore((state) => state.setGlossaryOpen);
   const setDebugOpen = useGameStore((state) => state.setDebugOpen);
@@ -372,6 +376,15 @@ export function SectScene(): JSX.Element {
                   灵石 <strong>{save.spiritStones.toLocaleString()}</strong>
                 </span>
               )}
+              <button
+                type="button"
+                className={`ink-btn ink-btn-bar sect-memorial-btn${memorialOpen ? ' active' : ''}`}
+                data-ui-id="sect.btn-memorial"
+                onClick={() => setMemorialOpen(!memorialOpen)}
+              >
+                英灵殿
+                {hasPendingMemorialAction(save) && <span className="sect-memorial-dot" aria-label="有未领传承" />}
+              </button>
               <button type="button" className="ink-btn ink-btn-bar" data-ui-id="sect.btn-glossary" onClick={() => setGlossaryOpen(true)}>
                 词典
               </button>
@@ -409,6 +422,7 @@ export function SectScene(): JSX.Element {
 
           {/* 建筑弹窗与单个浮层约束在地图区内；弟子面板与宝库同时打开时由全舞台并排容器接管 */}
           {selectedBuilding && <BuildingModal buildingId={selectedBuilding} />}
+          {memorialOpen && <MemorialDrawer onClose={() => setMemorialOpen(false)} />}
           {!(selectedDiscipleId && vaultOpen) && (
             <>
               {selectedDiscipleId && <DisciplePanel discipleId={selectedDiscipleId} embedded />}

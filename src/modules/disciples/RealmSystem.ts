@@ -11,7 +11,7 @@ import type {
 import type { GameSave } from '../../core/types/save.types';
 import { clamp } from '../../core/utils/math';
 import { randomChance, randomInt } from '../../core/utils/rng';
-import { TREASURE_TIER_BY_ID, getTreasure } from '../../data/tables/treasures.table';
+import { getTreasure, getTreasureTier } from '../../data/tables/treasures.table';
 import { calculateSpiritRoot } from '../stats/SpiritRootCalculator';
 import { syncDisciplePanel } from '../stats/AttributeAggregator';
 import { EXP_THRESHOLDS } from '../sect/SettlementService';
@@ -171,7 +171,7 @@ export function getEligibleWashTreasures(save: GameSave, disciple: Disciple): st
   const currentRank = QUALITY_RANK[calculateSpiritRoot(disciple.spiritRootValue).tier];
   const result: string[] = [];
   for (const treasureId of save.inventoryTreasureIds) {
-    const tier = TREASURE_TIER_BY_ID[treasureId];
+    const tier = getTreasureTier(treasureId);
     if (!tier) continue;
     if (QUALITY_RANK[tier] < currentRank) continue;
     if (!result.includes(treasureId)) result.push(treasureId);
@@ -240,7 +240,7 @@ export function canAttemptBreakthrough(
     if (mode === 'wash_root') {
       if (!treasureId) return { ok: false, reason: '洗髓灵根须选择 1 件宝库法宝', config };
       if (!save.inventoryTreasureIds.includes(treasureId)) return { ok: false, reason: '宝库中无该法宝', config };
-      const tier = TREASURE_TIER_BY_ID[treasureId];
+      const tier = getTreasureTier(treasureId);
       if (!tier) return { ok: false, reason: '未知法宝无法用于洗髓', config };
       const currentTier = calculateSpiritRoot(disciple.spiritRootValue).tier;
       if (QUALITY_RANK[tier] < QUALITY_RANK[currentTier]) {
@@ -341,7 +341,7 @@ export function attemptBreakthrough(
     summaryText = `${disciple.name} 稳固道基，耗 ${config.stableCost} 灵石，破境晋入${config.targetRealmName}`;
   } else if (mode === 'wash_root') {
     const chosenId = treasureId as string;
-    const tier = TREASURE_TIER_BY_ID[chosenId];
+    const tier = getTreasureTier(chosenId) as QualityTier;
     const range = WASH_SPIRIT_ROOT_RANGES[tier];
     nextSave.spiritStones -= config.washCost;
     const inventoryIndex = nextSave.inventoryTreasureIds.indexOf(chosenId);

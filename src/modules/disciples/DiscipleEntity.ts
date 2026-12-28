@@ -1,6 +1,6 @@
 import { BaseEntity } from '../../core/base/BaseEntity';
 import { AP_INITIAL } from '../../core/constants/combat.constants';
-import type { CombatUnit, Disciple, PositionSlot } from '../../core/types/common.types';
+import type { CombatUnit, Disciple, LegacyWillRef, PositionSlot } from '../../core/types/common.types';
 import { computeDiscipleStats } from '../stats/AttributeAggregator';
 import { hasTreasureFlag } from '../../data/tables/treasures.table';
 import { resolveDiscipleObsession } from '../../data/tables/obsessions.table';
@@ -9,13 +9,25 @@ export const POTION_IDS = ['potion_heal', 'potion_clarity', 'potion_purge'] as c
 
 export class DiscipleEntity extends BaseEntity {
   readonly data: Disciple;
+  readonly activeLegacyWill: LegacyWillRef | null;
 
-  constructor(data: Disciple, position: PositionSlot = 1) {
+  constructor(data: Disciple, position: PositionSlot = 1, activeLegacyWill: LegacyWillRef | null = null) {
     super(data.id, 'player', position);
     this.data = data;
+    this.activeLegacyWill = activeLegacyWill;
   }
 
   getStats() {
+    if (this.activeLegacyWill) {
+      // 遗志印记实时动态聚合：不依赖旧存档面板自愈分支，确保全宗唯一遗志稳定生效
+      const willStats = computeDiscipleStats(this.data, { activeLegacyWill: this.activeLegacyWill });
+      return {
+        ...willStats,
+        hasScarecrow: hasTreasureFlag(this.data.treasureIds, 'scarecrow'),
+        backpackBonus: this.data.treasureIds.includes('treasure_028') ? 2 : 0,
+        treasureIds: this.data.treasureIds,
+      };
+    }
     const stats = computeDiscipleStats(this.data);
     const bare = computeDiscipleStats({
       ...this.data,
@@ -70,4 +82,13 @@ export class DiscipleEntity extends BaseEntity {
       autonomousTriggersLeft: 2,
     };
   }
+}
+
+/** 将弟子快照转为战内单位，透传当前宗门唯一遗志印记参与实时属性聚合 */
+export function createCombatUnitFromDisciple(
+  disciple: Disciple,
+  position: PositionSlot = 1,
+  activeLegacyWill: LegacyWillRef | null = null,
+): CombatUnit {
+  return new DiscipleEntity(disciple, position, activeLegacyWill).toCombatUnit(position);
 }

@@ -11,9 +11,11 @@ import type {
   ComputedStats,
   Disciple,
   ElementType,
+  LegacyWillRef,
   PositionSlot,
   StatusInstance,
 } from '../../core/types/common.types';
+import { getLegacyWillBonus } from '../sect/MemorialService';
 import { calculateSpiritRoot } from './SpiritRootCalculator';
 import { getTrait } from '../../data/tables/traits.table';
 import { getTreasure } from '../../data/tables/treasures.table';
@@ -49,6 +51,8 @@ export interface AggregateContext {
   hpRatio?: number;
   statuses?: StatusInstance[];
   extras?: Partial<ComputedStats>;
+  /** 全宗门当前生效的唯一遗志印记（实时动态聚合，不写回存档） */
+  activeLegacyWill?: LegacyWillRef | null;
 }
 
 export function computeDiscipleStats(disciple: Disciple, context: AggregateContext = {}): ComputedStats {
@@ -56,6 +60,7 @@ export function computeDiscipleStats(disciple: Disciple, context: AggregateConte
   const levelSteps = Math.max(0, disciple.level - 1);
   const spiritRoot = calculateSpiritRoot(disciple.spiritRootValue);
   const bonus = spiritRoot.attrBonusPct;
+  let skillMultiplier = spiritRoot.skillMultiplier;
   const favored = FAVORED[disciple.element];
 
   let maxHp = base.hp * (1 + levelSteps * 0.1);
@@ -88,6 +93,7 @@ export function computeDiscipleStats(disciple: Disciple, context: AggregateConte
   let daoHeartTakenMultiplier = 1;
   let apBonus = 0;
   let apMax = AP_MAX;
+  let healMultiplier = 1;
 
   const allTraits = [...disciple.positiveTraits, ...disciple.negativeTraits];
   const traitFlags = allTraits.flatMap((slot) => getTrait(slot.id)?.flags ?? []);
@@ -142,6 +148,21 @@ export function computeDiscipleStats(disciple: Disciple, context: AggregateConte
     }
   }
 
+  // 全宗门唯一遗志印记：实时按五行 × 生前等级梯度叠加（切换不写回存档）
+  if (context.activeLegacyWill) {
+    const willBonus = getLegacyWillBonus(context.activeLegacyWill);
+    if (willBonus.hpPct) maxHp *= 1 + willBonus.hpPct;
+    if (willBonus.atkPct) atk *= 1 + willBonus.atkPct;
+    if (willBonus.critRate) critRate += willBonus.critRate;
+    if (willBonus.hitRate) hitRate += willBonus.hitRate;
+    if (willBonus.evasion) evasion += willBonus.evasion;
+    if (willBonus.speed) speed += willBonus.speed;
+    if (willBonus.resistPct) for (const element of ELEMENTS) resistances[element] += willBonus.resistPct * 100;
+    if (willBonus.deathDoorResist) deathDoorResist += willBonus.deathDoorResist;
+    if (willBonus.healPct) healMultiplier *= 1 + willBonus.healPct;
+    if (willBonus.skillDamagePct) skillMultiplier *= 1 + willBonus.skillDamagePct;
+  }
+
   if (context.position === 1 && traitFlags.includes('frontline_resist_12')) {
     for (const element of ELEMENTS) resistances[element] += 12;
   }
@@ -164,10 +185,11 @@ export function computeDiscipleStats(disciple: Disciple, context: AggregateConte
       ELEMENTS.map((element) => [element, clamp(resistances[element], RESISTANCE_MIN, RESISTANCE_MAX)]),
     ) as Record<ElementType, number>,
     deathDoorResist: clamp(deathDoorResist, 0, DEATH_DOOR_RESIST_MAX),
-    skillMultiplier: spiritRoot.skillMultiplier,
+    skillMultiplier,
     daoHeartTakenMultiplier: Math.max(0, daoHeartTakenMultiplier),
     apBonus,
     apMax,
+    healMultiplier,
     traitFlags,
     treasureFlags,
   };

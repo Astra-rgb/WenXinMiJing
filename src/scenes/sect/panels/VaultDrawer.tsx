@@ -1,6 +1,7 @@
 import type { DragEvent, KeyboardEvent } from 'react';
 import { useGameStore } from '../../../store/useGameStore';
-import { TREASURES, TREASURE_TIER_BY_ID } from '../../../data/tables/treasures.table';
+import { getBaseTreasureId, getTreasure, getTreasureTier } from '../../../data/tables/treasures.table';
+import type { QualityTier } from '../../../core/types/common.types';
 import { describeTreasure } from '../../../data/treasurePresenter';
 import { canEquipTreasure } from '../../../core/utils/validator';
 import { setDraggingTreasureId } from '../../../modules/items/treasureDragState';
@@ -20,7 +21,7 @@ export function VaultDrawer({ onClose, embedded = false, inline = false }: { onC
   const inventory = save?.inventoryTreasureIds ?? [];
 
   const grouped = inventory.reduce<Record<string, Map<string, number>>>((acc, id) => {
-    const tier = TREASURE_TIER_BY_ID[id] ?? 'huang';
+    const tier = getTreasureTier(id) ?? 'huang';
     acc[tier] = acc[tier] ?? new Map<string, number>();
     acc[tier].set(id, (acc[tier].get(id) ?? 0) + 1);
     return acc;
@@ -48,7 +49,17 @@ export function VaultDrawer({ onClose, embedded = false, inline = false }: { onC
     const emptyIdx = disciple.treasureIds.indexOf(null);
     const targetSlot = (emptyIdx >= 0 ? emptyIdx : 0) as 0 | 1 | 2;
     const checkSlots = disciple.treasureIds.map((id, idx) => (idx === targetSlot ? null : id));
-    const check = canEquipTreasure(checkSlots, treasureId, TREASURE_TIER_BY_ID[treasureId], TREASURE_TIER_BY_ID);
+    if (checkSlots.some((id) => id !== null && getBaseTreasureId(id) === getBaseTreasureId(treasureId))) {
+      pushToast('同一弟子不可装备同名法宝', 'warn');
+      return;
+    }
+    const tierLookup: Record<string, QualityTier> = {};
+    for (const id of [...checkSlots, treasureId]) {
+      if (!id) continue;
+      const tier = getTreasureTier(id);
+      if (tier) tierLookup[id] = tier;
+    }
+    const check = canEquipTreasure(checkSlots, treasureId, getTreasureTier(treasureId), tierLookup);
     if (!check.ok) {
       pushToast(check.reason ?? '无法装备该法宝', 'warn');
       return;
@@ -82,8 +93,8 @@ export function VaultDrawer({ onClose, embedded = false, inline = false }: { onC
               <div className="ink-section-title">{TIER_LABELS[tier]}（{totalInTier}）</div>
               <div className="vault-icon-grid">
                 {entries.map(([id, count]) => {
-                  const treasure = TREASURES[id];
-                  const iconKey = getTreasureAssetKey(id);
+                  const treasure = getTreasure(id);
+                  const iconKey = getTreasureAssetKey(getBaseTreasureId(id));
                   const pres = treasure ? describeTreasure(treasure) : null;
                   const tooltipContent = (
                     <div className="ink-skill-tooltip-list">

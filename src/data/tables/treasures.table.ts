@@ -59,8 +59,66 @@ export const TREASURE_SHOP_PRICES: Record<QualityTier, number> = {
   tian: 3200,
 };
 
+const LEGACY_RELIC_PREFIX = 'legacy_relic:';
+const LEGACY_ELEMENTS: readonly ElementType[] = ['metal', 'wood', 'water', 'fire', 'earth'];
+
+/** 先贤遗泽五行微幅强化词条（叠加在法宝本体词条之上） */
+const LEGACY_RELIC_BONUS: Record<ElementType, TreasureModifiers> = {
+  metal: { atkPct: 0.04 },
+  wood: { hpPct: 0.05 },
+  water: { evasion: 4 },
+  fire: { critRate: 4 },
+  earth: { resistPct: 0.04 },
+};
+
+function parseLegacyRelicId(id: string): { baseId: string; element: ElementType } | null {
+  if (!id.startsWith(LEGACY_RELIC_PREFIX)) return null;
+  const rest = id.slice(LEGACY_RELIC_PREFIX.length);
+  const separator = rest.lastIndexOf(':');
+  if (separator <= 0) return null;
+  const baseId = rest.slice(0, separator);
+  const element = rest.slice(separator + 1) as ElementType;
+  if (!LEGACY_ELEMENTS.includes(element)) return null;
+  return { baseId, element };
+}
+
+export function isLegacyRelicId(id: string): boolean {
+  return parseLegacyRelicId(id) !== null;
+}
+
+/** 将「先贤遗泽」动态 ID 归一化回基础法宝 ID；普通法宝原样返回 */
+export function getBaseTreasureId(id: string): string {
+  const parsed = parseLegacyRelicId(id);
+  return parsed ? parsed.baseId : id;
+}
+
+/** 生成「先贤遗泽」动态 ID；若输入已是遗泽 ID 先归一化，避免前缀套娃 */
+export function makeLegacyRelicId(baseId: string, element: ElementType): string {
+  return `${LEGACY_RELIC_PREFIX}${getBaseTreasureId(baseId)}:${element}`;
+}
+
+export function getTreasureTier(id: string): QualityTier | undefined {
+  return TREASURE_TIER_BY_ID[getBaseTreasureId(id)];
+}
+
 export function getTreasure(id: string): TreasureDef | undefined {
-  return TREASURES[id];
+  const parsed = parseLegacyRelicId(id);
+  if (!parsed) return TREASURES[id];
+  const base = TREASURES[parsed.baseId];
+  if (!base) return undefined;
+  const bonus = LEGACY_RELIC_BONUS[parsed.element];
+  const modifiers: TreasureModifiers = { ...base.modifiers };
+  for (const [key, value] of Object.entries(bonus) as [keyof TreasureModifiers, number][]) {
+    modifiers[key] = (modifiers[key] ?? 0) + value;
+  }
+  return {
+    ...base,
+    id,
+    name: `先贤遗泽·${base.name}`,
+    element: base.element ?? parsed.element,
+    modifiers,
+    ...(base.flags ? { flags: base.flags } : {}),
+  };
 }
 
 export function getTreasureByName(name: string): TreasureDef | undefined {
@@ -68,5 +126,5 @@ export function getTreasureByName(name: string): TreasureDef | undefined {
 }
 
 export function hasTreasureFlag(discipleTreasureIds: readonly (string | null)[], flag: string): boolean {
-  return discipleTreasureIds.some((id) => (id ? (TREASURES[id]?.flags ?? []).includes(flag) : false));
+  return discipleTreasureIds.some((id) => (id ? (getTreasure(id)?.flags ?? []).includes(flag) : false));
 }

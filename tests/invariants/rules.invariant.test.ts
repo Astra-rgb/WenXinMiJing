@@ -52,6 +52,13 @@ import {
 import { syncHeartDemonProjections } from '../../src/modules/combat/HeartDemonSystem';
 import { dispatchCombatAction } from '../../src/modules/combat/CombatEngine';
 import { applyLoveTrialReaction } from '../../src/modules/combat/AutonomousBehavior';
+import {
+  claimHighTierHeir,
+  claimHighTierRelic,
+  createMemorialRecord,
+  getActiveLegacyWill,
+  setActiveLegacyWill,
+} from '../../src/modules/sect/MemorialService';
 
 declare const process: { cwd(): string };
 
@@ -663,5 +670,145 @@ describe('SPEC-057 M3 不变量：心魔投影上限 · 不误删负面性格 ·
     expect(units.find((unit) => unit.unitId === 'love')!.ap).toBe(2);
     expect(units.find((unit) => unit.unitId === 'love')!.daoHeart).toBe(-120);
     expect(events.filter((event) => event.type === 'AP_GAINED')).toHaveLength(1);
+  });
+});
+
+describe('SPEC-058 M4 不变量：防刷死传承 · 全宗唯一遗志 · 高阶二选一锁定', () => {
+  function makeMemorialDisciple(
+    id: string,
+    element: Disciple['element'],
+    overrides: Partial<Disciple> = {},
+  ): Disciple {
+    const skillId = `skill_${element}_1`;
+    return {
+      id,
+      name: `弟子${id}`,
+      avatarVariant: 1,
+      element,
+      spiritRootValue: 50,
+      level: 5,
+      exp: 0,
+      maxHp: 100,
+      hp: 100,
+      atk: 20,
+      critRate: 8,
+      hitRate: 92,
+      evasion: 8,
+      speed: 10,
+      resistances: { metal: 0, wood: 0, water: 0, fire: 0, earth: 0 },
+      deathDoorResist: 65,
+      forgeTier: 0,
+      learnedSkillIds: [skillId],
+      equippedSkillIds: [skillId],
+      skillLevels: { [skillId]: 1 },
+      positiveTraits: [],
+      negativeTraits: [],
+      treasureIds: [null, null, null],
+      status: 'idle',
+      recoveryTurnsLeft: 0,
+      daoHeart: 0,
+      ...overrides,
+    };
+  }
+
+  it('炼气期或历战不足两次阵亡必产出空传承：无玉简、无遗志、无高阶资格', () => {
+    const ineligible: Disciple[] = [
+      makeMemorialDisciple('qi_a', 'metal', { level: 1, expeditionsCompleted: 12 }),
+      makeMemorialDisciple('qi_b', 'wood', { level: 2, expeditionsCompleted: 12 }),
+      makeMemorialDisciple('vet_a', 'water', { level: 5, expeditionsCompleted: 1 }),
+      makeMemorialDisciple('vet_b', 'fire', { level: 6, expeditionsCompleted: 0 }),
+    ];
+    for (const disciple of ineligible) {
+      const record = createMemorialRecord(disciple, { deathTier: 'deep', deathTurn: 3 });
+      expect(record.legacyScroll).toBeUndefined();
+      expect(record.legacyWill).toBeUndefined();
+      expect(record.highTierEligible).toBe(false);
+      expect(record.id).toBe(`mem:${disciple.id}`);
+    }
+    // 紧邻边界（Lv.3 且历战 2）：解锁基础传承但不解锁高阶二选一
+    const boundary = createMemorialRecord(
+      makeMemorialDisciple('boundary', 'metal', { level: 3, expeditionsCompleted: 2 }),
+      { deathTier: 'outer', deathTurn: 1 },
+    );
+    expect(boundary.legacyScroll).toBeDefined();
+    expect(boundary.legacyWill).toBeDefined();
+    expect(boundary.highTierEligible).toBe(false);
+  });
+
+  it('全宗门同时至多生效 1 道遗志：切换覆盖旧印、卸下置空、非法印记拒绝', () => {
+    const discA = makeMemorialDisciple('will_a', 'metal', { level: 4, expeditionsCompleted: 3 });
+    const discB = makeMemorialDisciple('will_b', 'wood', { level: 4, expeditionsCompleted: 3 });
+    const memA = createMemorialRecord(discA, { deathTier: 'outer', deathTurn: 2 });
+    const memB = createMemorialRecord(discB, { deathTier: 'deep', deathTurn: 4 });
+    const base: GameSave = {
+      ...createInitialSave(5801),
+      memorials: [memA, memB],
+      activeLegacyWillId: null,
+    };
+
+    const attachA = setActiveLegacyWill(base, memA.legacyWill!.id);
+    expect(attachA.ok).toBe(true);
+    expect(getActiveLegacyWill(attachA.nextSave)?.id).toBe(memA.legacyWill!.id);
+
+    const attachB = setActiveLegacyWill(attachA.nextSave, memB.legacyWill!.id);
+    expect(attachB.ok).toBe(true);
+    expect(getActiveLegacyWill(attachB.nextSave)?.id).toBe(memB.legacyWill!.id);
+    // 切换后只保留新印，不同时存在两道生效遗志
+    const activeIds = [memA, memB]
+      .map((mem) => mem.legacyWill!.id)
+      .filter((id) => getActiveLegacyWill(attachB.nextSave)?.id === id);
+    expect(activeIds).toHaveLength(1);
+    expect(attachB.nextSave.memorials).toHaveLength(2);
+
+    const detached = setActiveLegacyWill(attachB.nextSave, null);
+    expect(detached.ok).toBe(true);
+    expect(getActiveLegacyWill(detached.nextSave)).toBeNull();
+
+    const rejected = setActiveLegacyWill(attachB.nextSave, 'will:missing');
+    expect(rejected.ok).toBe(false);
+    expect(rejected.nextSave).toBe(attachB.nextSave);
+    expect(getActiveLegacyWill(rejected.nextSave)?.id).toBe(memB.legacyWill!.id);
+  });
+
+  it('金丹/元婴高阶传承二选一锁定：选本命遗物即封死师徒薪火，反之亦然', () => {
+    const fallen = makeMemorialDisciple('high', 'metal', {
+      level: 5,
+      expeditionsCompleted: 4,
+      treasureIds: ['treasure_002', null, null],
+    });
+    const ready = createMemorialRecord(fallen, { deathTier: 'abyss', deathTurn: 6 });
+    expect(ready.highTierEligible).toBe(true);
+    expect(ready.highTierLegacyChoice).toBeNull();
+    const heir = makeMemorialDisciple('high_heir', 'metal', { level: 3 });
+    const base: GameSave = {
+      ...createInitialSave(5802),
+      memorials: [ready],
+      disciples: { [heir.id]: heir },
+    };
+
+    const relic = claimHighTierRelic(base, ready.id, 'treasure_002');
+    expect(relic.ok).toBe(true);
+    expect(relic.nextSave.memorials![0].highTierLegacyChoice).toBe('relic');
+    expect(claimHighTierHeir(relic.nextSave, ready.id, heir.id).ok).toBe(false);
+    expect(claimHighTierRelic(relic.nextSave, ready.id, 'treasure_002').ok).toBe(false);
+    expect(relic.nextSave.inventoryTreasureIds.filter((id) => id.startsWith('legacy_relic:'))).toHaveLength(1);
+
+    const inherited = claimHighTierHeir(base, ready.id, heir.id);
+    expect(inherited.ok).toBe(true);
+    expect(inherited.nextSave.memorials![0].highTierLegacyChoice).toBe('heir');
+    expect(inherited.nextSave.disciples[heir.id].mentorRecordId).toBe(ready.id);
+    expect(claimHighTierRelic(inherited.nextSave, ready.id, 'treasure_002').ok).toBe(false);
+    expect(claimHighTierHeir(inherited.nextSave, ready.id, heir.id).ok).toBe(false);
+    expect(inherited.nextSave.inventoryTreasureIds.filter((id) => id.startsWith('legacy_relic:'))).toHaveLength(0);
+
+    // 未达金丹/元婴或历战不足四次：无资格碑不开放二选一
+    const low = createMemorialRecord(
+      makeMemorialDisciple('low', 'metal', { level: 4, expeditionsCompleted: 4 }),
+      { deathTier: 'outer', deathTurn: 1 },
+    );
+    expect(low.highTierEligible).toBe(false);
+    const lowSave: GameSave = { ...base, memorials: [low] };
+    expect(claimHighTierRelic(lowSave, low.id, 'treasure_002').ok).toBe(false);
+    expect(claimHighTierHeir(lowSave, low.id, heir.id).ok).toBe(false);
   });
 });

@@ -24,6 +24,7 @@ import { createDisciple } from '../disciples/DiscipleFactory';
 import { applyDiscipleExperience } from '../disciples/RealmSystem';
 import { syncDisciplePanel } from '../stats/AttributeAggregator';
 import { pickObjectiveBonusTreasure } from '../items/LootGenerator';
+import { recordFallenDisciples } from './MemorialService';
 import { rollTierRewards } from './SectManager';
 
 export const EXP_THRESHOLDS = [100, 260, 500, 850, 1350] as const;
@@ -81,6 +82,26 @@ function cloneSave(save: GameSave): GameSave {
     ),
     recruitPool: save.recruitPool.slice(),
     inventoryTreasureIds: save.inventoryTreasureIds.slice(),
+    ...(save.activeLegacyWillId !== undefined ? { activeLegacyWillId: save.activeLegacyWillId } : {}),
+    ...(save.memorials
+      ? {
+          memorials: save.memorials.map((record) => ({
+            ...record,
+            equippedTreasureIds: record.equippedTreasureIds.slice(),
+            realmPerksAtDeath: record.realmPerksAtDeath.slice(),
+            ...(record.legacyScroll
+              ? {
+                  legacyScroll: {
+                    ...record.legacyScroll,
+                    skillIds: record.legacyScroll.skillIds.slice(),
+                    skillLevels: { ...record.legacyScroll.skillLevels },
+                  },
+                }
+              : {}),
+            ...(record.legacyWill ? { legacyWill: { ...record.legacyWill } } : {}),
+          })),
+        }
+      : {}),
     ...(save.activeExpedition
       ? {
           activeExpedition: {
@@ -155,10 +176,23 @@ export interface SettlementTraitGain {
 
 export function settleExpedition(save: GameSave, outcome: 'victory' | 'retreat' | 'wipe'): EngineResult<GameSave> {
   const events: GameEvent[] = [];
-  const nextSave = cloneSave(save);
+  let nextSave = cloneSave(save);
   let rng = save.rngSeed >>> 0;
   const expedition = save.activeExpedition;
   const isTutorialRun = expedition?.isTutorial === true;
+  // 结算兜底：补录任何在战斗同步阶段漏记的非教学局阵亡弟子（已入碑者按 discipleId 去重）
+  if (expedition && !isTutorialRun) {
+    const deadIds = Object.values(nextSave.disciples)
+      .filter((disciple) => disciple.status === 'dead')
+      .map((disciple) => disciple.id);
+    if (deadIds.length > 0) {
+      nextSave = recordFallenDisciples(nextSave, deadIds, {
+        deathTier: expedition.tier,
+        deathTurn: 0,
+        isTutorial: false,
+      });
+    }
+  }
   let settlementValue = 0;
   let objectiveCompleted = false;
   let objectiveBonusStones = 0;
@@ -197,6 +231,16 @@ export function settleExpedition(save: GameSave, outcome: 'victory' | 'retreat' 
         for (const disciple of party) {
           grantExperience(disciple, perDisciple, cappedOuter ? OUTER_MAX_DISCIPLE_LEVEL : 6, !cappedOuter);
         }
+      }
+    }
+
+    // 非教学局胜利或无损撤回：参战存活弟子历战次数 +1（防刷死传承依据）
+    if (!isTutorialRun && (outcome === 'victory' || penaltyFreeRetreat)) {
+      const survivors = expedition.partyOrder
+        .map((id) => nextSave.disciples[id])
+        .filter((disciple): disciple is Disciple => Boolean(disciple) && disciple.status !== 'dead');
+      for (const disciple of survivors) {
+        disciple.expeditionsCompleted = (disciple.expeditionsCompleted ?? 0) + 1;
       }
     }
 

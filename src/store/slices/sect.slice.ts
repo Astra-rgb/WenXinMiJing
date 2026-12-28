@@ -36,6 +36,12 @@ import { settleExpedition, type SettlementTraitGain } from '../../modules/sect/S
 import { attemptBreakthrough as attemptBreakthroughFn } from '../../modules/disciples/RealmSystem';
 import { equipTreasure as equipTreasureFn } from '../../modules/items/EquipmentService';
 import {
+  claimHighTierHeir as claimHighTierHeirFn,
+  claimHighTierRelic as claimHighTierRelicFn,
+  claimLegacyScroll as claimLegacyScrollFn,
+  setActiveLegacyWill as setActiveLegacyWillFn,
+} from '../../modules/sect/MemorialService';
+import {
   advanceTutorialState,
   advanceUnlockTourState,
   setTutorialStateStep,
@@ -48,6 +54,7 @@ export interface SectSlice {
   selectedDiscipleId: string | null;
   selectedBuilding: BuildingId | null;
   vaultOpen: boolean;
+  memorialOpen: boolean;
 
   startNewGame: (options?: { tutorial?: boolean }) => void;
   advanceTutorial: (expectedStep?: TutorialStep) => void;
@@ -60,6 +67,7 @@ export interface SectSlice {
   openDisciplePanel: (discipleId: string | null) => void;
   openBuildingPanel: (buildingId: BuildingId | null) => void;
   setVaultOpen: (open: boolean) => void;
+  setMemorialOpen: (open: boolean) => void;
 
   recruit: (candidateId: string) => void;
   upgradeBuilding: (buildingId: BuildingId) => void;
@@ -78,6 +86,10 @@ export interface SectSlice {
   attemptBreakthrough: (discipleId: string, mode: BreakthroughMode, treasureId?: string) => boolean;
   dismissDisciple: (discipleId: string) => void;
   settleRun: (outcome: 'victory' | 'retreat' | 'wipe') => SettlementTraitGain[];
+  equipLegacyWill: (willId: string | null) => void;
+  claimLegacyScroll: (memorialId: string, discipleId: string, skillId: string) => void;
+  claimHighTierRelic: (memorialId: string, sourceTreasureId: string) => void;
+  claimHighTierHeir: (memorialId: string, heirDiscipleId: string) => void;
   canResume: () => boolean;
   wipeSaveForNewGame: () => void;
 }
@@ -87,6 +99,7 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
   selectedDiscipleId: null,
   selectedBuilding: null,
   vaultOpen: false,
+  memorialOpen: false,
 
   adoptSave: (next) => {
     writeSave(next);
@@ -96,7 +109,7 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
   startNewGame: (options) => {
     const save = createInitialSave(undefined, options);
     writeSave(save);
-    set({ save, selectedDiscipleId: null, selectedBuilding: null, vaultOpen: false });
+    set({ save, selectedDiscipleId: null, selectedBuilding: null, vaultOpen: false, memorialOpen: false });
     gameBus.emit({ type: 'SAVE_CREATED', value: Object.keys(save.disciples).length });
     get().pushToast('宗门新立，问心始于此卷');
   },
@@ -149,6 +162,7 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
   openDisciplePanel: (discipleId) => set({ selectedDiscipleId: discipleId }),
   openBuildingPanel: (buildingId) => set({ selectedBuilding: buildingId }),
   setVaultOpen: (open) => set({ vaultOpen: open }),
+  setMemorialOpen: (open) => set({ memorialOpen: open }),
 
   recruit: (candidateId) => {
     const save = get().save;
@@ -365,10 +379,59 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
     return (settlementEvent?.data?.traitGains as SettlementTraitGain[] | undefined) ?? [];
   },
 
+  equipLegacyWill: (willId) => {
+    const save = get().save;
+    if (!save) return;
+    const result = setActiveLegacyWillFn(save, willId);
+    if (!result.ok) {
+      get().pushToast(result.reason ?? '更换遗志失败', 'warn');
+      return;
+    }
+    get().adoptSave(result.nextSave);
+    get().pushToast(result.summary ?? '已更换宗门遗志');
+  },
+
+  claimLegacyScroll: (memorialId, discipleId, skillId) => {
+    const save = get().save;
+    if (!save) return;
+    const result = claimLegacyScrollFn(save, memorialId, discipleId, skillId);
+    if (!result.ok) {
+      get().pushToast(result.reason ?? '承传功玉简失败', 'warn');
+      return;
+    }
+    get().adoptSave(result.nextSave);
+    gameBus.emit({ type: 'SKILL_UPGRADED', unitId: discipleId, label: skillId, value: result.nextSave.disciples[discipleId]?.skillLevels[skillId] ?? 1 });
+    get().pushToast(result.summary ?? '已承先贤传功');
+  },
+
+  claimHighTierRelic: (memorialId, sourceTreasureId) => {
+    const save = get().save;
+    if (!save) return;
+    const result = claimHighTierRelicFn(save, memorialId, sourceTreasureId);
+    if (!result.ok) {
+      get().pushToast(result.reason ?? '铭刻本命遗物失败', 'warn');
+      return;
+    }
+    get().adoptSave(result.nextSave);
+    get().pushToast(result.summary ?? '已铭刻本命遗物');
+  },
+
+  claimHighTierHeir: (memorialId, heirDiscipleId) => {
+    const save = get().save;
+    if (!save) return;
+    const result = claimHighTierHeirFn(save, memorialId, heirDiscipleId);
+    if (!result.ok) {
+      get().pushToast(result.reason ?? '传承师徒薪火失败', 'warn');
+      return;
+    }
+    get().adoptSave(result.nextSave);
+    get().pushToast(result.summary ?? '已传承师徒薪火');
+  },
+
   canResume: () => hasSave(),
 
   wipeSaveForNewGame: () => {
     clearSave();
-    set({ save: null });
+    set({ save: null, memorialOpen: false });
   },
 });

@@ -22,6 +22,7 @@ import { InkAssetImage } from '../../../ui/primitives/InkAssetImage';
 import { Tooltip } from '../../../ui/primitives/Tooltip';
 import { ELEMENT_LABELS } from '../../../core/constants/taxonomy.constants';
 import { BuildingUpgradeCard } from '../../../ui/widgets/BuildingUpgradeCard';
+import { findAvailableLegacyScroll } from '../../../modules/sect/BuildingService';
 
 const DRAG_MIME = 'application/x-wxmj-disciple';
 
@@ -29,6 +30,7 @@ const DRAG_MIME = 'application/x-wxmj-disciple';
 export function LibraryPanel(): JSX.Element {
   const save = useGameStore((state) => state.save);
   const learnSkill = useGameStore((state) => state.learnSkill);
+  const claimLegacyScroll = useGameStore((state) => state.claimLegacyScroll);
   const upgradeSkill = useGameStore((state) => state.upgradeSkill);
   const upgradeLibraryTrack = useGameStore((state) => state.upgradeLibraryTrack);
   const pushToast = useGameStore((state) => state.pushToast);
@@ -288,7 +290,7 @@ export function LibraryPanel(): JSX.Element {
               </div>
 
               <div className="library-group-title" style={{ marginTop: 10 }}>
-                未学技能 · {learnCost} 灵石
+                未学技能 · {learnCost} 灵石（传功玉简五折）
               </div>
               {unlearnedSkills.length === 0 ? (
                 <div className="ink-muted">本系技能已全部掌握</div>
@@ -296,8 +298,11 @@ export function LibraryPanel(): JSX.Element {
                 <div className="library-skill-icon-grid">
                   {unlearnedSkills.map((skill) => {
                     const full = disciple.learnedSkillIds.length >= 6;
-                    const short = stones < learnCost;
-                    const pres = describeSkillEffects(skill, 1, casterCtx);
+                    const legacyOption = findAvailableLegacyScroll(save, disciple.id, skill.id);
+                    const skillCost = legacyOption ? legacyOption.cost : learnCost;
+                    const short = stones < skillCost;
+                    const inheritLevel = legacyOption?.inheritedLevel ?? 1;
+                    const pres = describeSkillEffects(skill, inheritLevel, casterCtx);
                     const iconKey = getSkillAssetKey(skill.id);
 
                     const tooltipContent = (
@@ -308,15 +313,22 @@ export function LibraryPanel(): JSX.Element {
                         <div className="ink-skill-tooltip-pos">
                           <SkillSlotDiagram skill={skill} showText />
                         </div>
+                        {legacyOption && (
+                          <div style={{ color: '#8a6a2a', fontWeight: 600 }}>
+                            传功玉简：五折 {legacyOption.cost} 灵石 · 直承 Lv.{legacyOption.inheritedLevel}
+                          </div>
+                        )}
                         {pres.fullLines.map((line) => (
                           <div key={line}>{line}</div>
                         ))}
                         {full ? (
                           <div className="ink-skill-tooltip-warn">已学技能栏已满（6/6）</div>
                         ) : short ? (
-                          <div className="ink-skill-tooltip-warn">灵石不足（参悟需 {learnCost}）</div>
+                          <div className="ink-skill-tooltip-warn">灵石不足（参悟需 {skillCost}）</div>
                         ) : (
-                          <div style={{ color: '#2b5b7a', fontWeight: 600 }}>点击图标参悟 · {learnCost} 灵石</div>
+                          <div style={{ color: '#2b5b7a', fontWeight: 600 }}>
+                            点击图标{legacyOption ? '承传功玉简' : '参悟'} · {skillCost} 灵石
+                          </div>
                         )}
                       </div>
                     );
@@ -325,7 +337,7 @@ export function LibraryPanel(): JSX.Element {
                       <Tooltip
                         key={skill.id}
                         placement="top"
-                        title={`${skill.name} · 未习`}
+                        title={`${skill.name} · ${legacyOption ? '传功玉简' : '未习'}`}
                         content={tooltipContent}
                       >
                         <button
@@ -333,11 +345,17 @@ export function LibraryPanel(): JSX.Element {
                           className={`ink-skill-icon-btn library-skill-icon-btn standby el-${skill.element}`}
                           data-ui-id={`library.learn-${skill.id}`}
                           disabled={full || short}
-                          aria-label={`参悟 ${skill.name}`}
-                          onClick={() => learnSkill(disciple.id, skill.id)}
+                          aria-label={`${legacyOption ? '承传功玉简 ' : '参悟 '}${skill.name}`}
+                          onClick={() => {
+                            if (legacyOption) {
+                              claimLegacyScroll(legacyOption.memorialId, disciple.id, skill.id);
+                            } else {
+                              learnSkill(disciple.id, skill.id);
+                            }
+                          }}
                         >
                           {iconKey && <InkAssetImage assetKey={iconKey} fit="cover" transparent hideLabel className="skill-icon-img" />}
-                          <span className="skill-corner-badge is-unlearned">未习</span>
+                          <span className="skill-corner-badge is-unlearned">{legacyOption ? '玉简' : '未习'}</span>
                         </button>
                       </Tooltip>
                     );

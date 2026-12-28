@@ -455,7 +455,7 @@ function applyStatusEffects(
   const skillElement = skill.element;
   const casterTraitFlags = unitTraitFlags(state, caster);
   const casterHasTreasure = (flag: string): boolean => unitHasTreasureFlag(state, caster, flag);
-  const healMultiplier = casterTraitFlags.includes('heal_bonus_18') ? 1.18 : 1;
+  const healMultiplier = (casterTraitFlags.includes('heal_bonus_18') ? 1.18 : 1) * (casterStats.healMultiplier ?? 1);
   let controlRefunded = false;
   const cleansedTargets = new Set<string>();
   // 敌向技能携带 heal/shield 时，治疗/护盾对象回施法者，且只施加一次（不按敌人数重复）

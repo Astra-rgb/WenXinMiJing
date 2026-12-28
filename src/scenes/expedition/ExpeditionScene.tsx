@@ -54,7 +54,7 @@ const NODE_ICON: Record<MapNode['type'], string> = {
 
 const NODE_LABEL: Record<MapNode['type'], string> = {
   start: '入画口',
-  battle: '妖氛',
+  battle: '妖袭',
   miniboss: '煞敌',
   elite: '镇境大妖·碎石魔猿',
   chest: '古匣',

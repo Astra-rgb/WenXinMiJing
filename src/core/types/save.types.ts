@@ -7,6 +7,7 @@ import type {
   ForgeUpgradeTrackId,
   LibraryUpgradeTrackId,
   MeditationActivityId,
+  MemorialRecord,
 } from './common.types';
 import type { TutorialState } from '../../modules/tutorial/TutorialSystem';
 
@@ -43,6 +44,10 @@ export interface GameSave {
   rngSeed: number;
   /** 新手引导状态；旧存档无此字段 */
   tutorial?: TutorialState;
+  /** 宗门英灵殿先贤录（旧存档缺省视为空） */
+  memorials?: MemorialRecord[];
+  /** 全宗门唯一生效的遗志印记 ID（缺省/空视为未挂载） */
+  activeLegacyWillId?: string | null;
 }
 
 export interface SaveMigration {

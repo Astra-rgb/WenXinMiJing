@@ -35,6 +35,11 @@ import {
 import { SKILLS } from '../../data/tables/skills.table';
 import { getTrait, type TraitPolarity } from '../../data/tables/traits.table';
 import { syncDisciplePanel } from '../stats/AttributeAggregator';
+import {
+  claimLegacyScroll,
+  getLegacyScrollInheritedLevel,
+  getLegacyScrollLearnCost,
+} from './MemorialService';
 
 export interface BuildingResult {
   nextSave: GameSave;
@@ -185,6 +190,38 @@ export function forgeDisciple(save: GameSave, discipleId: string, attr: ForgeAtt
   return { nextSave, ok: true, cost };
 }
 
+export interface LegacyScrollOption {
+  memorialId: string;
+  cost: number;
+  inheritedLevel: number;
+}
+
+/** 为指定弟子与技能寻找可用的传功玉简（同五行、未领取、未学会） */
+export function findAvailableLegacyScroll(
+  save: GameSave,
+  discipleId: string,
+  skillId: string,
+): LegacyScrollOption | null {
+  const disciple = save.disciples[discipleId];
+  if (!disciple) return null;
+  const skill = SKILLS[skillId];
+  if (!skill || skill.element !== disciple.element) return null;
+  if (disciple.learnedSkillIds.includes(skillId)) return null;
+  const cost = getLegacyScrollLearnCost(save);
+  for (const record of save.memorials ?? []) {
+    const scroll = record.legacyScroll;
+    if (!scroll || scroll.claimed) continue;
+    if (record.element !== disciple.element) continue;
+    if (!scroll.skillIds.includes(skillId)) continue;
+    return {
+      memorialId: record.id,
+      cost,
+      inheritedLevel: getLegacyScrollInheritedLevel(scroll.skillLevels[skillId]),
+    };
+  }
+  return null;
+}
+
 export function learnSkill(save: GameSave, discipleId: string, skillId: string): BuildingResult {
   const disciple = save.disciples[discipleId];
   if (!disciple || !SKILLS[skillId]) return { nextSave: save, ok: false, reason: '弟子或技能不存在' };
@@ -192,6 +229,17 @@ export function learnSkill(save: GameSave, discipleId: string, skillId: string):
   if (disciple.learnedSkillIds.includes(skillId)) return { nextSave: save, ok: false, reason: '已学会该技能' };
   if (disciple.learnedSkillIds.length >= 6) return { nextSave: save, ok: false, reason: '技能栏已满' };
   if (SKILLS[skillId].element !== disciple.element) return { nextSave: save, ok: false, reason: '只能学习本系技能' };
+  // 有可用传功玉简时统一走 claimLegacyScroll：5 折费用并继承 max(1, floor(原级/2)) 级
+  const legacyOption = findAvailableLegacyScroll(save, discipleId, skillId);
+  if (legacyOption) {
+    const legacyResult = claimLegacyScroll(save, legacyOption.memorialId, discipleId, skillId);
+    return {
+      nextSave: legacyResult.nextSave,
+      ok: legacyResult.ok,
+      ...(legacyResult.reason !== undefined ? { reason: legacyResult.reason } : {}),
+      ...(legacyResult.cost !== undefined ? { cost: legacyResult.cost } : {}),
+    };
+  }
   const cost = getLibraryLearnCost(normalizeLibraryUpgrades(save).learnDiscount);
   if (save.spiritStones < cost) return { nextSave: save, ok: false, reason: '灵石不足', cost };
   const nextSave = cloneSave(save);

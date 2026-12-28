@@ -24,6 +24,7 @@ import type {
   EngineResult,
   ExpeditionTier,
   GameEvent,
+  LegacyWillRef,
 } from '../../core/types/common.types';
 import { removeItemFromBackpack, countItem } from '../items/BackpackManager';
 import { POTION_IDS, DiscipleEntity } from '../disciples/DiscipleEntity';
@@ -168,6 +169,7 @@ export function createCombatState(
   rngState: number,
   initialBackpack?: BackpackSlot[],
   tier: ExpeditionTier = 'outer',
+  activeLegacyWill: LegacyWillRef | null = null,
 ): EngineResult<CombatState> {
   const events: GameEvent[] = [];
   let rng = rngState;
@@ -180,7 +182,7 @@ export function createCombatState(
   partyOrder.slice(0, 4).forEach((discipleId, index) => {
     const disciple = byId.get(discipleId);
     if (!disciple) return;
-    const entity = new DiscipleEntity(disciple, (index + 1) as CombatUnit['position']);
+    const entity = new DiscipleEntity(disciple, (index + 1) as CombatUnit['position'], activeLegacyWill);
     const entityStats = entity.getStats();
     let unit = entity.toCombatUnit((index + 1) as CombatUnit['position']);
     if ((entityStats.traitFlags ?? []).includes('entry_dao_heart_minus_30')) {

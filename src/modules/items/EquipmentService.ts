@@ -1,6 +1,7 @@
 import type { GameSave } from '../../core/types/save.types';
+import type { QualityTier } from '../../core/types/common.types';
 import { canEquipTreasure } from '../../core/utils/validator';
-import { TREASURE_TIER_BY_ID, TREASURES } from '../../data/tables/treasures.table';
+import { getBaseTreasureId, getTreasure, getTreasureTier } from '../../data/tables/treasures.table';
 import { syncDisciplePanel } from '../stats/AttributeAggregator';
 
 export interface EquipResult {
@@ -35,10 +36,23 @@ export function equipTreasure(
 ): EquipResult {
   const disciple = save.disciples[discipleId];
   if (!disciple) return { nextSave: save, ok: false, reason: '弟子不存在' };
-  if (treasureId !== null && !TREASURES[treasureId]) return { nextSave: save, ok: false, reason: '法宝不存在' };
+  if (treasureId !== null && !getTreasure(treasureId)) return { nextSave: save, ok: false, reason: '法宝不存在' };
 
   const checkSlots = disciple.treasureIds.map((id, idx) => (idx === slotIndex ? null : id));
-  const check = canEquipTreasure(checkSlots, treasureId, treasureId ? TREASURE_TIER_BY_ID[treasureId] : undefined, TREASURE_TIER_BY_ID);
+  if (treasureId !== null) {
+    const candidateBaseId = getBaseTreasureId(treasureId);
+    if (checkSlots.some((id) => id !== null && getBaseTreasureId(id) === candidateBaseId)) {
+      return { nextSave: save, ok: false, reason: '同一弟子不可装备同名法宝' };
+    }
+  }
+  const tierLookup: Record<string, QualityTier> = {};
+  for (const id of [...checkSlots, treasureId]) {
+    if (!id) continue;
+    const tier = getTreasureTier(id);
+    if (tier) tierLookup[id] = tier;
+  }
+  const candidateTier = treasureId ? getTreasureTier(treasureId) : undefined;
+  const check = canEquipTreasure(checkSlots, treasureId, candidateTier, tierLookup);
   if (!check.ok) return { nextSave: save, ok: false, reason: check.reason };
 
   if (treasureId !== null && !save.inventoryTreasureIds.includes(treasureId)) {

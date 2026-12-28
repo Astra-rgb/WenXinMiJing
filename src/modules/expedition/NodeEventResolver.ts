@@ -26,6 +26,7 @@ import { increaseMiasma, getMiasmaTier } from './MiasmaSystem';
 import { pickExpeditionEvent } from './EventResolver';
 import { resolveDiscipleObsession } from '../../data/tables/obsessions.table';
 import { getDaoHeartPhase } from '../disciples/DaoHeartSystem';
+import { recordFallenDisciples } from '../sect/MemorialService';
 
 export interface MoveResult {
   expedition: ExpeditionState;
@@ -442,6 +443,25 @@ function cloneSaveDeep(save: GameSave): GameSave {
     ),
     recruitPool: save.recruitPool.slice(),
     inventoryTreasureIds: save.inventoryTreasureIds.slice(),
+    ...(save.memorials
+      ? {
+          memorials: save.memorials.map((record) => ({
+            ...record,
+            equippedTreasureIds: record.equippedTreasureIds.slice(),
+            realmPerksAtDeath: record.realmPerksAtDeath.slice(),
+            ...(record.legacyScroll
+              ? {
+                  legacyScroll: {
+                    ...record.legacyScroll,
+                    skillIds: record.legacyScroll.skillIds.slice(),
+                    skillLevels: { ...record.legacyScroll.skillLevels },
+                  },
+                }
+              : {}),
+            ...(record.legacyWill ? { legacyWill: { ...record.legacyWill } } : {}),
+          })),
+        }
+      : {}),
     activeExpedition: save.activeExpedition
       ? {
           ...save.activeExpedition,
@@ -519,9 +539,21 @@ function applyCombatOutcome(save: GameSave, combat: CombatState, rngState = save
   eventRelicIds: string[];
 } {
   let rng = rngState >>> 0;
-  const nextSave = cloneSaveDeep(save);
+  let nextSave = cloneSaveDeep(save);
   const expedition = nextSave.activeExpedition;
   if (!expedition) return { nextSave, isFinalBossVictory: false, rngState: rng, eventRelicIds: [] };
+  // 关键顺序：先为阵亡弟子入碑快照生前法宝，再执行清空 treasureIds / 标记 dead
+  const fallenIds = combat.units
+    .filter((unit) => unit.originalFaction === 'player' && !unit.isAtDeathsDoor && unit.hp <= 0)
+    .map((unit) => unit.sourceId)
+    .filter((sourceId) => Boolean(nextSave.disciples[sourceId]));
+  if (fallenIds.length > 0) {
+    nextSave = recordFallenDisciples(nextSave, fallenIds, {
+      deathTier: expedition.tier,
+      deathTurn: combat.round,
+      isTutorial: expedition.isTutorial === true,
+    });
+  }
   const currentNode = expedition.nodes[expedition.currentNodeId];
   const pendingEventReward = expedition.pendingEventReward ?? null;
   expedition.pendingEventReward = null;

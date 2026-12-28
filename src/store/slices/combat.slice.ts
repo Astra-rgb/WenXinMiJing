@@ -16,6 +16,7 @@ import { syncCombatOutcomeWithLoot } from '../../modules/expedition/NodeEventRes
 import { addItemToBackpack, resolveMaxSlots } from '../../modules/items/BackpackManager';
 import { OUTER_BOSS_NODE_ID } from '../../data/levels/outer.level';
 import type { SettlementTraitGain } from '../../modules/sect/SettlementService';
+import { getActiveLegacyWill } from '../../modules/sect/MemorialService';
 import { isTutorialActive, setTutorialStateStep } from '../../modules/tutorial/TutorialSystem';
 
 export interface SettlementSummary {
@@ -281,7 +282,16 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
       get().pushToast('编队为空，无法接战', 'warn');
       return;
     }
-    const created = createCombatState(party, alivePartyOrder, kind, expedition.miasma, save.rngSeed, expedition.backpack, expedition.tier);
+    const created = createCombatState(
+      party,
+      alivePartyOrder,
+      kind,
+      expedition.miasma,
+      save.rngSeed,
+      expedition.backpack,
+      expedition.tier,
+      getActiveLegacyWill(save),
+    );
     const resolved = isTestEnv ? resolveEnemyTurns(created.nextState, created.rngState, created.events) : { state: created.nextState, rngState: created.rngState };
     set({
       combat: resolved.state,
