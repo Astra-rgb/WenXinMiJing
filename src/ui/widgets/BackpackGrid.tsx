@@ -110,7 +110,7 @@ export function BackpackGrid({
         const clickable = canUse || canDiscard || isWardOrbUsable;
         const className = `ink-slot ink-bag-slot${tierClass}${isPotion || isWardOrb ? ' actionable' : canDiscard ? ' actionable' : ' readonly'}${disabled ? ' disabled' : ''} kind-${slot.kind}`;
         const iconKey = getItemAssetKey(slot.itemId) ?? getTreasureAssetKey(slot.itemId);
-        const tooltipBody = `${content}${interactive && onDiscard ? `；${discardHint}` : ''}`;
+        const tooltipBody = `${content}${interactive && onDiscard && !isWardOrbUsable && !isPotion ? `；${discardHint}` : ''}`;
 
         return (
           <Tooltip

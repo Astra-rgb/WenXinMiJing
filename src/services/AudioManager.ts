@@ -115,6 +115,9 @@ export const PRELOAD_SFX_KINDS: readonly SfxKind[] = [
   'death',
 ];
 
+const INSTALLED_SFX_SET = new Set<SfxKind>(PRELOAD_SFX_KINDS);
+const INSTALLED_BGM_SET = new Set<BgmTrackId>(['title_sect', 'expedition', 'combat_normal', 'combat_boss']);
+
 const BGM_FALLBACK: Partial<Record<BgmTrackId, BgmTrackId>> = {
   expedition_deep: 'expedition',
   combat_boss: 'combat_normal',
@@ -358,8 +361,10 @@ class AudioManager {
     const cached = this.bgmUrlCache.get(track);
     if (cached) return cached;
     const pending = (async (): Promise<string | null> => {
-      const own = await this.probeAudioUrl(`assets/audio/bgm/${track}`);
-      if (own) return own;
+      if (INSTALLED_BGM_SET.has(track)) {
+        const own = await this.probeAudioUrl(`assets/audio/bgm/${track}`);
+        if (own) return own;
+      }
       const fallback = BGM_FALLBACK[track];
       if (fallback) return this.resolveBgmUrl(fallback);
       return null;
@@ -608,6 +613,7 @@ class AudioManager {
   }
 
   private loadSfxBuffer(kind: SfxKind, ctx: AudioContext): Promise<AudioBuffer | null> {
+    if (!INSTALLED_SFX_SET.has(kind)) return Promise.resolve(null);
     const existing = this.sfxLoads.get(kind);
     if (existing) return existing;
     const pending = (async (): Promise<AudioBuffer | null> => {

@@ -1039,4 +1039,43 @@ describe('SPEC-065：序章执念、墨障显式锁与首局 Toast', () => {
     expect(save.activeExpedition?.nodes[PROLOGUE_NODE_IDS.daoheart].unlocked).toBe(true);
     expect(save.tutorial?.step).toBe('prologue_daoheart');
   });
+
+  it('序章墨障防软锁：行囊中破障珠不可丢弃；若旧存档停在墨障且无珠则自动自愈清障', () => {
+    store().startNewGame({ tutorial: true });
+    const base = store().save!;
+    const exp = base.activeExpedition!;
+    const atMiasmaWithOrb: GameSave = {
+      ...base,
+      tutorial: { active: true, skipped: false, step: 'prologue_miasma', unlockTourIndex: 0 },
+      activeExpedition: {
+        ...exp,
+        currentNodeId: PROLOGUE_NODE_IDS.miasma,
+        miasma: 60,
+        backpack: [{ itemId: 'ward_orb', kind: 'ward_orb', quantity: 1 }],
+        nodes: {
+          ...exp.nodes,
+          [PROLOGUE_NODE_IDS.battle1]: { ...exp.nodes[PROLOGUE_NODE_IDS.battle1], visited: true, unlocked: true, cleared: true },
+          [PROLOGUE_NODE_IDS.miasma]: { ...exp.nodes[PROLOGUE_NODE_IDS.miasma], visited: true, unlocked: true, cleared: false },
+          [PROLOGUE_NODE_IDS.daoheart]: { ...exp.nodes[PROLOGUE_NODE_IDS.daoheart], unlocked: false },
+        },
+      },
+    };
+    useGameStore.setState({ save: atMiasmaWithOrb, scene: 'expedition_map' });
+    store().discardSlot(0);
+    expect(store().save!.activeExpedition?.backpack).toHaveLength(1);
+    expect(store().toasts.some((toast) => toast.text.includes('序章破障珠不可丢弃'))).toBe(true);
+
+    // 模拟已被旧版本丢弃破障珠卡死的存档：useWardOrbNow 自动补珠并清障解锁问心
+    const softlocked: GameSave = {
+      ...atMiasmaWithOrb,
+      activeExpedition: { ...atMiasmaWithOrb.activeExpedition!, backpack: [] },
+    };
+    useGameStore.setState({ save: softlocked, scene: 'expedition_map' });
+    store().useWardOrbNow();
+    const healed = store().save!;
+    expect(healed.activeExpedition?.miasma).toBe(35);
+    expect(healed.activeExpedition?.nodes[PROLOGUE_NODE_IDS.miasma].cleared).toBe(true);
+    expect(healed.activeExpedition?.nodes[PROLOGUE_NODE_IDS.daoheart].unlocked).toBe(true);
+    expect(healed.tutorial?.step).toBe('prologue_daoheart');
+  });
 });

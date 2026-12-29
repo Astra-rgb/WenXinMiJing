@@ -536,7 +536,20 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
   useWardOrbNow: () => {
     const save = get().save;
     if (!save?.activeExpedition) return;
-    const result = useWardOrb(save.activeExpedition);
+    let workingExp = save.activeExpedition;
+    // 软锁自愈：若序章停在墨障节点未清障且背包已无破障珠，自动补回 1 颗以便正常清障
+    if (
+      workingExp.isPrologueFlashback
+      && workingExp.currentNodeId === PROLOGUE_NODE_IDS.miasma
+      && !workingExp.nodes[PROLOGUE_NODE_IDS.miasma]?.cleared
+      && !workingExp.backpack.some((slot) => slot.itemId === 'ward_orb' && slot.quantity > 0)
+    ) {
+      workingExp = {
+        ...workingExp,
+        backpack: [...workingExp.backpack, { itemId: 'ward_orb', kind: 'ward_orb', quantity: 1 }],
+      };
+    }
+    const result = useWardOrb(workingExp);
     if (!result.ok) {
       get().pushToast('行囊中已无破障珠', 'warn');
       return;
@@ -574,6 +587,11 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
   discardSlot: (slotIndex) => {
     const save = get().save;
     if (!save?.activeExpedition) return;
+    const slot = save.activeExpedition.backpack[slotIndex];
+    if (save.activeExpedition.isPrologueFlashback && slot?.itemId === 'ward_orb') {
+      get().pushToast('序章破障珠不可丢弃，点击即可清障', 'warn');
+      return;
+    }
     get().adoptSave({ ...save, activeExpedition: discardBackpackSlot(save.activeExpedition, slotIndex) });
   },
 

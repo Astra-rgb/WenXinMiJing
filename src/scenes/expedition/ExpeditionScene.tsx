@@ -352,7 +352,12 @@ export function ExpeditionScene(): JSX.Element {
 
   const handleMove = (node: MapNode): void => {
     if (node.id === expedition.currentNodeId) return;
-    if (expedition.isPrologueFlashback && !node.unlocked) return;
+    if (expedition.isPrologueFlashback && !node.unlocked) {
+      if (currentNode?.nextIds.includes(node.id)) {
+        useGameStore.getState().pushToast('请先使用「破障珠」震散墨障，再行前往', 'warn');
+      }
+      return;
+    }
     // 杀戮尖塔式单向推进：只可前往当前节点直连的前方节点；未直连的前方节点点击可切换路线预览
     if (!currentNode?.nextIds.includes(node.id)) {
       if (futureReachableSet.has(node.id)) {
@@ -555,7 +560,7 @@ export function ExpeditionScene(): JSX.Element {
               <div key={layer} className={`ink-map-layer${isTerminal ? ' is-terminal' : ''}`}>
                 {layerNodes.map((node, idx) => {
                   const isCurrent = node.id === expedition.currentNodeId;
-                  const isNext = !isCurrent && nextReachableSet.has(node.id);
+                  const isNext = !isCurrent && nextReachableSet.has(node.id) && (!prologueFlashback || node.unlocked);
                   const isFuture = !isCurrent && !isNext && futureReachableSet.has(node.id);
                   const isAbandoned = !isCurrent && !node.visited && !futureReachableSet.has(node.id);
                   const isPreviewed = previewNodeSet.has(node.id);
@@ -701,9 +706,15 @@ export function ExpeditionScene(): JSX.Element {
                   slots={backpack}
                   maxSlots={maxSlots}
                   interactive
+                  onUseWardOrb={useWardOrbNow}
+                  miasma={expedition.miasma}
                   onDiscard={(index) => {
                     const slot = backpack[index];
                     if (!slot) return;
+                    if (prologueFlashback && slot.itemId === 'ward_orb') {
+                      useGameStore.getState().pushToast('序章破障珠不可丢弃，点击即可清障', 'warn');
+                      return;
+                    }
                     const risky = slot.kind === 'relic' || slot.kind === 'treasure';
                     if (risky) {
                       requestConfirm({

@@ -586,7 +586,8 @@ body,
 
 .ink-seal.has-art {
   border-color: transparent;
-  background: transparent;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #bd4235 0%, #983026 100%);
   border-image-source: var(--ink-asset-btn-seal);
   border-image-slice: 64 fill;
   border-image-width: 18px;
@@ -4184,22 +4185,26 @@ body,
 /* 敌方意图预告与名牌可读性 */
 .ink-intent-pill {
   position: absolute;
-  top: -30px;
+  top: -34px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 5;
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  padding: 3px 9px;
+  justify-content: center;
+  gap: 2px 4px;
+  max-width: 196px;
+  padding: 2px 7px;
   border: 1px solid rgba(140, 42, 33, 0.55);
-  border-radius: 999px;
+  border-radius: 12px;
   background: rgba(252, 246, 238, 0.96);
   color: var(--ink-text);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
-  line-height: 1.4;
-  white-space: nowrap;
+  line-height: 1.35;
+  text-align: center;
+  white-space: normal;
   box-shadow: 0 2px 6px rgba(24, 20, 14, 0.18);
   pointer-events: auto;
   cursor: help;
@@ -11881,9 +11886,9 @@ body,
   margin-top: 8px;
 }
 
-/* 战斗中「出招」提示条：顶部靠左，标题与说明分两行避免长文案挤压 */
+/* 战斗中「出招」提示条：顶部靠左且避开顶栏，标题与说明分两行避免长文案挤压 */
 .tutorial-coach-card.is-combat-hint {
-  top: 68px;
+  top: 84px;
   left: 20px;
   right: auto;
   width: auto;

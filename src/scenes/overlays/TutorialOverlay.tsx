@@ -227,7 +227,7 @@ function resolveCoach(
       scene: SCENE_IDS.expeditionMap,
       placement: 'page-top',
       title: '第二幕 · 破障清墨',
-      body: '墨障骤浓至 60。点击顶部「破障珠」震散浊墨，清障后「问心」自现。',
+      body: '墨障骤浓至 60。点击顶部或行囊中的「破障珠」震散浊墨，清障后「问心」自现。',
       selector: '.expedition-topbar-actions .ink-btn',
     };
   }
@@ -237,7 +237,7 @@ function resolveCoach(
       scene: SCENE_IDS.expeditionMap,
       placement: 'page-top',
       title: '第三幕 · 问心',
-      body: '沈青崖残血蒙尘、谢无尘通明在侧。点击「问心」迎战蚀心妖兽，体悟蒙尘与护道。',
+      body: '点击「问心」踏入险境：此战沈青崖将陷入残血蒙尘、谢无尘通明在侧，体悟蒙尘与护道。',
       selector: `[data-node-id="${PROLOGUE_NODE_IDS.daoheart}"]`,
     };
   }

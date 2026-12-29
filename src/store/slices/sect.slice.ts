@@ -229,8 +229,25 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
   continueGame: () => {
     const loaded = loadSave();
     if (!loaded) return false;
-    set({ save: loaded });
-    if (loaded.activeExpedition) {
+    let nextLoaded = loaded;
+    const exp = loaded.activeExpedition;
+    if (
+      exp?.isPrologueFlashback
+      && exp.currentNodeId === 'pro_miasma'
+      && !exp.nodes['pro_miasma']?.cleared
+      && !exp.backpack.some((slot) => slot.itemId === 'ward_orb' && slot.quantity > 0)
+    ) {
+      nextLoaded = {
+        ...loaded,
+        activeExpedition: {
+          ...exp,
+          backpack: [...exp.backpack, { itemId: 'ward_orb', kind: 'ward_orb', quantity: 1 }],
+        },
+      };
+      writeSave(nextLoaded);
+    }
+    set({ save: nextLoaded });
+    if (nextLoaded.activeExpedition) {
       get().pushToast('续行秘境：行囊与迷障已复原');
     }
     return true;
