@@ -51,7 +51,7 @@ function buildAncestor(
     ...base,
     id: config.id,
     name: config.name,
-    level: 2,
+    level: 6,
     exp: 0,
     daoHeart: config.daoHeart,
     recoveryTurnsLeft: 0,
@@ -193,7 +193,14 @@ export function buildPostPrologueSectSave(
     rngSeed: rng,
     tutorial: options.skipped
       ? skipTutorialState()
-      : { active: true, skipped: false, step: 'sect_open_courtyard', unlockTourIndex: 0 },
+      : {
+        active: true,
+        skipped: false,
+        step: 'sect_open_courtyard',
+        unlockTourIndex: 0,
+        pendingBuildingGuides: [],
+        guidedBuildings: [],
+      },
     memorials: [ancestorMemorial],
     activeLegacyWillId: null,
     unlockedBuildings: options.skipped ? fullUnlocked : ['courtyard'],

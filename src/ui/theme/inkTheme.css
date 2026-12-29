@@ -13221,3 +13221,47 @@ body,
     transform: none;
   }
 }
+
+/* ---------- SPEC-062 主次按钮层级与五殿引导链接按钮 ---------- */
+.story-prologue-actions {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.story-prologue-skip-link,
+.tutorial-skip-link {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 4px 2px;
+  font-family: var(--font-serif);
+  font-size: var(--type-caption);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--ink-text-muted);
+  opacity: 0.78;
+  cursor: pointer;
+  transition: color var(--dur-normal) var(--ink-ease), opacity var(--dur-normal) var(--ink-ease);
+}
+
+.story-prologue-skip-link:hover,
+.tutorial-skip-link:hover {
+  color: var(--ink-text-soft);
+  opacity: 1;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.story-prologue-skip-link:focus-visible,
+.tutorial-skip-link:focus-visible {
+  outline: 2px solid var(--ink-cinnabar);
+  outline-offset: 2px;
+  border-radius: var(--ink-radius-sm);
+}
+
+.story-prologue-actions .vermilion-seal-btn {
+  min-width: 116px;
+}

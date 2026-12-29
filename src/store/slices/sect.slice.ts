@@ -51,6 +51,8 @@ import {
 import {
   advanceTutorialState,
   advanceUnlockTourState,
+  completeBuildingGuide as completeBuildingGuideFn,
+  enqueueBuildingGuides,
   getUnlockedBuildings,
   isInPrologueFlashback,
   setTutorialStateStep,
@@ -86,6 +88,8 @@ export interface SectSlice {
   setQuestOpen: (open: boolean) => void;
   claimQuestReward: (questId: QuestId) => void;
   markQuestVolumeSeen: (volumeId: QuestVolumeId) => void;
+  /** 完成当前殿堂的使用引导（「明白了」按钮或面板内实操成功后自动调用） */
+  completeBuildingGuide: (buildingId: BuildingId) => void;
 
   recruit: (candidateId: string) => void;
   upgradeBuilding: (buildingId: BuildingId) => void;
@@ -110,6 +114,13 @@ export interface SectSlice {
   claimHighTierHeir: (memorialId: string, heirDiscipleId: string) => void;
   canResume: () => boolean;
   wipeSaveForNewGame: () => void;
+}
+
+function markBuildingGuideDone(save: GameSave, buildingId: BuildingId): GameSave {
+  if (!save.tutorial) return save;
+  const nextTutorial = completeBuildingGuideFn(save.tutorial, buildingId);
+  if (!nextTutorial || nextTutorial === save.tutorial) return save;
+  return { ...save, tutorial: nextTutorial };
 }
 
 export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
@@ -258,6 +269,14 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
     if (nextSave !== save) get().adoptSave(nextSave);
   },
 
+  completeBuildingGuide: (buildingId) => {
+    const save = get().save;
+    if (!save?.tutorial) return;
+    const nextTutorial = completeBuildingGuideFn(save.tutorial, buildingId);
+    if (!nextTutorial || nextTutorial === save.tutorial) return;
+    get().adoptSave({ ...save, tutorial: nextTutorial });
+  },
+
   recruit: (candidateId) => {
     const save = get().save;
     if (!save) return;
@@ -277,6 +296,14 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
     }
     const unlockSync = syncUnlockedBuildings(nextSave);
     if (unlockSync.newlyUnlocked.length > 0) nextSave = unlockSync.nextSave;
+    // 五殿随殿开随殿教：前院招新结束后先提示查看弟子与佩戴古宗信物，再排入新解锁殿堂
+    const guideTargets: BuildingId[] = [];
+    if (finishedGuide) guideTargets.push('courtyard');
+    guideTargets.push(...unlockSync.newlyUnlocked);
+    if (guideTargets.length > 0 && nextSave.tutorial) {
+      const queuedTutorial = enqueueBuildingGuides(nextSave.tutorial, guideTargets);
+      if (queuedTutorial && queuedTutorial !== nextSave.tutorial) nextSave = { ...nextSave, tutorial: queuedTutorial };
+    }
     get().adoptSave(nextSave);
     gameBus.emit({ type: 'RECRUIT', unitId: candidateId });
     get().pushToast('已收入内门');
@@ -305,7 +332,7 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
       get().pushToast(result.reason ?? '强化失败', 'warn');
       return;
     }
-    get().adoptSave(result.nextSave);
+    get().adoptSave(markBuildingGuideDone(result.nextSave, 'forge'));
     gameBus.emit({ type: 'BUILDING_UPGRADED', label: `forge:${attr}`, unitId: discipleId });
     get().pushToast(attr === 'spirit' ? '灵力淬体已成' : '气血淬体已成');
   },
@@ -331,7 +358,7 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
       get().pushToast(result.reason ?? '学习失败', 'warn');
       return;
     }
-    get().adoptSave(result.nextSave);
+    get().adoptSave(markBuildingGuideDone(result.nextSave, 'library'));
     gameBus.emit({ type: 'SKILL_UPGRADED', unitId: discipleId, label: skillId, value: 1 });
     get().pushToast('已参悟新技');
   },
@@ -344,8 +371,9 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
       get().pushToast(result.reason ?? '升级失败', 'warn');
       return;
     }
-    get().adoptSave(result.nextSave);
-    gameBus.emit({ type: 'SKILL_UPGRADED', unitId: discipleId, label: skillId, value: result.nextSave.disciples[discipleId].skillLevels[skillId] });
+    const nextSave = markBuildingGuideDone(result.nextSave, 'library');
+    get().adoptSave(nextSave);
+    gameBus.emit({ type: 'SKILL_UPGRADED', unitId: discipleId, label: skillId, value: nextSave.disciples[discipleId].skillLevels[skillId] });
   },
 
   upgradeLibraryTrack: (track) => {
@@ -382,7 +410,7 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
       get().pushToast(result.reason ?? '静心失败', 'warn');
       return;
     }
-    get().adoptSave(result.nextSave);
+    get().adoptSave(markBuildingGuideDone(result.nextSave, 'meditation'));
     get().pushToast('已入蒲团，返程结算时恢复道心');
   },
 
@@ -407,7 +435,7 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
       get().pushToast(result.reason ?? '戒律院办理失败', 'warn');
       return;
     }
-    get().adoptSave(result.nextSave);
+    get().adoptSave(markBuildingGuideDone(result.nextSave, 'discipline'));
     get().pushToast(action === 'remove' ? '已入戒断室，性格已消除' : '已入自律室，性格已固化金印');
   },
 
@@ -460,7 +488,12 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
     get().pushToast(result.summaryText, result.succeeded ? undefined : 'warn');
     const unlockSync = syncUnlockedBuildings(result.nextSave);
     if (unlockSync.newlyUnlocked.length > 0) {
-      get().adoptSave(unlockSync.nextSave);
+      let unlockedSave = unlockSync.nextSave;
+      if (unlockedSave.tutorial) {
+        const queued = enqueueBuildingGuides(unlockedSave.tutorial, unlockSync.newlyUnlocked);
+        if (queued && queued !== unlockedSave.tutorial) unlockedSave = { ...unlockedSave, tutorial: queued };
+      }
+      get().adoptSave(unlockedSave);
       for (const id of unlockSync.newlyUnlocked) get().pushToast(BUILDING_UNLOCK_TOASTS[id]);
     }
     return result.succeeded;
@@ -480,13 +513,18 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
     const save = get().save;
     if (!save) return [];
     const result = settleExpedition(save, outcome);
-    get().adoptSave(result.nextState);
+    let nextSave = result.nextState;
     gameBus.emitAll(result.events);
     const settlementEvent = result.events.find((event) => event.type === 'SETTLEMENT');
     const newlyUnlocked = settlementEvent?.data?.newlyUnlockedBuildings as BuildingId[] | undefined;
     if (newlyUnlocked?.length) {
+      if (nextSave.tutorial) {
+        const queued = enqueueBuildingGuides(nextSave.tutorial, newlyUnlocked);
+        if (queued && queued !== nextSave.tutorial) nextSave = { ...nextSave, tutorial: queued };
+      }
       for (const id of newlyUnlocked) get().pushToast(BUILDING_UNLOCK_TOASTS[id]);
     }
+    get().adoptSave(nextSave);
     return (settlementEvent?.data?.traitGains as SettlementTraitGain[] | undefined) ?? [];
   },
 
