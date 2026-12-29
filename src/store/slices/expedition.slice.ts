@@ -1,4 +1,4 @@
-import type { EncounterKind, ExpeditionTier, MapNode, SelectableObjectiveType } from '../../core/types/common.types';
+import type { BackpackSlot, EncounterKind, ExpeditionTier, MapNode, SelectableObjectiveType } from '../../core/types/common.types';
 import type { StoreSlice } from '../useGameStore';
 import { gameBus } from '../../core/events/EventBus';
 import { ITEM_PRICES } from '../../core/constants/economy.constants';
@@ -15,11 +15,12 @@ import {
   type CampChoice,
   type ChestChoice,
 } from '../../modules/expedition/NodeEventResolver';
-import { generateOuterMap } from '../../modules/expedition/MapGenerator';
+import { generateOuterMap, PROLOGUE_NODE_CHAIN, PROLOGUE_NODE_IDS } from '../../modules/expedition/MapGenerator';
 import { resolveExpeditionEventChoice } from '../../modules/expedition/EventResolver';
 import type { ExpeditionEventId } from '../../data/tables/events.table';
 import { getMiasmaTier, initialMiasmaForTier, useWardOrb } from '../../modules/expedition/MiasmaSystem';
 import { isTutorialPreUnlock, setTutorialStateStep } from '../../modules/tutorial/TutorialSystem';
+import { PROLOGUE_XIE_WUCHEN_ID } from '../../modules/tutorial/PrologueBuilder';
 import { OUTER_LEVEL } from '../../data/levels/outer.level';
 import type { PendingLootItem } from './combat.slice';
 
@@ -166,10 +167,6 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
       return false;
     }
     let nextSave = result.nextSave;
-    if (tutorialMode) {
-      const nextTutorial = setTutorialStateStep(nextSave.tutorial, 'map_overview');
-      if (nextTutorial) nextSave = { ...nextSave, tutorial: nextTutorial };
-    }
     get().adoptSave(nextSave);
     set({ bountyPromptOpen: false });
     gameBus.emit({ type: 'SAVE_CREATED' });
@@ -183,6 +180,9 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
     const expedition = save.activeExpedition;
     const targetNode = expedition.nodes[nodeId];
     if (!targetNode) return;
+    const isPrologue = expedition.isPrologueFlashback === true;
+    // 序章线性画卷：未解锁节点不可强闯（需先完成前一幕清障）
+    if (isPrologue && !targetNode.unlocked && !bypassAdjacency) return;
     const isNewNode = !targetNode.visited;
     const isChest = targetNode.type === 'chest';
     const result = moveToMapNode(expedition, save.disciples, nodeId, save.rngSeed, {
@@ -191,14 +191,56 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
       deferChestChoice: true,
     });
     const moved = result.nextState;
+    let movedExpedition = moved.expedition;
+    let movedDisciples = { ...save.disciples, ...moved.disciples };
+    let nextTutorial = save.tutorial;
+    let triggeredEncounter:
+      | 'none' | 'normal' | 'miniboss' | 'elite' | 'ambush' | 'tutorial_boss'
+      | 'prologue_1' | 'prologue_3' | 'prologue_boss' = moved.triggeredEncounter;
+    let prologueToast: string | null = null;
+    if (isPrologue && PROLOGUE_NODE_CHAIN.includes(nodeId)) {
+      const nodes = { ...movedExpedition.nodes };
+      // 序章闪回不经由迷障侵蚀道心，保留先贤初始道心刻度（谢无尘问心幕保持通明）
+      for (const id of movedExpedition.partyOrder) {
+        const before = save.disciples[id];
+        const after = movedDisciples[id];
+        if (before && after) movedDisciples[id] = { ...after, daoHeart: before.daoHeart };
+      }
+      if (nodeId === PROLOGUE_NODE_IDS.battle1) {
+        triggeredEncounter = 'prologue_1';
+        nextTutorial = setTutorialStateStep(nextTutorial, 'prologue_battle_1');
+      } else if (nodeId === PROLOGUE_NODE_IDS.miasma) {
+        // 第 2 幕：迷障骤升至 60（三档·浓障），行囊确保 1 颗破障珠，等待亲手清障
+        const backpack: BackpackSlot[] = movedExpedition.backpack.map((slot) => ({ ...slot }));
+        const orbSlot = backpack.find((slot) => slot.itemId === 'ward_orb');
+        if (orbSlot) orbSlot.quantity = Math.max(orbSlot.quantity, 1);
+        else backpack.push({ itemId: 'ward_orb', kind: 'ward_orb', quantity: 1 });
+        movedExpedition = { ...movedExpedition, nodes, miasma: 60, backpack };
+        triggeredEncounter = 'none';
+        nextTutorial = setTutorialStateStep(nextTutorial, 'prologue_miasma');
+        prologueToast = '墨障骤起（迷障 60），使用破障珠清障开路';
+      } else if (nodeId === PROLOGUE_NODE_IDS.daoheart) {
+        movedExpedition = { ...movedExpedition, nodes };
+        const xie = movedDisciples[PROLOGUE_XIE_WUCHEN_ID];
+        if (xie) movedDisciples = { ...movedDisciples, [PROLOGUE_XIE_WUCHEN_ID]: { ...xie, daoHeart: Math.max(xie.daoHeart, 100) } };
+        triggeredEncounter = 'prologue_3';
+        nextTutorial = setTutorialStateStep(nextTutorial, 'prologue_daoheart');
+      } else if (nodeId === PROLOGUE_NODE_IDS.sealBoss) {
+        movedExpedition = { ...movedExpedition, nodes };
+        triggeredEncounter = 'prologue_boss';
+        nextTutorial = setTutorialStateStep(nextTutorial, 'prologue_seal_boss');
+      }
+    }
     const nextSave = {
       ...save,
-      disciples: { ...save.disciples, ...moved.disciples },
-      activeExpedition: moved.expedition,
+      disciples: movedDisciples,
+      activeExpedition: movedExpedition,
       rngSeed: result.rngState >>> 0,
+      ...(nextTutorial ? { tutorial: nextTutorial } : {}),
     };
     get().adoptSave(nextSave);
     gameBus.emitAll(result.events);
+    if (prologueToast) get().pushToast(prologueToast);
     if (isChest) {
       const chestEvent = result.events.find((event) => event.type === 'CHEST_OPENED');
       if (chestEvent) {
@@ -225,10 +267,13 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
         return;
       }
     }
-    if (moved.triggeredEncounter === 'elite') get().startCombat('elite');
-    else if (moved.triggeredEncounter === 'tutorial_boss') get().startCombat('tutorial_boss');
-    else if (moved.triggeredEncounter === 'miniboss') get().startCombat('miniboss');
-    else if (moved.triggeredEncounter === 'normal' || moved.triggeredEncounter === 'ambush') get().startCombat('normal');
+    if (triggeredEncounter === 'prologue_1') get().startCombat('prologue_1');
+    else if (triggeredEncounter === 'prologue_3') get().startCombat('prologue_3');
+    else if (triggeredEncounter === 'prologue_boss') get().startCombat('prologue_boss');
+    else if (triggeredEncounter === 'elite') get().startCombat('elite');
+    else if (triggeredEncounter === 'tutorial_boss') get().startCombat('tutorial_boss');
+    else if (triggeredEncounter === 'miniboss') get().startCombat('miniboss');
+    else if (triggeredEncounter === 'normal' || triggeredEncounter === 'ambush') get().startCombat('normal');
   },
 
   chooseChestOption: (choice) => {
@@ -302,7 +347,11 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
       get().pushToast(result.reason ?? '奇遇结算失败', 'warn');
       return false;
     }
-    get().adoptSave(result.nextSave);
+    // 奇遇成功结算计数（卷宗「画中寻机」判定依据）
+    get().adoptSave({
+      ...result.nextSave,
+      eventsResolvedCount: (result.nextSave.eventsResolvedCount ?? 0) + 1,
+    });
     gameBus.emitAll(result.events);
     if (result.pendingLoot) {
       const items: PendingLootItem[] = result.pendingLoot.items.map((item, index) => ({
@@ -450,8 +499,28 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
       get().pushToast('行囊中已无破障珠', 'warn');
       return;
     }
-    get().adoptSave({ ...save, activeExpedition: result.nextState });
-    gameBus.emit({ type: 'MIASMA_CHANGED', value: result.nextState.miasma });
+    let nextExpedition = result.nextState;
+    let nextTutorial = save.tutorial;
+    let clearedPrologueMiasma = false;
+    if (nextExpedition.isPrologueFlashback && nextExpedition.currentNodeId === PROLOGUE_NODE_IDS.miasma) {
+      const miasmaNode = nextExpedition.nodes[PROLOGUE_NODE_IDS.miasma];
+      if (miasmaNode && !miasmaNode.cleared) {
+        const nodes = { ...nextExpedition.nodes };
+        nodes[PROLOGUE_NODE_IDS.miasma] = { ...miasmaNode, cleared: true };
+        const daoheartNode = nodes[PROLOGUE_NODE_IDS.daoheart];
+        if (daoheartNode) nodes[PROLOGUE_NODE_IDS.daoheart] = { ...daoheartNode, unlocked: true, revealed: true };
+        nextExpedition = { ...nextExpedition, nodes };
+        nextTutorial = setTutorialStateStep(nextTutorial, 'prologue_daoheart');
+        clearedPrologueMiasma = true;
+      }
+    }
+    get().adoptSave({
+      ...save,
+      activeExpedition: nextExpedition,
+      ...(nextTutorial ? { tutorial: nextTutorial } : {}),
+    });
+    gameBus.emit({ type: 'MIASMA_CHANGED', value: nextExpedition.miasma });
+    if (clearedPrologueMiasma) get().pushToast('墨障已散，问心古道显现');
   },
 
   swapRoster: (indexA, indexB) => {

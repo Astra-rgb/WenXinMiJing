@@ -34,6 +34,7 @@ const SPEED_CYCLE: readonly (1 | 1.5 | 2)[] = [1, 1.5, 2];
 
 function nameOfUnit(unit: CombatUnit, rosterNames: Record<string, string>): string {
   if (unit.isHeartDemonProjection) return `【心魔·${getObsession(unit.obsessionId).name}】`;
+  if (unit.displayNameOverride) return unit.displayNameOverride;
   if (unit.faction === 'enemy' && unit.originalFaction === 'enemy') return monsterNameOf(unit.sourceId);
   return rosterNames[unit.sourceId] ?? '无名弟子';
 }

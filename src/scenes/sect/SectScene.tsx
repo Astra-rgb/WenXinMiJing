@@ -17,14 +17,14 @@ import { ForgePanel } from './panels/ForgePanel';
 import { LibraryPanel } from './panels/LibraryPanel';
 import { VaultDrawer } from './panels/VaultDrawer';
 import { MemorialDrawer } from './panels/MemorialDrawer';
+import { QuestDrawer } from './panels/QuestDrawer';
 import { hasPendingMemorialAction } from '../../modules/sect/MemorialService';
+import { hasQuestBadge } from '../../modules/quest/QuestSystem';
 import { SCENE_IDS } from '../../core/constants/scene.constants';
 import { BgmControl } from '../../ui/widgets/BgmControl';
 import { getUnlockedBuildings } from '../../modules/tutorial/TutorialSystem';
 
 const BUILDING_ORDER: readonly BuildingId[] = ['meditation', 'discipline', 'library', 'forge', 'courtyard'];
-/** 建筑解锁巡礼顺序（与 TutorialOverlay 的 sect_unlock_tour 文案一一对应） */
-const UNLOCK_TOUR_ORDER: readonly BuildingId[] = ['meditation', 'library', 'forge', 'discipline'];
 
 const DEV = import.meta.env.DEV;
 
@@ -96,6 +96,8 @@ export function SectScene(): JSX.Element {
   const setVaultOpen = useGameStore((state) => state.setVaultOpen);
   const memorialOpen = useGameStore((state) => state.memorialOpen);
   const setMemorialOpen = useGameStore((state) => state.setMemorialOpen);
+  const questOpen = useGameStore((state) => state.questOpen);
+  const setQuestOpen = useGameStore((state) => state.setQuestOpen);
   const setPaused = useGameStore((state) => state.setPaused);
   const setGlossaryOpen = useGameStore((state) => state.setGlossaryOpen);
   const setDebugOpen = useGameStore((state) => state.setDebugOpen);
@@ -129,11 +131,8 @@ export function SectScene(): JSX.Element {
   const emptyCount = Math.max(0, cap - roster.length);
   const unlockedBuildings = getUnlockedBuildings(save);
   const visibleBuildings = BUILDING_ORDER.filter((id) => unlockedBuildings.includes(id));
-  const unlockTourBuilding: BuildingId | null = save.tutorial?.active && save.tutorial.step === 'sect_unlock_tour'
-    ? UNLOCK_TOUR_ORDER[save.tutorial.unlockTourIndex ?? 0] ?? UNLOCK_TOUR_ORDER[0]
-    : null;
   const devPreviewId = DEV && editorOpen && previewHover ? editingBuildingId : null;
-  const activeHighlightId = hoveredId ?? unlockTourBuilding ?? devPreviewId;
+  const activeHighlightId = hoveredId ?? devPreviewId;
   const handlesOn = DEV && editorOpen && showHandles;
   const editingCfg = sect.buildings[editingBuildingId];
 
@@ -378,6 +377,15 @@ export function SectScene(): JSX.Element {
               )}
               <button
                 type="button"
+                className={`ink-btn ink-btn-bar sect-quest-btn${questOpen ? ' active' : ''}`}
+                data-ui-id="sect.btn-quest"
+                onClick={() => setQuestOpen(!questOpen)}
+              >
+                卷宗
+                {hasQuestBadge(save) && <span className="quest-badge-dot" aria-label="卷宗有可领赏或未阅新卷" />}
+              </button>
+              <button
+                type="button"
                 className={`ink-btn ink-btn-bar sect-memorial-btn${memorialOpen ? ' active' : ''}`}
                 data-ui-id="sect.btn-memorial"
                 onClick={() => setMemorialOpen(!memorialOpen)}
@@ -397,7 +405,6 @@ export function SectScene(): JSX.Element {
             <div className="sect-bottom-center" data-ui-id="sect.expedition-cta">
               <VermilionSealButton
                 onClick={() => {
-                  if (save.tutorial?.step === 'sect_go_expedition') advanceTutorial('sect_go_expedition');
                   setScene(SCENE_IDS.expeditionPrep);
                 }}
               >
@@ -423,6 +430,7 @@ export function SectScene(): JSX.Element {
           {/* 建筑弹窗与单个浮层约束在地图区内；弟子面板与宝库同时打开时由全舞台并排容器接管 */}
           {selectedBuilding && <BuildingModal buildingId={selectedBuilding} />}
           {memorialOpen && <MemorialDrawer onClose={() => setMemorialOpen(false)} />}
+          {questOpen && <QuestDrawer onClose={() => setQuestOpen(false)} />}
           {!(selectedDiscipleId && vaultOpen) && (
             <>
               {selectedDiscipleId && <DisciplePanel discipleId={selectedDiscipleId} embedded />}

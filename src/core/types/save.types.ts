@@ -9,6 +9,8 @@ import type {
   MeditationActivityId,
   MemorialRecord,
 } from './common.types';
+import type { BuildingId } from '../../data/tables/buildings.table';
+import type { QuestProgressState } from '../../data/tables/quests.table';
 import type { TutorialState } from '../../modules/tutorial/TutorialSystem';
 
 /** 当轮各档秘境确定性通关奖励：固定通关灵石与指定法宝 */
@@ -48,6 +50,14 @@ export interface GameSave {
   memorials?: MemorialRecord[];
   /** 全宗门唯一生效的遗志印记 ID（缺省/空视为未挂载） */
   activeLegacyWillId?: string | null;
+  /** 五卷问心卷宗进度（旧存档缺省视为未领赏、未阅卷） */
+  questProgress?: QuestProgressState;
+  /** 痛点分步开殿已解锁殿堂（旧存档缺省视为 5 殿全开） */
+  unlockedBuildings?: BuildingId[];
+  /** 是否已看过终局合笔落款演出 */
+  endingSeen?: boolean;
+  /** 累计已结算的秘境奇遇次数 */
+  eventsResolvedCount?: number;
 }
 
 export interface SaveMigration {

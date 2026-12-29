@@ -2,24 +2,42 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { useGameStore } from '../../src/store/useGameStore';
 import { SAVE_STORAGE_KEY, clearSave, loadSave, writeSave } from '../../src/services/SaveService';
 import {
+  LEGACY_TUTORIAL_STEPS,
   TUTORIAL_STEP_ORDER,
   advanceTutorialState,
-  advanceUnlockTourState,
   createInitialTutorialState,
   getUnlockedBuildings,
+  isInPrologueFlashback,
   isTutorialActive,
   isTutorialPreUnlock,
   nextTutorialStep,
   setTutorialStateStep,
   skipTutorialState,
+  type TutorialState,
 } from '../../src/modules/tutorial/TutorialSystem';
-import { TUTORIAL_NODE_IDS, generateTutorialMap } from '../../src/modules/expedition/MapGenerator';
-import { buildEncounter, TUTORIAL_BOSS_HP_MULS } from '../../src/modules/enemies/EncounterBuilder';
-import { createCombatState } from '../../src/modules/combat/CombatEngine';
-import { createInitialSave, startExpedition } from '../../src/modules/sect/SectManager';
-import { settleExpedition } from '../../src/modules/sect/SettlementService';
-import { moveToMapNode, resolveChestChoice, syncCombatOutcomeWithLoot } from '../../src/modules/expedition/NodeEventResolver';
-import type { CombatState, CombatUnit } from '../../src/core/types/common.types';
+import {
+  PROLOGUE_ANCESTOR_NAME,
+  PROLOGUE_HEIRLOOM_TREASURE_ID,
+  PROLOGUE_INTRO_LINES,
+  PROLOGUE_SEAL_OUTRO_LINES,
+  PROLOGUE_XIE_WUCHEN_ID,
+  buildPostPrologueSectSave,
+  createPrologueInitialSave,
+} from '../../src/modules/tutorial/PrologueBuilder';
+import { PROLOGUE_NODE_CHAIN, PROLOGUE_NODE_IDS, generateTutorialMap } from '../../src/modules/expedition/MapGenerator';
+import {
+  PROLOGUE_1_HP_MULS,
+  PROLOGUE_3_HP_MULS,
+  PROLOGUE_BOSS_DISPLAY_NAME,
+  PROLOGUE_BOSS_HP_MULS,
+  TUTORIAL_BOSS_HP_MULS,
+  buildEncounter,
+} from '../../src/modules/enemies/EncounterBuilder';
+import { moveToMapNode } from '../../src/modules/expedition/NodeEventResolver';
+import { createInitialSave } from '../../src/modules/sect/SectManager';
+import { BUILDING_UNLOCK_TOASTS } from '../../src/modules/quest/QuestSystem';
+import { INITIAL_SPIRIT_STONES } from '../../src/core/constants/economy.constants';
+import { SPIRIT_ROOT_RANGES } from '../../src/core/constants/taxonomy.constants';
 import type { GameSave } from '../../src/core/types/save.types';
 
 class MemoryStorage {
@@ -71,59 +89,70 @@ function freshBeforeEach(): void {
     selectedDiscipleId: null,
     selectedBuilding: null,
     vaultOpen: false,
+    memorialOpen: false,
+    questOpen: false,
     save: null,
+    toasts: [],
   });
 }
 
-function tutorialSaveWithExpedition(seed = 20261212): { save: GameSave; partyIds: string[] } {
-  const base = createInitialSave(seed, { tutorial: true });
-  const partyIds = Object.keys(base.disciples);
-  const started = startExpedition(base, 'outer', partyIds, [], 'battle_hardened', { isTutorial: true });
-  expect(started.ok).toBe(true);
-  return { save: started.nextSave, partyIds };
+function forceVictoryAndFinish(): void {
+  const combat = store().combat;
+  expect(combat).not.toBeNull();
+  useGameStore.setState({ combat: { ...combat!, outcome: 'victory' } });
+  store().finishCombat();
 }
 
-const mkUnit = (
-  unitId: string,
-  sourceId: string,
-  faction: 'player' | 'enemy',
-  position: 1 | 2 | 3 | 4,
-): CombatUnit => ({
-  unitId,
-  sourceId,
-  faction,
-  originalFaction: faction,
-  position,
-  element: 'metal',
-  spiritRootValue: 50,
-  hp: faction === 'player' ? 100 : 0,
-  maxHp: 100,
-  deathDoorResist: 65,
-  shield: 0,
-  isAtDeathsDoor: false,
-  ap: 7,
-  maxAp: 7,
-  skillCooldowns: {},
-  potionCooldowns: {},
-  daoHeart: 0,
-  lockedEnlightenmentId: null,
-  hasTriggeredDustyChain: false,
-  hasTriggeredBrokenChain: false,
-  scarecrowUsedInRun: false,
-  statuses: [],
-});
+/** 直接快进到序章第 4 幕封魔台并开战（不依赖前 3 幕战斗细节） */
+function startPrologueBossCombat(): void {
+  store().startNewGame({ tutorial: true });
+  const base = store().save!;
+  const exp = base.activeExpedition!;
+  useGameStore.setState({
+    save: {
+      ...base,
+      tutorial: { active: true, skipped: false, step: 'prologue_seal_boss', unlockTourIndex: 0 },
+      activeExpedition: {
+        ...exp,
+        currentNodeId: PROLOGUE_NODE_IDS.sealBoss,
+        nodes: Object.fromEntries(
+          Object.entries(exp.nodes).map(([id, node]) => [
+            id,
+            { ...node, unlocked: true, visited: id === PROLOGUE_NODE_IDS.sealBoss ? true : node.visited },
+          ]),
+        ),
+      },
+    },
+  });
+  store().startCombat('prologue_boss');
+  expect(store().combat?.encounterKind).toBe('prologue_boss');
+}
 
-describe('SPEC-048：新手引导状态机与建筑解锁判定', () => {
-  it('TutorialSystem 纯函数：初始状态、步进、显式设步、解锁巡礼与跳过', () => {
-    expect(TUTORIAL_STEP_ORDER[0]).toBe('sect_open_courtyard');
-    expect(TUTORIAL_STEP_ORDER[TUTORIAL_STEP_ORDER.length - 1]).toBe('completed');
-    expect(TUTORIAL_STEP_ORDER).toHaveLength(15);
-
+describe('SPEC-061：序章引导状态机与节点常量', () => {
+  it('TutorialStep 9 步顺序、初始态、序章判定与建筑解锁', () => {
+    expect(TUTORIAL_STEP_ORDER).toEqual([
+      'prologue_intro',
+      'prologue_battle_1',
+      'prologue_miasma',
+      'prologue_daoheart',
+      'prologue_seal_boss',
+      'prologue_seal_outro',
+      'sect_open_courtyard',
+      'sect_recruit_disciple',
+      'completed',
+    ]);
+    expect(TUTORIAL_STEP_ORDER).toHaveLength(9);
     const initial = createInitialTutorialState();
-    expect(initial).toEqual({ active: true, skipped: false, step: 'sect_open_courtyard', unlockTourIndex: 0 });
+    expect(initial).toEqual({ active: true, skipped: false, step: 'prologue_intro', unlockTourIndex: 0 });
+
+    expect(nextTutorialStep('prologue_intro')).toBe('prologue_battle_1');
+    expect(nextTutorialStep('prologue_battle_1')).toBe('prologue_miasma');
+    expect(nextTutorialStep('prologue_miasma')).toBe('prologue_daoheart');
+    expect(nextTutorialStep('prologue_daoheart')).toBe('prologue_seal_boss');
+    expect(nextTutorialStep('prologue_seal_boss')).toBe('prologue_seal_outro');
+    expect(nextTutorialStep('prologue_seal_outro')).toBe('sect_open_courtyard');
     expect(nextTutorialStep('sect_open_courtyard')).toBe('sect_recruit_disciple');
-    expect(nextTutorialStep('combat_cast_skill')).toBe('sect_unlock_tour');
-    expect(nextTutorialStep('sect_unlock_tour')).toBe('completed');
+    expect(nextTutorialStep('sect_recruit_disciple')).toBe('completed');
     expect(nextTutorialStep('completed')).toBe('completed');
 
     expect(isTutorialActive(undefined)).toBe(false);
@@ -131,290 +160,465 @@ describe('SPEC-048：新手引导状态机与建筑解锁判定', () => {
     expect(isTutorialPreUnlock({ tutorial: initial })).toBe(true);
     expect(getUnlockedBuildings({ tutorial: initial })).toEqual(['courtyard']);
 
-    const unlockedStep = setTutorialStateStep(initial, 'sect_unlock_tour');
-    expect(unlockedStep?.step).toBe('sect_unlock_tour');
-    expect(isTutorialActive({ tutorial: unlockedStep })).toBe(true);
-    expect(isTutorialPreUnlock({ tutorial: unlockedStep })).toBe(false);
-    expect(getUnlockedBuildings({ tutorial: unlockedStep })).toEqual(['meditation', 'discipline', 'library', 'forge', 'courtyard']);
-    expect(getUnlockedBuildings(undefined)).toEqual(['meditation', 'discipline', 'library', 'forge', 'courtyard']);
+    const sealOutro = setTutorialStateStep(initial, 'prologue_seal_outro');
+    expect(isTutorialPreUnlock({ tutorial: sealOutro })).toBe(true);
+    expect(getUnlockedBuildings({ tutorial: sealOutro })).toEqual(['courtyard']);
+
+    const sectStep = setTutorialStateStep(initial, 'sect_open_courtyard');
+    expect(isTutorialActive({ tutorial: sectStep })).toBe(true);
+    expect(isTutorialPreUnlock({ tutorial: sectStep })).toBe(false);
+    // 残宗阶段缺省不再锁建筑；实际由 unlockedBuildings 承载 SPEC-060 分步开殿
+    expect(getUnlockedBuildings({ tutorial: sectStep })).toEqual(['meditation', 'discipline', 'library', 'forge', 'courtyard']);
+    expect(getUnlockedBuildings({ tutorial: sectStep, unlockedBuildings: ['courtyard'] })).toEqual(['courtyard']);
     expect(getUnlockedBuildings({ tutorial: skipTutorialState() })).toEqual(['meditation', 'discipline', 'library', 'forge', 'courtyard']);
 
-    expect(advanceTutorialState(undefined)).toBeUndefined();
-    const unchanged = advanceTutorialState(initial, 'sect_inspect_disciple');
-    expect(unchanged).toBe(initial);
-    expect(advanceTutorialState(initial, 'sect_open_courtyard')?.step).toBe('sect_recruit_disciple');
-    expect(advanceTutorialState(initial)?.step).toBe('sect_recruit_disciple');
-    const completed = skipTutorialState();
-    expect(advanceTutorialState(completed)?.step).toBe('completed');
+    expect(isInPrologueFlashback({ tutorial: initial })).toBe(true);
+    expect(isInPrologueFlashback({ tutorial: sectStep })).toBe(false);
+    expect(isInPrologueFlashback({ tutorial: skipTutorialState() })).toBe(false);
+    expect(isInPrologueFlashback({
+      tutorial: { active: false, skipped: false, step: 'completed' },
+      activeExpedition: { isPrologueFlashback: true } as GameSave['activeExpedition'],
+    })).toBe(true);
 
-    expect(setTutorialStateStep(undefined, 'map_overview')).toBeUndefined();
-    expect(setTutorialStateStep(initial, 'sect_unlock_tour', 2)).toEqual({
+    expect(advanceTutorialState(undefined)).toBeUndefined();
+    const unchanged = advanceTutorialState(initial, 'prologue_seal_boss');
+    expect(unchanged).toEqual(initial);
+    expect(advanceTutorialState(initial)?.step).toBe('prologue_battle_1');
+    expect(advanceTutorialState(initial, 'prologue_intro')?.step).toBe('prologue_battle_1');
+    expect(advanceTutorialState({ active: true, skipped: false, step: 'sect_recruit_disciple' }, 'sect_recruit_disciple'))
+      .toEqual({ active: false, skipped: false, step: 'completed', unlockTourIndex: 4 });
+    expect(advanceTutorialState({ active: true, skipped: true, step: 'sect_recruit_disciple' }, 'sect_recruit_disciple'))
+      .toEqual({ active: false, skipped: true, step: 'completed', unlockTourIndex: 4 });
+
+    expect(setTutorialStateStep(undefined, 'prologue_miasma')).toBeUndefined();
+    expect(setTutorialStateStep(initial, 'prologue_miasma', 2)).toEqual({
       active: true,
       skipped: false,
-      step: 'sect_unlock_tour',
+      step: 'prologue_miasma',
       unlockTourIndex: 2,
     });
-
-    expect(advanceUnlockTourState(undefined)).toBeUndefined();
-    const t1 = advanceUnlockTourState(initial);
-    expect(t1?.unlockTourIndex).toBe(1);
-    const t2 = advanceUnlockTourState(t1);
-    expect(t2?.unlockTourIndex).toBe(2);
-    const t3 = advanceUnlockTourState(t2);
-    expect(t3?.unlockTourIndex).toBe(3);
-    const done = advanceUnlockTourState(t3);
-    expect(done).toEqual({ active: false, skipped: false, step: 'completed', unlockTourIndex: 4 });
-    expect(isTutorialActive({ tutorial: done })).toBe(false);
-
     expect(skipTutorialState()).toEqual({ active: false, skipped: true, step: 'completed', unlockTourIndex: 4 });
-  });
-});
-
-describe('SPEC-048：教学初始存档与单线序章地图', () => {
-  it('createInitialSave 无参保持 4 名弟子且无 tutorial 字段；教学模式 3 名金/水/火弟子 + 土系前排', () => {
-    const legacy = createInitialSave(2024);
-    expect(Object.keys(legacy.disciples)).toHaveLength(4);
-    expect('tutorial' in legacy).toBe(false);
-    expect(Object.values(legacy.disciples).map((disciple) => disciple.element)).toEqual(['metal', 'wood', 'water', 'fire']);
-
-    const tutorial = createInitialSave(2024, { tutorial: true });
-    expect(Object.keys(tutorial.disciples)).toHaveLength(3);
-    expect(Object.values(tutorial.disciples).map((disciple) => disciple.element)).toEqual(['metal', 'water', 'fire']);
-    expect(tutorial.tutorial).toEqual({ active: true, skipped: false, step: 'sect_open_courtyard', unlockTourIndex: 0 });
-    expect(tutorial.recruitPool).toHaveLength(3);
-    expect(tutorial.recruitPool[0].element).toBe('earth');
-    expect(tutorial.recruitPool[0].spiritRootValue).toBeGreaterThan(0);
-    expect(tutorial.recruitPool.map((disciple) => disciple.element)).toEqual(['earth', 'metal', 'wood']);
-    // 首名弟子同样带玄阶保底选项创建（避免随机落入空值）
-    expect(Object.values(tutorial.disciples)[0].spiritRootValue).toBeGreaterThan(0);
+    expect(LEGACY_TUTORIAL_STEPS).toContain('sect_unlock_tour');
+    expect(LEGACY_TUTORIAL_STEPS).toContain('map_visit_chest');
+    expect(LEGACY_TUTORIAL_STEPS).toContain('combat_ap_and_skills');
   });
 
-  it('generateTutorialMap 生成严格单线 5 节点（层 0..4、lane 1、revealed）', () => {
+  it('generateTutorialMap / generatePrologueMap：5 节点单线（n0 → 初阵 → 墨障 → 问心 → 封魔）', () => {
     const map = generateTutorialMap();
-    expect(Object.keys(map)).toEqual(['n0', 'tut_chest', 'tut_shop', 'tut_camp', 'tut_boss']);
-    expect(TUTORIAL_NODE_IDS).toEqual({ start: 'n0', chest: 'tut_chest', shop: 'tut_shop', camp: 'tut_camp', boss: 'tut_boss' });
-    expect(map.n0).toMatchObject({ layer: 0, lane: 1, type: 'start', nextIds: ['tut_chest'], visited: true, unlocked: true, revealed: true });
-    expect(map.tut_chest).toMatchObject({ layer: 1, lane: 1, type: 'chest', nextIds: ['tut_shop'], visited: false, unlocked: true, revealed: true });
-    expect(map.tut_shop).toMatchObject({ layer: 2, lane: 1, type: 'shop', nextIds: ['tut_camp'], visited: false, unlocked: false, revealed: true });
-    expect(map.tut_camp).toMatchObject({ layer: 3, lane: 1, type: 'camp', nextIds: ['tut_boss'], visited: false, unlocked: false, revealed: true });
-    expect(map.tut_boss).toMatchObject({ layer: 4, lane: 1, type: 'elite', nextIds: [], visited: false, unlocked: false, revealed: true });
-    for (const node of Object.values(map)) expect(node.cleared).toBe(false);
-  });
-
-  it('startExpedition 教学选项：单线地图、miasma 15、clearRewardStones 300 与 isTutorial 标记', () => {
-    const { save } = tutorialSaveWithExpedition();
-    const expedition = save.activeExpedition!;
-    expect(expedition.isTutorial).toBe(true);
-    expect(expedition.objectiveType).toBe('slay_elite');
-    expect(expedition.objectiveRewardTreasureId).toBeUndefined();
-    expect(expedition.miasma).toBe(15);
-    expect(expedition.clearRewardStones).toBe(300);
-    expect(Object.keys(expedition.nodes)).toEqual(['n0', 'tut_chest', 'tut_shop', 'tut_camp', 'tut_boss']);
-    expect(expedition.currentNodeId).toBe('n0');
-    expect(expedition.partyOrder).toHaveLength(3);
-    expect(save.completedRunsByTier.outer).toBe(0);
+    expect(PROLOGUE_NODE_IDS).toEqual({
+      start: 'n0',
+      battle1: 'pro_battle_1',
+      miasma: 'pro_miasma',
+      daoheart: 'pro_daoheart',
+      sealBoss: 'pro_seal_boss',
+    });
+    expect(PROLOGUE_NODE_CHAIN).toEqual(['n0', 'pro_battle_1', 'pro_miasma', 'pro_daoheart', 'pro_seal_boss']);
+    expect(Object.keys(map)).toEqual(['n0', 'pro_battle_1', 'pro_miasma', 'pro_daoheart', 'pro_seal_boss']);
+    expect(map.n0).toMatchObject({ layer: 0, lane: 1, type: 'start', nextIds: ['pro_battle_1'], visited: true, unlocked: true, revealed: true });
+    expect(map.pro_battle_1).toMatchObject({ layer: 1, lane: 1, type: 'battle', nextIds: ['pro_miasma'], visited: false, unlocked: true, revealed: true });
+    expect(map.pro_miasma).toMatchObject({ layer: 2, lane: 1, type: 'battle', nextIds: ['pro_daoheart'], visited: false, unlocked: false, revealed: true });
+    expect(map.pro_daoheart).toMatchObject({ layer: 3, lane: 1, type: 'battle', nextIds: ['pro_seal_boss'], visited: false, unlocked: false, revealed: true });
+    expect(map.pro_seal_boss).toMatchObject({ layer: 4, lane: 1, type: 'elite', nextIds: [], visited: false, unlocked: false, revealed: true });
   });
 });
 
-describe('SPEC-048：试炼首领阵与教学宝箱免伏击', () => {
-  it('buildEncounter tutorial_boss 固定三怪且按 0.75/0.7/0.7 缩放；CombatEngine 敌方攻击 ×0.85', () => {
-    const built = buildEncounter('tutorial_boss', 12345, 'outer');
-    expect(built.nextState.map((unit) => unit.sourceId)).toEqual([
-      'monster_rotten_wood_puppet',
-      'monster_crimson_tail_fox',
-      'monster_heart_corrupt_crow',
-    ]);
-    expect(built.nextState.map((unit) => unit.position)).toEqual([1, 2, 3]);
+describe('SPEC-061：三百年前「封魔残章」初始存档与残宗回归存档', () => {
+  it('createPrologueInitialSave：先贤沈青崖 + 谢无尘（道心 100）与五节点序章画卷', () => {
+    const save = createPrologueInitialSave(2024);
+    expect(save.schemaVersion).toBe(1);
+    expect(save.turnCount).toBe(0);
+    expect(save.spiritStones).toBe(INITIAL_SPIRIT_STONES);
+    expect(save.completedRunsByTier).toEqual({ outer: 0, deep: 0, abyss: 0, ancient: 0 });
+    const disciples = Object.values(save.disciples);
+    expect(disciples).toHaveLength(2);
+    expect(disciples.map((disciple) => disciple.element)).toEqual(['earth', 'metal']);
+    const shen = disciples.find((disciple) => disciple.name === PROLOGUE_ANCESTOR_NAME);
+    const xie = save.disciples[PROLOGUE_XIE_WUCHEN_ID];
+    expect(shen).toBeDefined();
+    expect(shen?.daoHeart).toBe(0);
+    expect(xie.name).toBe('谢无尘');
+    expect(xie.daoHeart).toBe(100);
+    expect(xie.level).toBe(2);
+    expect(shen?.level).toBe(2);
+    expect(save.recruitPool).toEqual([]);
+    expect(save.inventoryTreasureIds).toEqual([]);
+    expect(save.tutorial).toEqual({ active: true, skipped: false, step: 'prologue_intro', unlockTourIndex: 0 });
+
+    const exp = save.activeExpedition!;
+    expect(exp).not.toBeNull();
+    expect(exp.isTutorial).toBe(true);
+    expect(exp.isPrologueFlashback).toBe(true);
+    expect(exp.currentNodeId).toBe(PROLOGUE_NODE_IDS.start);
+    expect(exp.miasma).toBe(0);
+    expect(exp.backpack).toEqual([]);
+    expect(exp.partyOrder).toEqual([shen!.id, PROLOGUE_XIE_WUCHEN_ID]);
+    expect(Object.keys(exp.nodes)).toEqual(['n0', 'pro_battle_1', 'pro_miasma', 'pro_daoheart', 'pro_seal_boss']);
+    expect(createInitialSave(2024, { tutorial: true }).tutorial?.step).toBe('prologue_intro');
+  });
+
+  it('buildPostPrologueSectSave：正常与跳过在回合/灵石/弟子/信物/先贤碑上完全等价，仅开殿与引导分叉', () => {
+    const base = createPrologueInitialSave(2024);
+    const normal = buildPostPrologueSectSave(base.rngSeed, { skipped: false });
+    const skipped = buildPostPrologueSectSave(base.rngSeed, { skipped: true });
+    for (const save of [normal, skipped]) {
+      expect(save.schemaVersion).toBe(1);
+      expect(save.turnCount).toBe(0);
+      expect(save.spiritStones).toBe(INITIAL_SPIRIT_STONES);
+      expect(save.completedRunsByTier).toEqual({ outer: 0, deep: 0, abyss: 0, ancient: 0 });
+      expect(Object.values(save.disciples).map((disciple) => disciple.element)).toEqual(['metal', 'water', 'fire']);
+      // 首席弟子沿用 INITIAL_MIN_XUAN_SPIRIT_ROOT 保底（黄阶封顶 35，玄阶起 45+）
+      expect(Object.values(save.disciples)[0].spiritRootValue).toBeGreaterThanOrEqual(SPIRIT_ROOT_RANGES.huang.max);
+      expect(save.recruitPool).toHaveLength(3);
+      expect(save.recruitPool.map((disciple) => disciple.element)).toEqual(['earth', 'metal', 'wood']);
+      expect(save.recruitPool[0].spiritRootValue).toBeGreaterThanOrEqual(SPIRIT_ROOT_RANGES.huang.max);
+      expect(save.inventoryTreasureIds).toEqual([PROLOGUE_HEIRLOOM_TREASURE_ID]);
+      expect(save.memorials).toHaveLength(1);
+      expect(save.memorials![0]).toMatchObject({
+        name: PROLOGUE_ANCESTOR_NAME,
+        element: 'earth',
+        deathTier: 'ancient',
+        deathTurn: 0,
+        highTierEligible: false,
+      });
+      expect(save.memorials![0].legacyScroll).toBeUndefined();
+      expect(save.memorials![0].legacyWill).toBeUndefined();
+      expect(save.activeExpedition).toBeNull();
+    }
+    // 等价性：弟子、招募池、信物、先贤碑与经济完全一致
+    expect(Object.keys(normal.disciples)).toEqual(Object.keys(skipped.disciples));
+    expect(normal.recruitPool.map((d) => d.id)).toEqual(skipped.recruitPool.map((d) => d.id));
+    expect(normal.rngSeed).toBe(skipped.rngSeed);
+    expect(normal.memorials).toEqual(skipped.memorials);
+    expect(normal.inventoryTreasureIds).toEqual(skipped.inventoryTreasureIds);
+
+    expect(normal.unlockedBuildings).toEqual(['courtyard']);
+    expect(normal.tutorial).toEqual({ active: true, skipped: false, step: 'sect_open_courtyard', unlockTourIndex: 0 });
+    expect(skipped.unlockedBuildings).toEqual(['meditation', 'discipline', 'library', 'forge', 'courtyard']);
+    expect(skipped.tutorial).toEqual({ active: false, skipped: true, step: 'completed', unlockTourIndex: 4 });
+    expect(PROLOGUE_INTRO_LINES).toHaveLength(4);
+    expect(PROLOGUE_SEAL_OUTRO_LINES).toHaveLength(3);
+  });
+});
+
+describe('SPEC-061：序章三幕敌人阵容与专属名牌', () => {
+  it('prologue_1 低血腐木傀儡 + 赤尾炎狐；prologue_3 蚀心妖鸦 + 腐木傀儡；prologue_boss 画影 + 蚀心妖鸦', () => {
+    const p1 = buildEncounter('prologue_1', 12345, 'outer');
+    expect(p1.nextState.map((unit) => unit.sourceId)).toEqual(['monster_rotten_wood_puppet', 'monster_crimson_tail_fox']);
+    expect(PROLOGUE_1_HP_MULS).toEqual([0.55, 0.7]);
+    expect(p1.nextState.map((unit) => unit.maxHp)).toEqual([88, 81]);
+    expect(p1.nextState.every((unit) => !unit.isPrologueShadow && unit.displayNameOverride === undefined)).toBe(true);
+
+    const p3 = buildEncounter('prologue_3', 12345, 'outer');
+    expect(p3.nextState.map((unit) => unit.sourceId)).toEqual(['monster_heart_corrupt_crow', 'monster_rotten_wood_puppet']);
+    expect(PROLOGUE_3_HP_MULS).toEqual([0.7, 0.65]);
+    expect(p3.nextState.map((unit) => unit.maxHp)).toEqual([67, 104]);
+
+    const boss = buildEncounter('prologue_boss', 12345, 'outer');
+    expect(boss.nextState.map((unit) => unit.sourceId)).toEqual(['monster_stone_smash_ape', 'monster_heart_corrupt_crow']);
+    expect(PROLOGUE_BOSS_HP_MULS).toEqual([0.55, 0.6]);
+    expect(boss.nextState.map((unit) => unit.maxHp)).toEqual([341, 57]);
+    expect(boss.nextState[0].displayNameOverride).toBe(PROLOGUE_BOSS_DISPLAY_NAME);
+    expect(boss.nextState[0].displayNameOverride).toBe('无相天魔·画影');
+    expect(boss.nextState[0].isPrologueShadow).toBe(true);
+    expect(boss.nextState[1].displayNameOverride).toBeUndefined();
+    expect(boss.nextState[1].isPrologueShadow).toBeUndefined();
+
+    // 旧 tutorial_boss 阵容保留
     expect(TUTORIAL_BOSS_HP_MULS).toEqual([0.75, 0.7, 0.7]);
-    expect(built.nextState.map((unit) => unit.maxHp)).toEqual([120, 81, 67]);
-    expect(built.nextState.map((unit) => unit.hp)).toEqual([120, 81, 67]);
-
-    const save = createInitialSave(2024, { tutorial: true });
-    const partyIds = Object.keys(save.disciples);
-    const created = createCombatState(
-      partyIds.map((id) => save.disciples[id]),
-      partyIds,
-      'tutorial_boss',
-      15,
-      save.rngSeed,
-      [],
-      'outer',
-    );
-    const enemies = created.nextState.units.filter((unit) => unit.faction === 'enemy');
-    expect(enemies).toHaveLength(3);
-    expect(enemies.map((unit) => unit.sourceId).sort()).toEqual([
-      'monster_crimson_tail_fox',
-      'monster_heart_corrupt_crow',
-      'monster_rotten_wood_puppet',
-    ]);
-    expect(created.nextState.encounterKind).toBe('tutorial_boss');
-    for (const enemy of enemies) {
-      const baseAtk = enemy.sourceId === 'monster_rotten_wood_puppet' ? 12 : enemy.sourceId === 'monster_crimson_tail_fox' ? 13 : 10;
-      expect(created.nextState.stats[enemy.unitId].atk).toBe(Math.round(baseAtk * 0.85 * 100) / 100);
-    }
-  });
-
-  it('教学宝箱稳妥与深探均不触发伏击且节点标记已清', () => {
-    const { save } = tutorialSaveWithExpedition();
-    const exp = save.activeExpedition!;
-    const moved = moveToMapNode(exp, save.disciples, TUTORIAL_NODE_IDS.chest, save.rngSeed, { deferChestChoice: true });
-    expect(moved.nextState.triggeredEncounter).toBe('none');
-    expect(moved.nextState.expedition.currentNodeId).toBe(TUTORIAL_NODE_IDS.chest);
-    expect(moved.nextState.expedition.nodes[TUTORIAL_NODE_IDS.chest].cleared).toBe(false);
-
-    for (let seed = 1; seed <= 30; seed += 1) {
-      for (const choice of ['safe', 'deep'] as const) {
-        const result = resolveChestChoice(moved.nextState.expedition, moved.nextState.disciples, TUTORIAL_NODE_IDS.chest, choice, seed, { autoStoreItems: false });
-        expect(result.nextState.triggeredEncounter).toBe('none');
-        expect(result.nextState.loot.ambush).toBe(false);
-        expect(result.nextState.expedition.nodes[TUTORIAL_NODE_IDS.chest].cleared).toBe(true);
-        const chestEvent = result.events.find((event) => event.type === 'CHEST_OPENED');
-        expect(chestEvent?.data?.ambush).toBe(false);
-      }
-    }
-
-    for (let seed = 1; seed <= 10; seed += 1) {
-      const direct = moveToMapNode(exp, save.disciples, TUTORIAL_NODE_IDS.chest, seed, { autoStoreItems: false });
-      expect(direct.nextState.triggeredEncounter).toBe('none');
-      expect(direct.nextState.expedition.nodes[TUTORIAL_NODE_IDS.chest].cleared).toBe(true);
-    }
-  });
-
-  it('走入 tut_boss 触发 tutorial_boss 遭遇，试炼胜利视同终局凯旋并兼容掉落', () => {
-    const { save, partyIds } = tutorialSaveWithExpedition();
-    const exp = save.activeExpedition!;
-    const atCamp = { ...exp, currentNodeId: TUTORIAL_NODE_IDS.camp };
-    const moved = moveToMapNode(atCamp, save.disciples, TUTORIAL_NODE_IDS.boss, save.rngSeed);
-    expect(moved.nextState.triggeredEncounter).toBe('tutorial_boss');
-
-    const combat: CombatState = {
-      units: [
-        ...partyIds.map((id, index) => mkUnit(`player:${id}`, id, 'player', (index + 1) as 1 | 2 | 3 | 4)),
-        mkUnit('enemy:monster_rotten_wood_puppet:1', 'monster_rotten_wood_puppet', 'enemy', 1),
-      ],
-      round: 1,
-      activeUnitId: null,
-      turnOrder: [],
-      turnIndex: 0,
-      outcome: 'victory',
-      encounterKind: 'tutorial_boss',
-      miasma: 15,
-      droppedTreasureIds: [],
-      stats: {},
-      treasureByDisciple: {},
-      skillLevelsByUnit: {},
-      backpack: [],
-    };
-    const synced = syncCombatOutcomeWithLoot(
-      { ...save, activeExpedition: { ...exp, currentNodeId: TUTORIAL_NODE_IDS.boss } },
-      combat,
-      save.rngSeed,
-      { autoStoreItems: false },
-    );
-    expect(synced.isFinalBossVictory).toBe(true);
-    expect(synced.nextSave.activeExpedition?.objectiveCompleted).toBe(true);
-    expect(synced.nextSave.activeExpedition?.nodes[TUTORIAL_NODE_IDS.boss].cleared).toBe(true);
-    expect(synced.loot).not.toBeNull();
-    expect(synced.loot?.spiritStones).toBeGreaterThan(0);
-    expect(synced.nextSave.activeExpedition?.earnedSpiritStones).toBe((synced.loot?.spiritStones ?? 0));
+    expect(buildEncounter('tutorial_boss', 12345, 'outer').nextState).toHaveLength(3);
   });
 });
 
-describe('SPEC-048：教学局结算、跳过与旧存档兼容', () => {
-  it('教学胜利：不计通关次数、全员至少 Lv.2（≥120 经验）、首位存活参战弟子道心 -25 并推进 sect_unlock_tour', () => {
-    const { save, partyIds } = tutorialSaveWithExpedition();
-    const exp = save.activeExpedition!;
-    const boss = exp.nodes[TUTORIAL_NODE_IDS.boss];
-    const settled = settleExpedition(
-      {
-        ...save,
-        activeExpedition: { ...exp, nodes: { ...exp.nodes, [TUTORIAL_NODE_IDS.boss]: { ...boss, cleared: true } } },
-      },
-      'victory',
-    );
-    const next = settled.nextState;
-    expect(next.completedRunsByTier.outer).toBe(0);
-    expect(next.activeExpedition).toBeNull();
-    expect(next.tutorial).toEqual({ active: true, skipped: false, step: 'sect_unlock_tour', unlockTourIndex: 0 });
-    for (const id of partyIds) {
-      expect(next.disciples[id].level).toBeGreaterThanOrEqual(2);
-      expect(next.disciples[id].exp).toBeGreaterThanOrEqual(120);
+describe('SPEC-061：Store 序章全流程（引子 → 初阵 → 墨障 → 问心 → 封魔 → 回归残宗）', () => {
+  beforeEach(freshBeforeEach);
+
+  it('四幕线性推进、破障珠解节点、合笔收束与残宗两步交棒', () => {
+    store().startNewGame({ tutorial: true });
+    let save = store().save!;
+    expect(save.tutorial).toEqual({ active: true, skipped: false, step: 'prologue_intro', unlockTourIndex: 0 });
+    expect(save.activeExpedition?.isPrologueFlashback).toBe(true);
+    expect(getUnlockedBuildings(save)).toEqual(['courtyard']);
+    expect(save.unlockedBuildings).toBeUndefined();
+
+    // 卷首引子读完 → 第 1 幕
+    store().completePrologueIntro();
+    expect(store().save!.tutorial?.step).toBe('prologue_battle_1');
+
+    // 第 1 幕：初阵
+    store().moveToNode(PROLOGUE_NODE_IDS.battle1);
+    expect(store().combat?.encounterKind).toBe('prologue_1');
+    expect(store().save!.activeExpedition?.currentNodeId).toBe(PROLOGUE_NODE_IDS.battle1);
+    forceVictoryAndFinish();
+    save = store().save!;
+    expect(save.activeExpedition?.nodes[PROLOGUE_NODE_IDS.battle1].cleared).toBe(true);
+    expect(save.activeExpedition?.nodes[PROLOGUE_NODE_IDS.miasma].unlocked).toBe(true);
+    expect(store().settlement).toBeNull();
+    expect(save.completedRunsByTier.outer).toBe(0);
+    expect(save.memorials ?? []).toHaveLength(0);
+
+    // 第 2 幕：墨障
+    store().moveToNode(PROLOGUE_NODE_IDS.miasma);
+    save = store().save!;
+    expect(save.activeExpedition?.currentNodeId).toBe(PROLOGUE_NODE_IDS.miasma);
+    expect(save.activeExpedition?.miasma).toBe(60);
+    expect(save.activeExpedition?.backpack.filter((slot) => slot.itemId === 'ward_orb').reduce((sum, slot) => sum + slot.quantity, 0)).toBe(1);
+    expect(save.tutorial?.step).toBe('prologue_miasma');
+    expect(store().combat).toBeNull();
+    expect(save.activeExpedition?.nodes[PROLOGUE_NODE_IDS.daoheart].unlocked).toBe(false);
+    // 未清障不可强闯下一幕
+    store().moveToNode(PROLOGUE_NODE_IDS.daoheart);
+    expect(store().save!.activeExpedition?.currentNodeId).toBe(PROLOGUE_NODE_IDS.miasma);
+    expect(store().combat).toBeNull();
+
+    store().useWardOrbNow();
+    save = store().save!;
+    expect(save.activeExpedition?.miasma).toBe(35);
+    expect(save.activeExpedition?.backpack.some((slot) => slot.itemId === 'ward_orb')).toBe(false);
+    expect(save.activeExpedition?.nodes[PROLOGUE_NODE_IDS.miasma].cleared).toBe(true);
+    expect(save.activeExpedition?.nodes[PROLOGUE_NODE_IDS.daoheart].unlocked).toBe(true);
+    expect(save.tutorial?.step).toBe('prologue_daoheart');
+
+    // 第 3 幕：问心（谢无尘以道心 100 通明入场）
+    expect(store().save!.disciples[PROLOGUE_XIE_WUCHEN_ID].daoHeart).toBe(100);
+    store().moveToNode(PROLOGUE_NODE_IDS.daoheart);
+    save = store().save!;
+    expect(store().combat?.encounterKind).toBe('prologue_3');
+    expect(save.tutorial?.step).toBe('prologue_daoheart');
+    const xieUnit = store().combat!.units.find((unit) => unit.sourceId === PROLOGUE_XIE_WUCHEN_ID);
+    expect(xieUnit).toBeDefined();
+    expect(xieUnit?.lockedEnlightenmentId).not.toBeNull();
+    forceVictoryAndFinish();
+    expect(store().save!.activeExpedition?.nodes[PROLOGUE_NODE_IDS.sealBoss].unlocked).toBe(true);
+
+    // 第 4 幕：封魔
+    store().moveToNode(PROLOGUE_NODE_IDS.sealBoss);
+    save = store().save!;
+    expect(store().combat?.encounterKind).toBe('prologue_boss');
+    expect(save.tutorial?.step).toBe('prologue_seal_boss');
+    const bossUnit = store().combat!.units.find((unit) => unit.isPrologueShadow);
+    expect(bossUnit?.displayNameOverride).toBe('无相天魔·画影');
+    expect(bossUnit?.faction).toBe('enemy');
+    forceVictoryAndFinish();
+    expect(store().save!.tutorial?.step).toBe('prologue_seal_outro');
+    expect(store().save!.activeExpedition).not.toBeNull();
+
+    // 合笔落印读完 → 回归三百年后残宗初始状态
+    store().finishPrologueToSect(false);
+    save = store().save!;
+    expect(save.activeExpedition).toBeNull();
+    expect(save.tutorial).toEqual({ active: true, skipped: false, step: 'sect_open_courtyard', unlockTourIndex: 0 });
+    expect(save.unlockedBuildings).toEqual(['courtyard']);
+    expect(getUnlockedBuildings(save)).toEqual(['courtyard']);
+    expect(save.turnCount).toBe(0);
+    expect(save.spiritStones).toBe(INITIAL_SPIRIT_STONES);
+    expect(save.completedRunsByTier).toEqual({ outer: 0, deep: 0, abyss: 0, ancient: 0 });
+    expect(Object.values(save.disciples).map((disciple) => disciple.element)).toEqual(['metal', 'water', 'fire']);
+    expect(save.recruitPool).toHaveLength(3);
+    expect(save.recruitPool[0].element).toBe('earth');
+    expect(save.recruitPool[0].spiritRootValue).toBeGreaterThanOrEqual(SPIRIT_ROOT_RANGES.huang.max);
+    expect(save.memorials).toHaveLength(1);
+    expect(save.memorials![0]).toMatchObject({ name: PROLOGUE_ANCESTOR_NAME, deathTier: 'ancient', deathTurn: 0, highTierEligible: false });
+    expect(save.memorials![0].legacyScroll).toBeUndefined();
+    expect(save.memorials![0].legacyWill).toBeUndefined();
+    expect(save.inventoryTreasureIds).toEqual(['treasure_001']);
+    expect(store().scene).toBe('sect');
+    expect(store().combat).toBeNull();
+    expect(store().settlement).toBeNull();
+
+    // 残宗前院 2 步：开前院 → 招 1 人 → completed
+    store().advanceTutorial('sect_open_courtyard');
+    expect(store().save!.tutorial?.step).toBe('sect_recruit_disciple');
+    const candidate = store().save!.recruitPool[0];
+    store().recruit(candidate.id);
+    save = store().save!;
+    expect(Object.keys(save.disciples)).toHaveLength(4);
+    expect(save.tutorial).toEqual({ active: false, skipped: false, step: 'completed', unlockTourIndex: 4 });
+    expect(isTutorialActive(save)).toBe(false);
+    expect(store().toasts.some((toast) => toast.text.includes('画境之旅'))).toBe(true);
+  });
+
+  it('封魔战合笔触发条件一：无相天魔·画影血量 ≤ 50% 即自动收尾', () => {
+    startPrologueBossCombat();
+    const combat = store().combat!;
+    const boss = combat.units.find((unit) => unit.isPrologueShadow)!;
+    store().debugPatchCombatUnit(boss.unitId, { hp: Math.floor(boss.maxHp * 0.5) });
+    expect(store().save!.tutorial?.step).toBe('prologue_seal_boss');
+    store().endTurn();
+    expect(store().save!.tutorial?.step).toBe('prologue_seal_outro');
+    expect(store().combat).toBeNull();
+    expect(store().save!.activeExpedition?.nodes[PROLOGUE_NODE_IDS.sealBoss].cleared).toBe(true);
+    expect(store().settlement).toBeNull();
+    expect(store().save!.completedRunsByTier.outer).toBe(0);
+  });
+
+  it('封魔战合笔触发条件二：我方行动满 2 次即自动收尾（无需压低画影血量）', () => {
+    startPrologueBossCombat();
+    const initialHp = store().combat!.units.find((unit) => unit.isPrologueShadow)!.hp;
+    store().endTurn();
+    expect(store().combat).not.toBeNull();
+    expect(store().save!.tutorial?.step).toBe('prologue_seal_boss');
+    expect(store().combat!.units.find((unit) => unit.isPrologueShadow)!.hp).toBe(initialHp);
+    store().endTurn();
+    expect(store().save!.tutorial?.step).toBe('prologue_seal_outro');
+    expect(store().combat).toBeNull();
+  });
+
+  it('序章战斗濒死保底：我方自动护盾回血至 30%，绝不阵亡 / 团灭 / 入碑', () => {
+    store().startNewGame({ tutorial: true });
+    store().completePrologueIntro();
+    store().moveToNode(PROLOGUE_NODE_IDS.battle1);
+    const combat = store().combat!;
+    const players = combat.units.filter((unit) => unit.faction === 'player');
+    for (const unit of players) {
+      store().debugPatchCombatUnit(unit.unitId, { hp: 0, shield: 0 });
     }
-    expect(next.disciples[partyIds[0]].daoHeart).toBe(-25);
-    for (const id of partyIds.slice(1)) expect(next.disciples[id].daoHeart).toBeGreaterThanOrEqual(0);
-  });
-
-  it('教学胜利时若已有参战弟子道心为负，不再额外扣减首位弟子道心', () => {
-    const { save, partyIds } = tutorialSaveWithExpedition();
-    const exp = save.activeExpedition!;
-    const boss = exp.nodes[TUTORIAL_NODE_IDS.boss];
-    const firstId = partyIds[0];
-    const settled = settleExpedition(
-      {
-        ...save,
-        disciples: { ...save.disciples, [firstId]: { ...save.disciples[firstId], daoHeart: -10 } },
-        activeExpedition: { ...exp, nodes: { ...exp.nodes, [TUTORIAL_NODE_IDS.boss]: { ...boss, cleared: true } } },
-      },
-      'victory',
-    );
-    expect(settled.nextState.disciples[firstId].daoHeart).toBe(-10);
-    expect(settled.nextState.tutorial?.step).toBe('sect_unlock_tour');
-    expect(settled.nextState.disciples[firstId].level).toBe(2);
-  });
-
-  it('教学战败/撤回：全员复活满血 idle、引导重置到 sect_go_expedition 且不计通关次数', () => {
-    for (const outcome of ['wipe', 'retreat'] as const) {
-      const { save, partyIds } = tutorialSaveWithExpedition();
-      const deadId = partyIds[0];
-      const exp = save.activeExpedition!;
-      const withDead: GameSave = {
-        ...save,
-        disciples: {
-          ...save.disciples,
-          [deadId]: { ...save.disciples[deadId], status: 'dead', hp: 0 },
-        },
-        activeExpedition: { ...exp, partyOrder: partyIds.slice(1) },
-      };
-      const settled = settleExpedition(withDead, outcome);
-      expect(settled.nextState.activeExpedition).toBeNull();
-      expect(settled.nextState.completedRunsByTier.outer).toBe(0);
-      expect(settled.nextState.tutorial).toEqual({ active: true, skipped: false, step: 'sect_go_expedition', unlockTourIndex: 0 });
-      for (const disciple of Object.values(settled.nextState.disciples)) {
-        expect(disciple.status).toBe('idle');
-        expect(disciple.hp).toBe(disciple.maxHp);
-        expect(disciple.hp).toBeGreaterThan(0);
-      }
-      expect(settled.nextState.disciples[deadId].status).toBe('idle');
+    store().endTurn();
+    const after = store().combat!;
+    for (const unit of after.units.filter((candidate) => candidate.faction === 'player')) {
+      expect(unit.hp).toBeGreaterThanOrEqual(1);
+      expect(unit.isAtDeathsDoor).toBe(false);
+    }
+    expect(after.outcome).not.toBe('defeat');
+    expect(store().save!.completedRunsByTier.outer).toBe(0);
+    expect(store().save!.memorials ?? []).toHaveLength(0);
+    for (const disciple of Object.values(store().save!.disciples)) {
+      expect(disciple.status).not.toBe('dead');
     }
   });
 
-  it('普通非教学远征仍正常递增 completedRunsByTier 且无 tutorial 生成', () => {
-    const base = createInitialSave(2024);
-    const partyIds = Object.keys(base.disciples);
-    const started = startExpedition(base, 'outer', partyIds, [], 'battle_hardened');
-    expect(started.ok).toBe(true);
-    const exp = started.nextSave.activeExpedition!;
-    expect(exp.isTutorial).toBeUndefined();
-    const settled = settleExpedition(started.nextSave, 'victory');
-    expect(settled.nextState.completedRunsByTier.outer).toBe(1);
-    expect(settled.nextState.tutorial).toBeUndefined();
+  it('序章战斗结算绝不计阵亡：即使战斗态 hp 归零也只保底 1 血返回舆图', () => {
+    store().startNewGame({ tutorial: true });
+    store().completePrologueIntro();
+    store().moveToNode(PROLOGUE_NODE_IDS.battle1);
+    const combat = store().combat!;
+    const deadUnits = combat.units.map((unit) => (
+      unit.faction === 'player' ? { ...unit, hp: 0, isAtDeathsDoor: false } : unit
+    ));
+    useGameStore.setState({ combat: { ...combat, units: deadUnits, outcome: 'defeat' } });
+    store().finishCombat();
+    expect(store().settlement).toBeNull();
+    expect(store().save!.activeExpedition).not.toBeNull();
+    expect(store().save!.memorials ?? []).toHaveLength(0);
+    expect(store().save!.completedRunsByTier.outer).toBe(0);
+    expect(store().combat).toBeNull();
+    for (const disciple of Object.values(store().save!.disciples)) {
+      expect(disciple.status).not.toBe('dead');
+      expect(disciple.hp).toBeGreaterThanOrEqual(1);
+    }
   });
 
-  it('SaveService：旧存档无 tutorial 不开启引导；合法 tutorial 透传；非法 tutorial 丢弃', () => {
+  it('跳过序章：直接经 buildPostPrologueSectSave(true) 回归全开五殿，经济与正常通关等价', () => {
+    // 正常收束存档快照
+    store().startNewGame({ tutorial: true });
+    store().finishPrologueToSect(false);
+    const normal = store().save!;
+    const normalSnapshot = {
+      turnCount: normal.turnCount,
+      spiritStones: normal.spiritStones,
+      completedRunsByTier: normal.completedRunsByTier,
+      discipleIds: Object.keys(normal.disciples),
+      discipleElements: Object.values(normal.disciples).map((disciple) => disciple.element),
+      recruitPoolIds: normal.recruitPool.map((candidate) => candidate.id),
+      inventoryTreasureIds: normal.inventoryTreasureIds,
+      memorials: normal.memorials,
+      rngSeed: normal.rngSeed,
+    };
+
+    // 跳过序章
+    useGameStore.setState({ toasts: [] });
+    store().startNewGame({ tutorial: true });
+    expect(store().save!.tutorial?.step).toBe('prologue_intro');
+    store().skipTutorial();
+    const skipped = store().save!;
+    expect(skipped.tutorial).toEqual({ active: false, skipped: true, step: 'completed', unlockTourIndex: 4 });
+    expect(skipped.unlockedBuildings).toEqual(['meditation', 'discipline', 'library', 'forge', 'courtyard']);
+    expect(getUnlockedBuildings(skipped)).toEqual(['meditation', 'discipline', 'library', 'forge', 'courtyard']);
+    expect(isTutorialActive(skipped)).toBe(false);
+    expect(skipped.activeExpedition).toBeNull();
+    expect(store().scene).toBe('sect');
+    expect(store().combat).toBeNull();
+    expect(store().settlement).toBeNull();
+    const toastTexts = store().toasts.map((toast) => toast.text);
+    for (const id of ['meditation', 'library', 'forge', 'discipline'] as const) {
+      expect(toastTexts).toContain(BUILDING_UNLOCK_TOASTS[id]);
+    }
+    // 跳过与正常回归在关键资产上完全一致
+    expect({
+      turnCount: skipped.turnCount,
+      spiritStones: skipped.spiritStones,
+      completedRunsByTier: skipped.completedRunsByTier,
+      discipleIds: Object.keys(skipped.disciples),
+      discipleElements: Object.values(skipped.disciples).map((disciple) => disciple.element),
+      recruitPoolIds: skipped.recruitPool.map((candidate) => candidate.id),
+      inventoryTreasureIds: skipped.inventoryTreasureIds,
+      memorials: skipped.memorials,
+      rngSeed: skipped.rngSeed,
+    }).toEqual(normalSnapshot);
+    expect(skipped.memorials).toHaveLength(1);
+    expect(skipped.memorials![0].name).toBe(PROLOGUE_ANCESTOR_NAME);
+    expect(skipped.inventoryTreasureIds).toEqual(['treasure_001']);
+    // 完成后不再推进引导
+    store().advanceTutorial();
+    expect(store().save!.tutorial?.step).toBe('completed');
+  });
+
+  it('序章中点击跳过同样回归残宗全开五殿（与完成合笔同源）', () => {
+    store().startNewGame({ tutorial: true });
+    store().completePrologueIntro();
+    store().moveToNode(PROLOGUE_NODE_IDS.battle1);
+    expect(store().combat?.encounterKind).toBe('prologue_1');
+    store().skipTutorial();
+    const save = store().save!;
+    expect(save.activeExpedition).toBeNull();
+    expect(save.tutorial).toEqual({ active: false, skipped: true, step: 'completed', unlockTourIndex: 4 });
+    expect(save.unlockedBuildings).toEqual(['meditation', 'discipline', 'library', 'forge', 'courtyard']);
+    expect(store().combat).toBeNull();
+    expect(store().scene).toBe('sect');
+    expect(Object.keys(save.disciples)).toHaveLength(3);
+    expect(save.memorials).toHaveLength(1);
+  });
+
+  it('残宗前院招新：sect_recruit_disciple 招入第 4 人后推进至 completed 并提示开启画境之旅', () => {
+    store().startNewGame({ tutorial: true });
+    store().finishPrologueToSect(false);
+    store().advanceTutorial('sect_open_courtyard');
+    expect(store().save!.tutorial?.step).toBe('sect_recruit_disciple');
+    const candidateId = store().save!.recruitPool[0].id;
+    store().recruit(candidateId);
+    const save = store().save!;
+    expect(Object.keys(save.disciples)).toHaveLength(4);
+    expect(save.tutorial).toEqual({ active: false, skipped: false, step: 'completed', unlockTourIndex: 4 });
+    expect(store().toasts.some((toast) => toast.text.includes('画境之旅'))).toBe(true);
+  });
+});
+
+describe('SPEC-061：SaveService 旧·新引导步名兼容', () => {
+  it('旧存档残留废弃旧步名且 active:true 时静默归一化为 completed，不锁建筑不崩档', () => {
     const legacy = createInitialSave(42);
     globalScope.localStorage = new MemoryStorage();
-    expect(globalScope.localStorage).toBeDefined();
     globalScope.localStorage!.setItem(SAVE_STORAGE_KEY, JSON.stringify(legacy));
-    const loadedLegacy = loadSave();
-    expect(loadedLegacy).not.toBeNull();
-    expect(loadedLegacy?.tutorial).toBeUndefined();
+    expect(loadSave()?.tutorial).toBeUndefined();
 
-    const withTutorial: GameSave = {
+    for (const legacyStep of ['map_visit_chest', 'sect_unlock_tour', 'combat_ap_and_skills']) {
+      const withLegacy: GameSave = {
+        ...legacy,
+        tutorial: { active: true, skipped: false, step: legacyStep as TutorialState['step'], unlockTourIndex: 2 },
+      };
+      globalScope.localStorage!.setItem(SAVE_STORAGE_KEY, JSON.stringify(withLegacy));
+      const loaded = loadSave();
+      expect(loaded).not.toBeNull();
+      expect(loaded?.tutorial).toEqual({ active: false, skipped: false, step: 'completed' });
+      expect(isTutorialActive(loaded)).toBe(false);
+      expect(getUnlockedBuildings(loaded)).toEqual(['meditation', 'discipline', 'library', 'forge', 'courtyard']);
+    }
+
+    // 新序章步名合法透传
+    const withPrologue: GameSave = {
       ...legacy,
-      tutorial: { active: true, skipped: false, step: 'map_visit_chest', unlockTourIndex: 2 },
+      tutorial: { active: true, skipped: false, step: 'prologue_miasma', unlockTourIndex: 0 },
     };
-    writeSave(withTutorial);
-    expect(loadSave()?.tutorial).toEqual(withTutorial.tutorial);
+    writeSave(withPrologue);
+    expect(loadSave()?.tutorial).toEqual(withPrologue.tutorial);
 
     const invalid = { ...legacy, tutorial: { active: true, skipped: false, step: 'bogus_step' } };
     globalScope.localStorage!.setItem(SAVE_STORAGE_KEY, JSON.stringify(invalid));
@@ -426,286 +630,32 @@ describe('SPEC-048：教学局结算、跳过与旧存档兼容', () => {
   });
 });
 
-describe('SPEC-048：Store 接通引导状态流转', () => {
-  beforeEach(freshBeforeEach);
-
-  it('startNewGame({tutorial:true})、setTutorialStep、recruit 自动推进、advanceTutorial、advanceUnlockTour 与 skipTutorial', () => {
-    store().startNewGame({ tutorial: true });
-    let save = store().save!;
-    expect(Object.keys(save.disciples)).toHaveLength(3);
-    expect(save.tutorial).toEqual({ active: true, skipped: false, step: 'sect_open_courtyard', unlockTourIndex: 0 });
-
-    store().setTutorialStep('sect_recruit_disciple');
-    expect(store().save!.tutorial?.step).toBe('sect_recruit_disciple');
-    const candidateId = store().save!.recruitPool[0].id;
-    store().recruit(candidateId);
-    save = store().save!;
-    expect(Object.keys(save.disciples)).toHaveLength(4);
-    expect(save.tutorial?.step).toBe('sect_inspect_disciple');
-
-    store().advanceTutorial('sect_open_courtyard');
-    expect(store().save!.tutorial?.step).toBe('sect_inspect_disciple');
-    store().advanceTutorial();
-    expect(store().save!.tutorial?.step).toBe('sect_go_expedition');
-
-    store().setTutorialStep('sect_unlock_tour', 0);
-    store().advanceUnlockTour();
-    expect(store().save!.tutorial?.unlockTourIndex).toBe(1);
-    store().advanceUnlockTour();
-    expect(store().save!.tutorial?.unlockTourIndex).toBe(2);
-    store().advanceUnlockTour();
-    expect(store().save!.tutorial?.unlockTourIndex).toBe(3);
-    store().advanceUnlockTour();
-    expect(store().save!.tutorial).toEqual({ active: false, skipped: false, step: 'completed', unlockTourIndex: 4 });
-
-    store().skipTutorial();
-    expect(store().save!.tutorial).toEqual({ active: false, skipped: true, step: 'completed', unlockTourIndex: 4 });
-  });
-
-  it('无 tutorial 的 startNewGame 保持旧逻辑；launchExpedition 教学时传 isTutorial 并把引导推至 map_overview', () => {
-    store().startNewGame();
-    expect(Object.keys(store().save!.disciples)).toHaveLength(4);
-    expect(store().save!.tutorial).toBeUndefined();
-
-    store().startNewGame({ tutorial: true });
-    const ids = Object.keys(store().save!.disciples);
-    ids.forEach((id) => store().togglePrepParty(id));
-    store().setTutorialStep('sect_go_expedition');
-    expect(store().launchExpedition()).toBe(true);
-    store().finishLoading();
-    const save = store().save!;
-    expect(save.tutorial?.step).toBe('map_overview');
-    expect(save.activeExpedition?.isTutorial).toBe(true);
-    expect(Object.keys(save.activeExpedition!.nodes)).toEqual(['n0', 'tut_chest', 'tut_shop', 'tut_camp', 'tut_boss']);
-    expect(save.activeExpedition!.miasma).toBe(15);
-    expect(save.activeExpedition!.clearRewardStones).toBe(300);
-  });
-
-  it('startCombat(tutorial_boss) 将教学步推至 combat_ap_and_skills；finishCombat 胜利直接结算并推进 sect_unlock_tour', () => {
-    store().startNewGame({ tutorial: true });
-    const partyIds = Object.keys(store().save!.disciples);
-    partyIds.forEach((id) => store().togglePrepParty(id));
-    store().launchExpedition();
-    store().finishLoading();
-    const launched = store().save!;
-    const exp = launched.activeExpedition!;
-    useGameStore.setState({
-      save: {
-        ...launched,
-        activeExpedition: { ...exp, currentNodeId: TUTORIAL_NODE_IDS.boss },
-      },
-    });
-
-    store().startCombat('tutorial_boss');
-    expect(store().save!.tutorial?.step).toBe('combat_ap_and_skills');
-    expect(store().combat?.encounterKind).toBe('tutorial_boss');
-
-    const combat: CombatState = {
-      units: [
-        ...partyIds.map((id, index) => mkUnit(`player:${id}`, id, 'player', (index + 1) as 1 | 2 | 3 | 4)),
-        mkUnit('enemy:monster_rotten_wood_puppet:1', 'monster_rotten_wood_puppet', 'enemy', 1),
-      ],
-      round: 1,
-      activeUnitId: null,
-      turnOrder: [],
-      turnIndex: 0,
-      outcome: 'victory',
-      encounterKind: 'tutorial_boss',
-      miasma: 15,
-      droppedTreasureIds: [],
-      stats: {},
-      treasureByDisciple: {},
-      skillLevelsByUnit: {},
-      backpack: [],
-    };
-    useGameStore.setState({ combat, combatRng: 7 });
-    store().finishCombat();
-    expect(store().settlement?.outcome).toBe('victory');
-    expect(store().save?.activeExpedition).toBeNull();
-    expect(store().save?.completedRunsByTier.outer).toBe(0);
-    expect(store().save?.tutorial?.step).toBe('sect_unlock_tour');
-    expect(store().scene).toBe('sect');
-    for (const id of partyIds) {
-      expect(store().save?.disciples[id].level).toBeGreaterThanOrEqual(2);
-    }
-    expect(store().save?.disciples[partyIds[0]].daoHeart).toBe(-25);
-  });
-});
-
-describe('SPEC-049：新手引导全流程 store 闭环（零死锁）', () => {
-  beforeEach(freshBeforeEach);
-
-  it('从 startNewGame({ tutorial: true }) 一路推进到 completed，5 座建筑全解锁', () => {
-    store().startNewGame({ tutorial: true });
-    useGameStore.setState({ scene: 'sect' });
-    expect(store().save!.tutorial).toEqual({ active: true, skipped: false, step: 'sect_open_courtyard', unlockTourIndex: 0 });
-    expect(getUnlockedBuildings(store().save!)).toEqual(['courtyard']);
-
-    // 1) 点击前院名牌：SectScene 推进并打开前院
-    store().advanceTutorial('sect_open_courtyard');
-    expect(store().save!.tutorial?.step).toBe('sect_recruit_disciple');
-
-    // 2) 前院池免费招入首位土系弟子：store.recruit 自动推进至查看弟子
-    const candidate = store().save!.recruitPool[0];
-    expect(candidate.element).toBe('earth');
-    store().recruit(candidate.id);
-    expect(Object.keys(store().save!.disciples)).toHaveLength(4);
-    expect(store().save!.tutorial?.step).toBe('sect_inspect_disciple');
-
-    // 3) 打开弟子面板并关闭：DisciplePanel / 引导按钮推进至出征提示
-    store().openDisciplePanel(candidate.id);
-    expect(store().selectedDiscipleId).toBe(candidate.id);
-    store().advanceTutorial('sect_inspect_disciple');
-    store().openDisciplePanel(null);
-    expect(store().save!.tutorial?.step).toBe('sect_go_expedition');
-
-    // 4) 点击「秘境出征」：SectScene 推进并切到战前整备
-    store().advanceTutorial('sect_go_expedition');
-    store().setScene('expedition_prep');
-    expect(store().save!.tutorial?.step).toBe('prep_bounty_and_slots');
-
-    // 5) 选悬赏、编入 4 人后点击「战前准备」进入补给页
-    const partyIds = Object.keys(store().save!.disciples);
-    partyIds.forEach((id) => store().togglePrepParty(id));
-    store().setPrepObjective('slay_miniboss');
-    expect(store().prep.partyIds).toHaveLength(4);
-    store().advanceTutorial('prep_bounty_and_slots');
-    expect(store().enterShop()).toBe(true);
-    expect(store().save!.tutorial?.step).toBe('shop_supplies');
-    expect(store().scene).toBe('expedition_shop');
-
-    // 6) 补给页直接点击「秘境出征」
-    expect(store().launchExpedition()).toBe(true);
-    store().finishLoading();
-    expect(store().scene).toBe('expedition_map');
-    expect(store().save!.tutorial?.step).toBe('map_overview');
-    const launched = store().save!.activeExpedition!;
-    expect(launched.isTutorial).toBe(true);
-    expect(Object.keys(launched.nodes)).toEqual(['n0', 'tut_chest', 'tut_shop', 'tut_camp', 'tut_boss']);
-    expect(launched.currentNodeId).toBe('n0');
-
-    // 7) 序章总览点击「开始探索」
-    store().advanceTutorial('map_overview');
-    expect(store().save!.tutorial?.step).toBe('map_visit_chest');
-
-    // 8) 点击宝箱 → 稳妥启匣 → 关闭拾取（对应 ExpeditionScene 保护：宝箱已清且无待拾取 → 商店）
-    store().moveToNode(TUTORIAL_NODE_IDS.chest);
-    expect(store().save!.tutorial?.step).toBe('map_visit_chest');
-    expect(store().chooseChestOption('safe')).toBe(true);
-    expect(store().pendingLoot).not.toBeNull();
-    expect(store().save!.activeExpedition!.nodes[TUTORIAL_NODE_IDS.chest].cleared).toBe(true);
-    store().closePendingLoot();
-    expect(store().pendingLoot).toBeNull();
-    store().setTutorialStep('map_visit_shop');
-    expect(store().save!.tutorial?.step).toBe('map_visit_shop');
-
-    // 9) 前往秘境宝肆 → 关闭商店（对应 ExpeditionScene 保护 → 营地）
-    store().moveToNode(TUTORIAL_NODE_IDS.shop);
-    expect(store().save!.activeExpedition!.currentNodeId).toBe(TUTORIAL_NODE_IDS.shop);
-    store().setTutorialStep('map_visit_camp');
-    expect(store().save!.tutorial?.step).toBe('map_visit_camp');
-
-    // 10) 进入营地并休整（对应 ExpeditionScene 保护：营地已清 → 试炼首领）
-    store().moveToNode(TUTORIAL_NODE_IDS.camp);
-    expect(store().chooseCampOption('heal')).toBe(true);
-    expect(store().save!.activeExpedition!.nodes[TUTORIAL_NODE_IDS.camp].cleared).toBe(true);
-    store().setTutorialStep('map_visit_boss');
-    expect(store().save!.tutorial?.step).toBe('map_visit_boss');
-
-    // 11) 点击试炼首领：startCombat('tutorial_boss') 自动推至灵气教学
-    store().moveToNode(TUTORIAL_NODE_IDS.boss);
-    expect(store().combat?.encounterKind).toBe('tutorial_boss');
-    expect(store().save!.tutorial?.step).toBe('combat_ap_and_skills');
-
-    // 12) 点击「明白了，开始出招」进入出招提示
-    store().advanceTutorial('combat_ap_and_skills');
-    expect(store().save!.tutorial?.step).toBe('combat_cast_skill');
-
-    // 13) 击败试炼首领：直接结算回宗并推进至建筑解锁导览
-    const combat: CombatState = {
-      units: [
-        ...partyIds.map((id, index) => mkUnit(`player:${id}`, id, 'player', (index + 1) as 1 | 2 | 3 | 4)),
-        mkUnit('enemy:monster_rotten_wood_puppet:1', 'monster_rotten_wood_puppet', 'enemy', 1),
-      ],
-      round: 1,
-      activeUnitId: null,
-      turnOrder: [],
-      turnIndex: 0,
-      outcome: 'victory',
-      encounterKind: 'tutorial_boss',
-      miasma: 15,
-      droppedTreasureIds: [],
-      stats: {},
-      treasureByDisciple: {},
-      skillLevelsByUnit: {},
-      backpack: [],
-    };
-    useGameStore.setState({ combat, combatRng: 7 });
-    store().finishCombat();
-    expect(store().settlement?.outcome).toBe('victory');
-    expect(store().save!.activeExpedition).toBeNull();
-    expect(store().save!.tutorial).toEqual({ active: true, skipped: false, step: 'sect_unlock_tour', unlockTourIndex: 0 });
-    expect(store().scene).toBe('sect');
-    expect(getUnlockedBuildings(store().save!)).toEqual(['meditation', 'discipline', 'library', 'forge', 'courtyard']);
-
-    // 14) 关闭结算后依次导览 4 座建筑，最后一步完成引导
-    store().closeSettlement();
-    expect(store().settlement).toBeNull();
-    for (const expectedIndex of [1, 2, 3]) {
-      store().advanceUnlockTour();
-      expect(store().save!.tutorial?.step).toBe('sect_unlock_tour');
-      expect(store().save!.tutorial?.unlockTourIndex).toBe(expectedIndex);
-    }
-    store().advanceUnlockTour();
-    expect(store().save!.tutorial).toEqual({ active: false, skipped: false, step: 'completed', unlockTourIndex: 4 });
-    expect(isTutorialActive(store().save)).toBe(false);
-    expect(getUnlockedBuildings(store().save!)).toEqual(['meditation', 'discipline', 'library', 'forge', 'courtyard']);
-  });
-
-  it('引导中途跳过：立刻开放全部 5 座建筑且后续不再推进', () => {
-    store().startNewGame({ tutorial: true });
-    store().advanceTutorial('sect_open_courtyard');
-    expect(getUnlockedBuildings(store().save!)).toEqual(['courtyard']);
-    store().skipTutorial();
-    expect(store().save!.tutorial).toEqual({ active: false, skipped: true, step: 'completed', unlockTourIndex: 4 });
-    expect(isTutorialActive(store().save)).toBe(false);
-    expect(getUnlockedBuildings(store().save!)).toEqual(['meditation', 'discipline', 'library', 'forge', 'courtyard']);
-    store().advanceTutorial();
-    expect(store().save!.tutorial?.step).toBe('completed');
-  });
-});
-
-describe('SPEC-050：序章教学局免扎营分食判定', () => {
-  it('序章连续踏入 3 个新节点不触发 FOOD_CHECK 饿肚子扣道心；同配置非教学局会触发', () => {
-    const { save, partyIds } = tutorialSaveWithExpedition();
-    const startHearts = Object.fromEntries(partyIds.map((id) => [id, save.disciples[id].daoHeart]));
-
-    let state = { expedition: save.activeExpedition!, disciples: save.disciples, rngState: save.rngSeed };
+describe('SPEC-061：序章免扎营分食判定', () => {
+  it('序章线性画卷连续踏入 3 个新节点不触发 FOOD_CHECK；同配置非教学局第 3 节点触发饿肚子', () => {
+    const base = createInitialSave(2024, { tutorial: true });
+    const exp = base.activeExpedition!;
+    let state = { expedition: exp, disciples: base.disciples, rngState: base.rngSeed };
     const events: { type: string; label?: string }[] = [];
-    for (const nodeId of [TUTORIAL_NODE_IDS.chest, TUTORIAL_NODE_IDS.shop, TUTORIAL_NODE_IDS.camp]) {
-      const moved = moveToMapNode(state.expedition, state.disciples, nodeId, state.rngState, { deferChestChoice: true });
+    for (const nodeId of [PROLOGUE_NODE_IDS.battle1, PROLOGUE_NODE_IDS.miasma, PROLOGUE_NODE_IDS.daoheart]) {
+      const moved = moveToMapNode(state.expedition, state.disciples, nodeId, state.rngState);
       events.push(...moved.events);
       state = { expedition: moved.nextState.expedition, disciples: moved.nextState.disciples, rngState: moved.rngState };
     }
     expect(state.expedition.unlockedNewNodeCount).toBe(3);
     expect(events.some((event) => event.type === 'FOOD_CHECK')).toBe(false);
-    // 仅受迷障档位扣减：15→27(-5)、27→39(-5)、39→51(-12)，合计 -22，不含饿肚子 -30
-    for (const id of partyIds) {
-      expect(state.disciples[id].daoHeart).toBe(startHearts[id] - 22);
-    }
 
-    // 对照组：去掉 isTutorial 标记后，第 3 个新节点应触发 FOOD_CHECK starved 并追加 -30 道心
-    const plainExp = { ...save.activeExpedition!, isTutorial: false };
-    let plain: typeof state = { expedition: plainExp, disciples: save.disciples, rngState: save.rngSeed };
+    const plainExp = { ...exp, isTutorial: false, isPrologueFlashback: false };
+    let plain: { expedition: NonNullable<GameSave['activeExpedition']>; disciples: GameSave['disciples']; rngState: number } = {
+      expedition: plainExp,
+      disciples: base.disciples,
+      rngState: base.rngSeed,
+    };
     const plainEvents: { type: string; label?: string }[] = [];
-    for (const nodeId of [TUTORIAL_NODE_IDS.chest, TUTORIAL_NODE_IDS.shop, TUTORIAL_NODE_IDS.camp]) {
-      const moved = moveToMapNode(plain.expedition, plain.disciples, nodeId, plain.rngState, { deferChestChoice: true });
+    for (const nodeId of [PROLOGUE_NODE_IDS.battle1, PROLOGUE_NODE_IDS.miasma, PROLOGUE_NODE_IDS.daoheart]) {
+      const moved = moveToMapNode(plain.expedition, plain.disciples, nodeId, plain.rngState);
       plainEvents.push(...moved.events);
       plain = { expedition: moved.nextState.expedition, disciples: moved.nextState.disciples, rngState: moved.rngState };
     }
     expect(plainEvents.some((event) => event.type === 'FOOD_CHECK' && event.label === 'starved')).toBe(true);
-    for (const id of partyIds) {
-      expect(plain.disciples[id].daoHeart).toBe(startHearts[id] - 52);
-    }
   });
 });

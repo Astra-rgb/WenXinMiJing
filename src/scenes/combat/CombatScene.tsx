@@ -435,6 +435,7 @@ export function CombatScene(): JSX.Element {
     : [];
   const nameOf = (unit: CombatUnit): string => {
     if (unit.isHeartDemonProjection) return `【心魔·${getObsession(unit.obsessionId).name}】`;
+    if (unit.displayNameOverride) return unit.displayNameOverride;
     if (unit.faction === 'enemy' && unit.originalFaction === 'enemy') return monsterNameOf(unit.sourceId);
     return save.disciples[unit.sourceId]?.name ?? '无名弟子';
   };
@@ -610,7 +611,7 @@ export function CombatScene(): JSX.Element {
         }}
         data-stage-unit-id={unit.unitId}
         type="button"
-        className={`ink-unit ${unit.originalFaction === 'player' ? 'is-disciple-unit' : isProjection ? 'is-monster-unit is-heart-demon-projection' : 'is-monster-unit'}${berserk ? ' is-berserk-unit' : ''}${isLegal ? ' legal-target' : ''}${isActive ? ' active-unit' : ''}${isThreatened ? ' is-intent-threatened' : ''}${isDead ? ' is-dead' : ''}${unit.isAtDeathsDoor ? ' is-deaths-door' : ''}${pose ? ` pose-${pose}` : ''}${!pose && !isDead && !unit.isAtDeathsDoor ? ' is-idle-alive' : ''}${clashRoleClass}`}
+        className={`ink-unit ${unit.originalFaction === 'player' ? 'is-disciple-unit' : isProjection ? 'is-monster-unit is-heart-demon-projection' : 'is-monster-unit'}${unit.isPrologueShadow ? ' is-prologue-shadow' : ''}${berserk ? ' is-berserk-unit' : ''}${isLegal ? ' legal-target' : ''}${isActive ? ' active-unit' : ''}${isThreatened ? ' is-intent-threatened' : ''}${isDead ? ' is-dead' : ''}${unit.isAtDeathsDoor ? ' is-deaths-door' : ''}${pose ? ` pose-${pose}` : ''}${!pose && !isDead && !unit.isAtDeathsDoor ? ' is-idle-alive' : ''}${clashRoleClass}`}
         onClick={() => onUnitClick(unit)}
         onMouseEnter={() => setHoveredTargetId(unit.unitId)}
         onMouseLeave={() => setHoveredTargetId((prev) => (prev === unit.unitId ? null : prev))}

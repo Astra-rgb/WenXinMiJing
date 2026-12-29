@@ -91,7 +91,6 @@ export function ExpeditionPrepScene(): JSX.Element {
   const selectedDiscipleId = useGameStore((state) => state.selectedDiscipleId);
   const openDisciplePanel = useGameStore((state) => state.openDisciplePanel);
   const legal = useGameStore(prepPartyLegal);
-  const advanceTutorial = useGameStore((state) => state.advanceTutorial);
   const [dragOverSlot, setDragOverSlot] = useState<number | null>(null);
 
   const tutorialRun = isTutorialPreUnlock(save);
@@ -483,7 +482,6 @@ export function ExpeditionPrepScene(): JSX.Element {
             disabled={!legal}
             title={tierLocked ? tierUnlockText : undefined}
             onClick={() => {
-              if (save.tutorial?.step === 'prep_bounty_and_slots') advanceTutorial('prep_bounty_and_slots');
               enterShop();
             }}
           >

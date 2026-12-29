@@ -1,21 +1,21 @@
 import type { BuildingId } from '../../data/tables/buildings.table';
 import type { GameSave } from '../../core/types/save.types';
 
+export { PROLOGUE_NODE_IDS } from '../expedition/MapGenerator';
+
+/**
+ * SPEC-061 线性序章 + 残宗前院两步引导：
+ * 卷首引子 → 初阵 → 墨障 → 问心 → 封魔 → 合笔封卷转场 → 残宗前院开殿 → 招新 → 完成
+ */
 export type TutorialStep =
+  | 'prologue_intro'
+  | 'prologue_battle_1'
+  | 'prologue_miasma'
+  | 'prologue_daoheart'
+  | 'prologue_seal_boss'
+  | 'prologue_seal_outro'
   | 'sect_open_courtyard'
   | 'sect_recruit_disciple'
-  | 'sect_inspect_disciple'
-  | 'sect_go_expedition'
-  | 'prep_bounty_and_slots'
-  | 'shop_supplies'
-  | 'map_overview'
-  | 'map_visit_chest'
-  | 'map_visit_shop'
-  | 'map_visit_camp'
-  | 'map_visit_boss'
-  | 'combat_ap_and_skills'
-  | 'combat_cast_skill'
-  | 'sect_unlock_tour'
   | 'completed';
 
 export interface TutorialState {
@@ -26,8 +26,19 @@ export interface TutorialState {
 }
 
 export const TUTORIAL_STEP_ORDER: readonly TutorialStep[] = [
+  'prologue_intro',
+  'prologue_battle_1',
+  'prologue_miasma',
+  'prologue_daoheart',
+  'prologue_seal_boss',
+  'prologue_seal_outro',
   'sect_open_courtyard',
   'sect_recruit_disciple',
+  'completed',
+];
+
+/** 旧版（SPEC-048/049）已废弃的引导步名：读档时静默归一化为 completed */
+export const LEGACY_TUTORIAL_STEPS: readonly string[] = [
   'sect_inspect_disciple',
   'sect_go_expedition',
   'prep_bounty_and_slots',
@@ -40,24 +51,50 @@ export const TUTORIAL_STEP_ORDER: readonly TutorialStep[] = [
   'combat_ap_and_skills',
   'combat_cast_skill',
   'sect_unlock_tour',
-  'completed',
 ];
 
 export function createInitialTutorialState(): TutorialState {
-  return { active: true, skipped: false, step: 'sect_open_courtyard', unlockTourIndex: 0 };
+  return { active: true, skipped: false, step: 'prologue_intro', unlockTourIndex: 0 };
 }
 
 export function isTutorialActive(save: Pick<GameSave, 'tutorial'> | null | undefined): boolean {
   return Boolean(save?.tutorial?.active && save.tutorial.step !== 'completed');
 }
 
-export function isTutorialPreUnlock(save: Pick<GameSave, 'tutorial'> | null | undefined): boolean {
-  return isTutorialActive(save) && save?.tutorial?.step !== 'sect_unlock_tour';
+export function isPrologueStep(step: TutorialStep | undefined): boolean {
+  return Boolean(step && step.startsWith('prologue_'));
 }
 
-export function getUnlockedBuildings(save: Pick<GameSave, 'tutorial'> | null | undefined): BuildingId[] {
+/** 当前是否处于三百年前「封魔残章」序章闪回（含落款转场） */
+export function isInPrologueFlashback(
+  save: (Pick<GameSave, 'tutorial'> & Partial<Pick<GameSave, 'activeExpedition'>>) | null | undefined,
+): boolean {
+  if (!save) return false;
+  if (isPrologueStep(save.tutorial?.step)) return true;
+  return save.activeExpedition?.isPrologueFlashback === true;
+}
+
+/** 序章闪回期间只开放前院；正式远征不受教学锁定 */
+export function isTutorialPreUnlock(save: Pick<GameSave, 'tutorial'> | null | undefined): boolean {
+  return isTutorialActive(save) && isPrologueStep(save?.tutorial?.step);
+}
+
+const ALL_BUILDING_IDS: readonly BuildingId[] = ['meditation', 'discipline', 'library', 'forge', 'courtyard'];
+
+/**
+ * 当前已开放殿堂：优先返回存档内合法非空 unlockedBuildings（痛点分步开殿），
+ * 缺省/空时保持旧逻辑（教学序章只开前院；其余全开）。
+ */
+export function getUnlockedBuildings(
+  save: (Pick<GameSave, 'tutorial'> & Partial<Pick<GameSave, 'unlockedBuildings'>>) | null | undefined,
+): BuildingId[] {
+  const stored = save?.unlockedBuildings;
+  if (Array.isArray(stored)) {
+    const legal = stored.filter((id): id is BuildingId => typeof id === 'string' && ALL_BUILDING_IDS.includes(id));
+    if (legal.length > 0) return ALL_BUILDING_IDS.filter((id) => legal.includes(id));
+  }
   if (isTutorialPreUnlock(save)) return ['courtyard'];
-  return ['meditation', 'discipline', 'library', 'forge', 'courtyard'];
+  return [...ALL_BUILDING_IDS];
 }
 
 export function nextTutorialStep(step: TutorialStep): TutorialStep {
@@ -74,6 +111,9 @@ export function advanceTutorialState(
   if (expectedStep !== undefined && state.step !== expectedStep) return state;
   const nextStep = nextTutorialStep(state.step);
   if (nextStep === state.step) return state;
+  if (nextStep === 'completed') {
+    return { active: false, skipped: state.skipped, step: 'completed', unlockTourIndex: 4 };
+  }
   return { ...state, step: nextStep };
 }
 

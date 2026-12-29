@@ -176,7 +176,6 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
   const vaultOpen = useGameStore((state) => state.vaultOpen);
   const setVaultOpen = useGameStore((state) => state.setVaultOpen);
   const pushToast = useGameStore((state) => state.pushToast);
-  const advanceTutorial = useGameStore((state) => state.advanceTutorial);
   const [editingSlot, setEditingSlot] = useState<0 | 1 | 2 | null>(null);
   const [dragOverSlot, setDragOverSlot] = useState<0 | 1 | 2 | null>(null);
   const [breakthroughOpen, setBreakthroughOpen] = useState(false);
@@ -185,11 +184,7 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
   const disciple = save?.disciples[discipleId] ?? save?.recruitPool.find((candidate) => candidate.id === discipleId);
   if (!save || !disciple) return null;
 
-  /** 关闭弟子详情时若正处于引导「查看弟子」步骤，自动推进至出征提示 */
   const handleClose = (): void => {
-    if (save.tutorial?.active && save.tutorial.step === 'sect_inspect_disciple') {
-      advanceTutorial('sect_inspect_disciple');
-    }
     openDisciplePanel(null);
   };
 

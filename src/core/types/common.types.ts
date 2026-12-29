@@ -218,6 +218,10 @@ export interface CombatUnit {
   autonomousTriggersLeft?: number;
   /** 情劫偏执本回合是否已触发回灵 */
   loveTrialTriggeredRound?: number;
+  /** 专属显示名（如序章「无相天魔·画影」），缺省按怪物表/弟子名显示 */
+  displayNameOverride?: string;
+  /** 序章水墨剪影敌人（暗墨紫滤镜标记） */
+  isPrologueShadow?: boolean;
 }
 
 export interface BackpackSlot {
@@ -242,7 +246,7 @@ export type ExpeditionTier = 'outer' | 'deep' | 'abyss' | 'ancient';
 
 export type SelectableObjectiveType = 'battle_hardened' | 'slay_miniboss' | 'slay_elite';
 export type ExpeditionObjectiveType = SelectableObjectiveType | 'explore' | 'collect_relics';
-export type EncounterKind = 'normal' | 'miniboss' | 'elite' | 'tutorial_boss' | 'heart_demon_trial';
+export type EncounterKind = 'normal' | 'miniboss' | 'elite' | 'tutorial_boss' | 'heart_demon_trial' | 'prologue_1' | 'prologue_3' | 'prologue_boss';
 
 export interface ExpeditionState {
   tier: ExpeditionTier;
@@ -269,6 +273,8 @@ export interface ExpeditionState {
   bountyPromptShown?: boolean;
   /** 新手引导单线序章秘境标记 */
   isTutorial?: boolean;
+  /** 三百年前「封魔残章」线性序章闪回标记 */
+  isPrologueFlashback?: boolean;
   /** 本趟已触发奇遇去重表 */
   seenEventIds?: string[];
   /** 当前待结算奇遇事件 ID（刷新不丢状态） */

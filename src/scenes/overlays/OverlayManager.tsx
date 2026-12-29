@@ -9,6 +9,8 @@ import { LootPickModal } from './LootPickModal';
 import { ConfirmDialog } from './ConfirmDialog';
 import { GlossaryModal } from './GlossaryModal';
 import { TutorialOverlay } from './TutorialOverlay';
+import { StoryPrologueOverlay } from './StoryPrologueOverlay';
+import { EndingTheater } from './EndingTheater';
 import { SCENE_IDS } from '../../core/constants/scene.constants';
 import { monsterNameOf } from '../../store/selectors';
 import { resolveAsset } from '../../data/manifests/assetRegistry';
@@ -95,9 +97,11 @@ export function OverlayManager(): JSX.Element {
       const disciple = save?.disciples[body] ?? save?.disciples[unit.sourceId];
       const name = unit.isHeartDemonProjection
         ? `【心魔·${getObsession(unit.obsessionId).name}】`
-        : unit.faction === 'enemy' && unit.originalFaction === 'enemy'
-          ? monsterNameOf(unit.sourceId)
-          : disciple?.name ?? monsterNameOf(unit.sourceId);
+        : unit.displayNameOverride
+          ? unit.displayNameOverride
+          : unit.faction === 'enemy' && unit.originalFaction === 'enemy'
+            ? monsterNameOf(unit.sourceId)
+            : disciple?.name ?? monsterNameOf(unit.sourceId);
       return {
         name,
         element: unit.element,
@@ -142,6 +146,8 @@ export function OverlayManager(): JSX.Element {
     <>
       <TutorialOverlay />
       <SettlementModal />
+      <EndingTheater />
+      <StoryPrologueOverlay />
       {pendingLootOpenId !== null ? <LootPickModal key={pendingLootOpenId} /> : <LootPickModal />}
       <PauseModal />
       <ConfirmDialog />
