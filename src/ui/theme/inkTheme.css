@@ -9356,6 +9356,94 @@ body,
   text-shadow: 0 2px 6px rgba(12, 26, 18, 0.95), 0 0 2px rgba(12, 26, 18, 0.98);
 }
 
+/* ---------- SPEC-064 通明护道三角色挡身交锋 ---------- */
+.action-clash-guard-pair {
+  position: relative;
+  flex: 0 1 42%;
+  max-width: 360px;
+  height: 100%;
+  min-width: 0;
+  margin: 0 12px;
+  overflow: visible;
+}
+
+.action-clash-guard-behind,
+.action-clash-guard-front {
+  position: absolute;
+  bottom: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+.action-clash-guard-behind {
+  z-index: 2;
+  right: 0;
+  width: 72%;
+  height: 86%;
+  opacity: 0.9;
+  animation: ink-clash-recoil var(--clash-dur) ease both;
+}
+
+.action-clash-guard-front {
+  z-index: 4;
+  left: 0;
+  width: 78%;
+  animation: ink-clash-recoil var(--clash-dur) ease both;
+}
+
+.action-clash-guard-behind .action-clash-art {
+  width: 100%;
+  height: 82%;
+  max-height: 296px;
+}
+
+.action-clash-guard-front .action-clash-art {
+  width: 100%;
+  height: 94%;
+  max-height: 330px;
+}
+
+.action-clash-guard-behind .action-clash-art img {
+  transform: scale(0.98);
+  opacity: 0.84;
+}
+
+.action-clash-guard-front .action-clash-art img {
+  transform: scale(1.1);
+  filter: drop-shadow(0 0 12px rgba(74, 92, 158, 0.62)) drop-shadow(0 12px 20px rgba(10, 8, 7, 0.6));
+}
+
+.action-clash-overlay.is-enemy-lead .action-clash-guard-behind {
+  right: auto;
+  left: 0;
+  animation-name: ink-clash-recoil-reverse;
+}
+
+.action-clash-overlay.is-enemy-lead .action-clash-guard-front {
+  left: auto;
+  right: 0;
+  animation-name: ink-clash-recoil-reverse;
+}
+
+.action-clash-hit-float.is-guard-tag {
+  font-family: var(--font-display);
+  font-size: var(--type-title);
+  letter-spacing: 0.14em;
+  color: var(--ink-paper-soft);
+  text-shadow: 0 2px 6px rgba(18, 26, 44, 0.95), 0 0 2px rgba(18, 26, 44, 0.98);
+}
+
+.action-clash-hit-float.is-guard-share {
+  font-size: var(--type-title);
+  color: var(--ink-paper-soft);
+  text-shadow: 0 2px 6px rgba(18, 26, 44, 0.95), 0 0 2px rgba(18, 26, 44, 0.98);
+  animation-delay: calc(0.12s * var(--combat-speed-scale, 1));
+}
+
 @keyframes ink-clash-hit-float {
   0% { opacity: 0; transform: translateY(10px) scale(0.76); }
   9% { opacity: 1; transform: translateY(-2px) scale(1.28); }
@@ -10246,6 +10334,9 @@ body,
   .action-clash-fighter.is-supported,
   .action-clash-support-single,
   .action-clash-sub-target,
+  .action-clash-guard-pair,
+  .action-clash-guard-behind,
+  .action-clash-guard-front,
   .action-clash-seal,
   .action-clash-art img,
   .action-clash-impact-flash,

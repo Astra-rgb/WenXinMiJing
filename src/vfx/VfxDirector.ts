@@ -41,6 +41,7 @@ export interface ActionClashTarget {
   isHeartDemonProjection?: boolean;
   statusKinds?: StatusInstance['kind'][];
   daoHeartText?: string;
+  guardLabel?: string;
 }
 
 export interface ActionClashState {
@@ -61,6 +62,7 @@ export interface ActionClashState {
   supportText?: string;
   effectKind: CombatEffectKind;
   targets?: ActionClashTarget[];
+  guardInterceptor?: ActionClashTarget;
   attackerBerserk?: boolean;
   targetBerserk?: boolean;
   attackerIsHeartDemonProjection?: boolean;
@@ -115,6 +117,8 @@ const CLASH_SUPPORT_DURATION = 1150;
 const CLASH_SHIELD_DURATION = Math.round(CLASH_SUPPORT_DURATION * 0.8);
 const GUARD_CLASH_LABEL = '护道替挡';
 const GUARD_CLASH_SKILL_NAME = '通明 · 护道替挡';
+const HEART_DEMON_REBIRTH_LABEL = '心魔破灭';
+const HEART_DEMON_REBIRTH_SKILL_NAME = '心魔破灭 · 道心重聚';
 const MAX_LOG = 80;
 
 const CUT_IN_BG_ASSETS: Record<CutInState['kind'], AssetKey> = {
@@ -220,6 +224,7 @@ interface PendingBatch {
   buffs: GameEvent[];
   debuffs: GameEvent[];
   forcedMoves: GameEvent[];
+  heartDemonRewards: GameEvent[];
   eventOrder: Map<GameEvent, number>;
   orderSeq: number;
 }
@@ -227,7 +232,7 @@ interface PendingBatch {
 function emptyBatch(): PendingBatch {
   return {
     damages: [], misses: [], shieldBreaks: [], crit: false,
-    heals: [], shields: [], daohartShifts: [], buffs: [], debuffs: [], forcedMoves: [],
+    heals: [], shields: [], daohartShifts: [], buffs: [], debuffs: [], forcedMoves: [], heartDemonRewards: [],
     eventOrder: new Map(), orderSeq: 0,
   };
 }
@@ -249,7 +254,11 @@ export class VfxDirector {
   private pendingBatch: PendingBatch = emptyBatch();
   private batchScheduled = false;
   private cutInQueue: Array<{ kind: CutInState['kind']; unitId: string; label?: string }> = [];
-  private clashQueue: Array<{ clash: Omit<ActionClashState, 'id'>; durationMs: number }> = [];
+  private clashQueue: Array<{
+    clash: Omit<ActionClashState, 'id'>;
+    durationMs: number;
+    onStart?: () => void;
+  }> = [];
 
   setUnitNameResolver(resolver: (unitId: string) => string): void {
     this.resolveUnitName = resolver;
@@ -377,22 +386,23 @@ export class VfxDirector {
     this.enqueueActionClash(clash, durationMs);
   }
 
-  enqueueActionClash(clash: Omit<ActionClashState, 'id'>, durationMs?: number): void {
+  enqueueActionClash(clash: Omit<ActionClashState, 'id'>, durationMs?: number, onStart?: () => void): void {
     const duration = durationMs ?? CLASH_ATTACK_DURATION;
     if (this.snapshot.clash) {
-      this.clashQueue.push({ clash, durationMs: duration });
+      this.clashQueue.push({ clash, durationMs: duration, onStart });
       return;
     }
-    this.showClashNow(clash, duration);
+    this.showClashNow(clash, duration, onStart);
   }
 
-  private showClashNow(clash: Omit<ActionClashState, 'id'>, durationMs: number): void {
+  private showClashNow(clash: Omit<ActionClashState, 'id'>, durationMs: number, onStart?: () => void): void {
     const id = (this.sequence += 1);
     this.patch({ clash: { ...clash, id } });
+    onStart?.();
     this.after(durationMs, () => {
       if (this.snapshot.clash?.id !== id) return;
       const next = this.clashQueue.shift();
-      if (next) this.showClashNow(next.clash, next.durationMs);
+      if (next) this.showClashNow(next.clash, next.durationMs, next.onStart);
       else this.patch({ clash: null });
     });
   }
@@ -538,6 +548,56 @@ export class VfxDirector {
     };
   }
 
+  /** 击杀心魔化身后的道心重聚展示动画：聚合 label 为「心魔破灭」的道心与灵气正收益 */
+  private buildHeartDemonRebirthClash(rewards: GameEvent[]): Omit<ActionClashState, 'id'> | null {
+    const ownerId = rewards.find((event) => Boolean(event.unitId))?.unitId;
+    if (!ownerId) return null;
+    let daoGain = 0;
+    let apGain = 0;
+    for (const event of rewards) {
+      if (event.unitId !== ownerId) continue;
+      if (event.type === 'DAOHART_SHIFT') daoGain += Math.max(0, event.value ?? 0);
+      else if (event.type === 'AP_GAINED') apGain += Math.max(0, event.value ?? 0);
+    }
+    if (daoGain <= 0 && apGain <= 0) return null;
+    const parts: string[] = [];
+    if (daoGain > 0) parts.push(`道心 +${Math.round(daoGain)}`);
+    if (apGain > 0) parts.push(`灵气 +${Math.round(apGain)}`);
+    const summary = parts.join(' · ');
+    const meta = this.metaOf(ownerId);
+    const name = meta.name === ownerId ? this.resolveUnitName(ownerId) : meta.name;
+    const artKey = this.artKeyOf(ownerId, meta, 'idle');
+    const target: ActionClashTarget = {
+      unitId: ownerId,
+      name,
+      faction: meta.faction,
+      artKey,
+      valueText: summary,
+      berserk: this.isBerserkMeta(meta) || undefined,
+      isHeartDemonProjection: meta.isHeartDemonProjection || undefined,
+    };
+    return {
+      kind: 'support',
+      attackerId: ownerId,
+      attackerName: name,
+      attackerFaction: meta.faction,
+      attackerArtKey: artKey,
+      attackerElement: meta.element,
+      skillName: HEART_DEMON_REBIRTH_SKILL_NAME,
+      targetId: ownerId,
+      targetName: name,
+      targetFaction: meta.faction,
+      targetArtKey: artKey,
+      supportText: summary,
+      effectKind: 'dao_bless',
+      targets: [target],
+      attackerBerserk: this.isBerserkMeta(meta) || undefined,
+      targetBerserk: this.isBerserkMeta(meta) || undefined,
+      attackerIsHeartDemonProjection: meta.isHeartDemonProjection || undefined,
+      targetIsHeartDemonProjection: meta.isHeartDemonProjection || undefined,
+    };
+  }
+
   /** 将同帧事件批队列同步结算；dispatch 会自动在微任务中调用，单测可直接调用断言 */
   flushPendingBatch(): void {
     const batch = this.pendingBatch;
@@ -556,18 +616,26 @@ export class VfxDirector {
       if (event.unitId) this.triggerUnitEffect(event.unitId, 'shield_break', 680);
     }
     for (const event of batch.daohartShifts) {
-      if (event.unitId && (event.value ?? 0) > 0) this.triggerUnitEffect(event.unitId, 'dao_bless', 780);
+      if (event.unitId && (event.value ?? 0) > 0 && event.label !== HEART_DEMON_REBIRTH_LABEL) {
+        this.triggerUnitEffect(event.unitId, 'dao_bless', 780);
+      }
     }
 
-    if (batch.cast?.unitId && (batch.damages.length > 0 || batch.misses.length > 0)) {
+    const guardShieldEvents = batch.shields.filter(
+      (event) => event.label === GUARD_CLASH_LABEL && (event.value ?? 0) > 0,
+    );
+    const realDamages = batch.damages.filter((event) => event.label !== GUARD_CLASH_LABEL);
+    const guardShareDamages = batch.damages.filter((event) => event.label === GUARD_CLASH_LABEL);
+    const hasGuardInterceptor = guardShieldEvents.length > 0;
+    if (batch.cast?.unitId && (realDamages.length > 0 || batch.misses.length > 0 || hasGuardInterceptor)) {
       const attackerId = batch.cast.unitId;
       const attackerMeta = this.metaOf(attackerId);
       const effectKind: CombatEffectKind = attackerMeta.originalFaction === 'enemy'
         ? 'claw_dark'
         : ELEMENT_EFFECT[this.elementOf(attackerId, attackerMeta)];
       const isCrit = batch.crit;
-      const totalDamage = batch.damages.reduce((sum, event) => sum + (event.value ?? 0), 0);
-      const ordered = [...batch.damages, ...batch.misses]
+      const totalDamage = realDamages.reduce((sum, event) => sum + (event.value ?? 0), 0);
+      const ordered = [...realDamages, ...batch.misses]
         .sort((a, b) => (batch.eventOrder.get(a) ?? 0) - (batch.eventOrder.get(b) ?? 0));
       const debuffIds = new Set(batch.debuffs.map((event) => event.unitId).filter((id): id is string => Boolean(id)));
       const daoLossByUnit = new Map<string, number>();
@@ -618,6 +686,53 @@ export class VfxDirector {
           if (daoHeartText) existing.daoHeartText = daoHeartText;
         }
       }
+      // 通明护道三角色交锋：受护方固定为 targets[0]（hit 姿态），护道者进 guardInterceptor
+      let guardInterceptor: ActionClashTarget | undefined;
+      if (hasGuardInterceptor) {
+        const guardEvent = guardShieldEvents[0];
+        const protectedId = guardEvent.unitId ?? String(guardEvent.data?.targetUnitId ?? '');
+        const guardId = String(guardEvent.data?.guardUnitId ?? guardEvent.targetId ?? '');
+        const protectedMeta = this.metaOf(protectedId);
+        const protectedName = protectedMeta.name === protectedId
+          ? this.resolveUnitName(protectedId)
+          : protectedMeta.name;
+        const protectedDamage = realDamages
+          .filter((event) => event.unitId === protectedId)
+          .reduce((sum, event) => sum + (event.value ?? 0), 0);
+        const protectedShield = guardShieldEvents
+          .filter((event) => event.unitId === protectedId)
+          .reduce((sum, event) => sum + (event.value ?? 0), 0);
+        const protectedDaoLoss = daoLossByUnit.get(protectedId) ?? 0;
+        const existingIndex = indexById.get(protectedId);
+        if (existingIndex !== undefined) targets.splice(existingIndex, 1);
+        targets.unshift({
+          unitId: protectedId,
+          name: protectedName,
+          faction: protectedMeta.faction,
+          artKey: this.artKeyOf(protectedId, protectedMeta, 'hit'),
+          valueText: protectedShield > 0
+            ? `盾 +${Math.round(protectedShield)}`
+            : protectedDamage > 0
+              ? `-${Math.round(protectedDamage)}`
+              : undefined,
+          berserk: this.isBerserkMeta(protectedMeta) || undefined,
+          debuffed: debuffIds.has(protectedId) || undefined,
+          isHeartDemonProjection: protectedMeta.isHeartDemonProjection || undefined,
+          daoHeartText: protectedDaoLoss < 0 ? `道心 ${Math.round(protectedDaoLoss)}` : undefined,
+        });
+        const share = guardShareDamages.reduce((sum, event) => sum + (event.value ?? 0), 0);
+        const guardMeta = this.metaOf(guardId);
+        guardInterceptor = {
+          unitId: guardId,
+          name: guardMeta.name === guardId ? this.resolveUnitName(guardId) : guardMeta.name,
+          faction: guardMeta.faction,
+          artKey: this.artKeyOf(guardId, guardMeta, 'hit'),
+          guardLabel: GUARD_CLASH_LABEL,
+          valueText: share > 0 ? `-${Math.round(share)}` : '挡身护道',
+          berserk: this.isBerserkMeta(guardMeta) || undefined,
+          isHeartDemonProjection: guardMeta.isHeartDemonProjection || undefined,
+        };
+      }
       const first = targets[0];
       const targetMeta = first ? this.metaOf(first.unitId) : undefined;
       const castSkillName = batch.cast.label ?? '灵技';
@@ -628,7 +743,7 @@ export class VfxDirector {
         attackerFaction: attackerMeta.faction,
         attackerArtKey: this.artKeyOf(attackerId, attackerMeta, 'attack'),
         attackerElement: attackerMeta.element,
-        skillName: castSkillName,
+        skillName: guardInterceptor ? GUARD_CLASH_SKILL_NAME : castSkillName,
         targetId: first?.unitId,
         targetName: first?.name,
         targetFaction: first?.faction,
@@ -637,29 +752,31 @@ export class VfxDirector {
         isCrit,
         effectKind,
         targets,
+        guardInterceptor,
         attackerBerserk: this.isBerserkMeta(attackerMeta) || undefined,
         targetBerserk: targetMeta ? this.isBerserkMeta(targetMeta) || undefined : undefined,
         attackerIsHeartDemonProjection: attackerMeta.isHeartDemonProjection || undefined,
         targetIsHeartDemonProjection: targetMeta?.isHeartDemonProjection || undefined,
       };
-      const attackDuration = isCrit ? CLASH_CRIT_DURATION : CLASH_ATTACK_DURATION;
-      const guardShields = batch.shields.filter(
-        (event) => event.label === GUARD_CLASH_LABEL && (event.value ?? 0) > 0,
-      );
+      const attackDuration = guardInterceptor
+        ? CLASH_CRIT_DURATION
+        : isCrit ? CLASH_CRIT_DURATION : CLASH_ATTACK_DURATION;
       const plainShields = batch.shields.filter(
         (event) => event.label !== GUARD_CLASH_LABEL && (event.value ?? 0) > 0,
       );
-      if (guardShields.length > 0) {
-        this.showActionClash(this.buildGuardClash(guardShields), CLASH_SUPPORT_DURATION);
-        this.enqueueActionClash(attackClash, attackDuration);
-      } else {
-        this.showActionClash(attackClash, attackDuration);
-      }
+      this.showActionClash(attackClash, attackDuration);
       if (plainShields.length > 0) {
         this.enqueueActionClash(
           this.buildShieldClash(plainShields, `${castSkillName} · 凝盾`, attackerId),
           CLASH_SHIELD_DURATION,
         );
+      }
+      const rebirth = this.buildHeartDemonRebirthClash(batch.heartDemonRewards);
+      if (rebirth) {
+        const rebirthOwnerId = rebirth.attackerId;
+        this.enqueueActionClash(rebirth, CLASH_SUPPORT_DURATION, () => {
+          this.triggerUnitEffect(rebirthOwnerId, 'dao_bless', 780);
+        });
       }
       this.triggerUnitEffect(attackerId, 'cast_aura', 920);
       for (const damage of batch.damages) {
@@ -941,6 +1058,10 @@ export class VfxDirector {
     if (event.type === 'SHIELD_GAINED') batch.shields.push(event);
     if (event.type === 'DAOHART_SHIFT') batch.daohartShifts.push(event);
     if (event.type === 'FORCED_MOVE') batch.forcedMoves.push(event);
+    if (event.label === HEART_DEMON_REBIRTH_LABEL
+      && ((event.type === 'DAOHART_SHIFT' && (event.value ?? 0) > 0) || event.type === 'AP_GAINED')) {
+      batch.heartDemonRewards.push(event);
+    }
     if (isBuffEvent(event)) batch.buffs.push(event);
     if (isDebuffEvent(event)) batch.debuffs.push(event);
     if (this.batchScheduled) return;
