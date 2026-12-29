@@ -37,10 +37,12 @@ import { hasTreasureFlag } from '../../data/tables/treasures.table';
 import { applyDaoHeartChange, getDaoHeartPhase, isEnlightenmentActive } from '../disciples/DaoHeartSystem';
 import {
   DAO_SEEKING_DAMAGE_BONUS,
+  ENVY_SKILL_DAMAGE_BONUS,
   applyLoveTrialReaction,
   tryEnlightenedFollowUp,
   tryEnlightenedGuard,
 } from './AutonomousBehavior';
+import { DAO_SEEKING_AOE_POWER, DAO_SEEKING_AOE_SKILL_NAME } from '../enemies/EnemyAI';
 import { resolveHeartDemonKill } from './HeartDemonSystem';
 import { applyStatuses } from '../stats/AttributeAggregator';
 import { ENLIGHTENMENTS } from '../../data/tables/enlightenment.table';
@@ -56,6 +58,9 @@ export interface ExecuteResult {
 
 /** 可被「净化」清除的负面状态集合 */
 const CLEANSE_STATUS_KINDS: StatusInstance['kind'][] = ['burn', 'slow', 'root', 'stun', 'resist_down', 'atk_down'];
+
+/** 畏死心魔化身受击后撤概率 */
+export const FEAR_DEATH_PROJECTION_RETREAT_CHANCE = 0.4;
 
 interface DamageParams {
   targetId: string;
@@ -73,6 +78,10 @@ interface DamageParams {
   round?: number;
   /** 情劫心魔化身的 25% 伤害波及不得再次触发波及 */
   isSplash?: boolean;
+  /** 伤害事件附加标签（如「情劫牵丝」） */
+  damageLabel?: string;
+  /** 伤害来源单位（情劫转嫁时记录心魔化身 ID，附带 targetId 与 data.sourceProjectionId） */
+  damageSourceUnitId?: string;
 }
 
 function cloneUnits(units: CombatUnit[]): CombatUnit[] {
@@ -171,15 +180,10 @@ export function effectiveUnitStats(state: CombatState, unit: CombatUnit): Comput
     if (flags.includes('hit_15')) stats.hitRate += 15;
     if (flags.includes('evasion_15')) stats.evasion += 15;
   }
-  // M3：蒙尘执念偏执（嫉妒：队内有通明队友时技能伤害 +12%）
+  // M3：蒙尘执念偏执（嫉妒：自身灵力 +12%，不再要求队内存在通明队友）
   if (unit.faction === 'player' && !unit.isHeartDemonProjection && getDaoHeartPhase(unit.daoHeart) === 'dusty') {
     if (unit.obsessionId === 'envy') {
-      const hasEnlightenedAlly = state.units.some((candidate) => candidate.faction === 'player'
-        && !candidate.isHeartDemonProjection
-        && candidate.unitId !== unit.unitId
-        && (candidate.hp > 0 || candidate.isAtDeathsDoor)
-        && getDaoHeartPhase(candidate.daoHeart) === 'enlightened');
-      if (hasEnlightenedAlly) stats.skillMultiplier *= 1.12;
+      stats.atk *= 1 + ENVY_SKILL_DAMAGE_BONUS;
     }
   }
   // M3：心魔化身被动（杀念更易暴击；求道免疫控制、五行抗性 -20%）
@@ -225,6 +229,55 @@ function applyDamage(params: DamageParams): { units: CombatUnit[]; rngState: num
   let killed = false;
   let killedVictim: CombatUnit | undefined;
 
+  // M3：情劫心魔化身 —— 受击时将 25% 伤害转嫁给一名随机存活我方弟子（心魔自身减免该部分，至少承伤 1 点）
+  if (
+    target.isHeartDemonProjection
+    && target.obsessionId === 'love_trial'
+    && params.damage > 0
+    && !params.isSplash
+  ) {
+    const alliesPool = units.filter((candidate) => candidate.faction === 'player'
+      && candidate.originalFaction === 'player'
+      && (candidate.hp > 0 || candidate.isAtDeathsDoor));
+    if (alliesPool.length > 0 && params.damage >= 2) {
+      const transfer = Math.min(params.damage - 1, Math.max(1, Math.round(params.damage * 0.25)));
+      const selfDamage = params.damage - transfer;
+      // 心魔自身先按减免后的伤害结算（忽略调用方预结算的护盾拆分，避免按全额扣血）
+      const selfResult = applyDamage({
+        ...params,
+        damage: selfDamage,
+        preResolvedShield: undefined,
+        isSplash: true,
+      });
+      units = selfResult.units;
+      rngState = selfResult.rngState;
+      killed = selfResult.killed;
+      killedVictim = selfResult.killedVictim;
+      const picked = randomPick(rngState, alliesPool);
+      rngState = picked.rngState;
+      if (picked.value) {
+        const splashResult = applyDamage({
+          targetId: picked.value.unitId,
+          damage: transfer,
+          rngState,
+          events: params.events,
+          units,
+          stats: params.stats,
+          treasureByDisciple: params.treasureByDisciple,
+          droppedTreasureIds: params.droppedTreasureIds,
+          critByEnemy: params.critByEnemy,
+          round: params.round,
+          isSplash: true,
+          damageLabel: '情劫牵丝',
+          damageSourceUnitId: target.unitId,
+        });
+        units = splashResult.units;
+        rngState = splashResult.rngState;
+      }
+      return { units, rngState, killed, killedVictim };
+    }
+  }
+
   const absorbed = params.preResolvedShield ?? absorbShield(target.shield, params.damage);
   if (absorbed.absorbed > 0) params.events.push({ type: 'SHIELD_ABSORB', unitId: target.unitId, value: absorbed.absorbed });
   if (absorbed.shieldBroken) params.events.push({ type: 'SHIELD_BREAK', unitId: target.unitId });
@@ -238,7 +291,8 @@ function applyDamage(params: DamageParams): { units: CombatUnit[]; rngState: num
     rngState = reaction.rngState;
     target = find(units, params.targetId) ?? target;
   }
-  // M3：通明护道替挡（相邻队友濒死前给盾并分摊 40% 溢出伤害）
+  // M3：通明护道替挡（相邻队友濒死前由通明护道者直接替承本次致命伤害，受护方免伤）
+  let guardedFull = false;
   if (hpDamage > 0 && target.faction === 'player' && !params.isSplash) {
     units = replace(units, target);
     const guarded = tryEnlightenedGuard(units, params.targetId, hpDamage, params.events);
@@ -246,6 +300,7 @@ function applyDamage(params: DamageParams): { units: CombatUnit[]; rngState: num
       units = guarded.units;
       target = find(units, params.targetId) ?? target;
       hpDamage = guarded.hpDamage;
+      if (hpDamage === 0) guardedFull = true;
     }
   }
 
@@ -302,7 +357,18 @@ function applyDamage(params: DamageParams): { units: CombatUnit[]; rngState: num
       } else {
         killedVictim = target;
         target = { ...target, hp: 0, isAtDeathsDoor: false, ...(target.faction === 'enemy' ? { statuses: [] } : {}) };
-        if (params.damage > 0) params.events.push({ type: 'DAMAGE', unitId: target.unitId, value: params.damage });
+        if (params.damage > 0) {
+          params.events.push({
+            type: 'DAMAGE',
+            unitId: target.unitId,
+            value: params.damage,
+            ...(params.damageLabel ? { label: params.damageLabel } : {}),
+            ...(params.damageSourceUnitId ? {
+              targetId: params.damageSourceUnitId,
+              data: { sourceProjectionId: params.damageSourceUnitId },
+            } : {}),
+          });
+        }
         params.events.push({ type: 'DEATH', unitId: target.unitId });
         const dropped = params.treasureByDisciple[target.sourceId] ?? [];
         params.droppedTreasureIds.push(...dropped);
@@ -330,44 +396,42 @@ function applyDamage(params: DamageParams): { units: CombatUnit[]; rngState: num
     }
   }
 
-  // M3：情劫心魔化身 —— 本体受伤时，将 25% 伤害波及一名随机存活队友（不二次波及）
-  if (hpDamage > 0 && target.faction === 'player' && !params.isSplash && !killed) {
-    const splashProjection = units.find((candidate) => candidate.isHeartDemonProjection
-      && candidate.obsessionId === 'love_trial'
-      && candidate.projectionOwnerUnitId === target!.unitId
-      && (candidate.hp > 0 || candidate.isAtDeathsDoor));
-    if (splashProjection) {
-      const alliesPool = units.filter((candidate) => candidate.faction === 'player'
-        && candidate.originalFaction === 'player'
-        && candidate.unitId !== target!.unitId
-        && (candidate.hp > 0 || candidate.isAtDeathsDoor));
-      if (alliesPool.length > 0) {
-        const picked = randomPick(rngState, alliesPool);
-        rngState = picked.rngState;
-        if (picked.value) {
-          units = replace(units, target);
-          const splash = Math.max(1, Math.round(hpDamage * 0.25));
-          const splashResult = applyDamage({
-            targetId: picked.value.unitId,
-            damage: splash,
-            rngState,
-            events: params.events,
-            units,
-            stats: params.stats,
-            treasureByDisciple: params.treasureByDisciple,
-            droppedTreasureIds: params.droppedTreasureIds,
-            critByEnemy: false,
-            round: params.round,
-            isSplash: true,
-          });
-          units = splashResult.units;
-          rngState = splashResult.rngState;
-        }
+  if (params.damage > 0 && !guardedFull) {
+    params.events.push({
+      type: 'DAMAGE',
+      unitId: target.unitId,
+      value: params.damage,
+      ...(params.damageLabel ? { label: params.damageLabel } : {}),
+      ...(params.damageSourceUnitId ? {
+        targetId: params.damageSourceUnitId,
+        data: { sourceProjectionId: params.damageSourceUnitId },
+      } : {}),
+    });
+  }
+
+  // M3：畏死心魔化身 —— 惊魂护身：受击时有概率后撤 1 格
+  if (
+    params.damage > 0
+    && !killed
+    && !params.isSplash
+    && target.isHeartDemonProjection
+    && target.obsessionId === 'fear_death'
+    && target.position < 4
+  ) {
+    units = replace(units, target);
+    const retreatRoll = randomChance(rngState, FEAR_DEATH_PROJECTION_RETREAT_CHANCE);
+    rngState = retreatRoll.rngState;
+    if (retreatRoll.value) {
+      const moved = forceMove(units, target.unitId, 1, {});
+      if (moved.ok) {
+        units = moved.units;
+        params.events.push(...moved.events.map((event) => (
+          event.type === 'FORCED_MOVE' ? { ...event, label: '惊魂护身' } : event
+        )));
+        target = find(units, target.unitId) ?? target;
       }
     }
   }
-
-  if (params.damage > 0) params.events.push({ type: 'DAMAGE', unitId: target.unitId, value: params.damage });
 
   // 精英 Boss 二阶段「狂猿怒相」：首次被打至 <= 50% 生命且存活时触发一次
   const monsterDef = MONSTERS[target.sourceId];
@@ -422,6 +486,7 @@ function shieldUnit(units: CombatUnit[], targetId: string, amount: number, event
     && !target.isHeartDemonProjection
     && target.obsessionId === 'dao_seeking'
     && getDaoHeartPhase(target.daoHeart) === 'dusty') {
+    events.push({ type: 'STATUS_TICK', unitId: targetId, label: '求道偏执·无法获盾' });
     return units;
   }
   const shield = Math.min(target.maxHp * SHIELD_RATIO_CAP, target.shield + Math.round(amount));
@@ -780,6 +845,11 @@ export function executeSkill(
           if (hitUnit && hitUnit.faction === 'player' && (hitUnit.hp > 0 || hitUnit.isAtDeathsDoor) && hitUnit.ap > 0) {
             units = replace(units, { ...hitUnit, ap: Math.max(0, hitUnit.ap - 1) });
             events.push({ type: 'AP_SPENT', unitId: hitUnit.unitId, value: 1, label: '噬灵贪相' });
+            const casterNow = find(units, caster.unitId);
+            if (casterNow && (casterNow.hp > 0 || casterNow.isAtDeathsDoor) && casterNow.ap < casterNow.maxAp) {
+              units = replace(units, { ...casterNow, ap: Math.min(casterNow.maxAp, casterNow.ap + 1) });
+              events.push({ type: 'AP_GAINED', unitId: casterNow.unitId, value: 1, label: '噬灵贪相' });
+            }
           }
         }
         if (caster.obsessionId === 'bloodlust') {
@@ -801,7 +871,11 @@ export function executeSkill(
             const envyChange = applyDaoHeartChange(hitUnit, -15, livingPlayerAllies(units, hitUnit), rngState, { takenMultiplier: victimStatsMultiplier(state, hitUnit) });
             rngState = envyChange.rngState;
             units = syncDaoHeart(units, envyChange.updatedUnit, envyChange.updatedAllies, events);
-            events.push(...envyChange.events);
+            events.push(...envyChange.events.map((event) => (
+              event.type === 'DAOHART_SHIFT' && event.unitId === hitUnit.unitId
+                ? { ...event, label: '妒影夺心' }
+                : event
+            )));
           }
         }
       }
@@ -1212,4 +1286,82 @@ export function damageCombatUnit(
     round: state.round,
   });
   return { units: result.units, events, rngState: result.rngState, droppedTreasureIds, killed: result.killed };
+}
+
+/**
+ * 求道心魔化身「绝尘道躯」偶数回合蓄力群攻「绝尘道威」：
+ * 对全部存活我方弟子（按站位升序）逐个判定命中 / 暴击 / 五行抗性 / 护盾并结算伤害；
+ * 暴击且目标存活时按 CRIT_DAO_HEART_LOSS 扣道心损耗；不消耗灵气与冷却。
+ */
+export function executeDaoSeekingChargedAoe(
+  state: CombatState,
+  casterId: string,
+  rngState: number,
+): ExecuteResult {
+  const events: GameEvent[] = [];
+  const droppedTreasureIds = state.droppedTreasureIds.slice();
+  let units = cloneUnits(state.units);
+  let rng = rngState;
+  const caster = find(units, casterId);
+  if (!caster) return { units, events, rngState: rng, droppedTreasureIds };
+  events.push({ type: 'SKILL_CAST', unitId: casterId, label: DAO_SEEKING_AOE_SKILL_NAME });
+  const casterStats = effectiveUnitStats(state, caster);
+  const attackElement = caster.element === 'metal' || caster.element === 'wood' || caster.element === 'water'
+    || caster.element === 'fire' || caster.element === 'earth'
+    ? caster.element
+    : undefined;
+  const targets = units
+    .filter((unit) => unit.faction === 'player' && (unit.hp > 0 || unit.isAtDeathsDoor))
+    .sort((a, b) => a.position - b.position || a.unitId.localeCompare(b.unitId));
+  for (const targetUnit of targets) {
+    const currentTarget = find(units, targetUnit.unitId);
+    if (!currentTarget || (currentTarget.hp <= 0 && !currentTarget.isAtDeathsDoor)) continue;
+    const targetStats = effectiveUnitStats(state, currentTarget);
+    const hitRoll = randomChance(rng, hitChance(casterStats.hitRate, targetStats.evasion) / 100);
+    rng = hitRoll.rngState;
+    if (!hitRoll.value) {
+      events.push({ type: 'MISS', unitId: casterId, targetId: currentTarget.unitId });
+      continue;
+    }
+    const critRoll = randomChance(rng, casterStats.critRate / 100);
+    rng = critRoll.rngState;
+    const isCrit = critRoll.value;
+    if (isCrit) events.push({ type: 'CRIT', unitId: casterId });
+    const resistance = attackElement ? targetStats.resistances[attackElement] : 0;
+    const damageTakenUp = currentTarget.statuses.find((status) => status.kind === 'damage_taken_up')?.potency ?? 0;
+    const split = computeSplitDamage({
+      atk: casterStats.atk,
+      power: DAO_SEEKING_AOE_POWER,
+      skillMultiplier: casterStats.skillMultiplier,
+      resistance,
+      penetration: casterStats.penetration ?? 0,
+      crit: isCrit,
+      damageTakenUp,
+    }, currentTarget.shield);
+    const result = applyDamage({
+      targetId: currentTarget.unitId,
+      damage: split.totalDamage,
+      preResolvedShield: split,
+      rngState: rng,
+      events,
+      units,
+      stats: state.stats,
+      treasureByDisciple: state.treasureByDisciple,
+      droppedTreasureIds,
+      critByEnemy: true,
+      round: state.round,
+    });
+    units = result.units;
+    rng = result.rngState;
+    const after = find(units, currentTarget.unitId);
+    if (isCrit && after && after.faction === 'player' && (after.hp > 0 || after.isAtDeathsDoor)) {
+      const change = applyDaoHeartChange(after, CRIT_DAO_HEART_LOSS, livingPlayerAllies(units, after), rng, {
+        takenMultiplier: victimStatsMultiplier(state, after),
+      });
+      rng = change.rngState;
+      units = syncDaoHeart(units, change.updatedUnit, change.updatedAllies, events);
+      events.push(...change.events);
+    }
+  }
+  return { units, events, rngState: rng, droppedTreasureIds };
 }

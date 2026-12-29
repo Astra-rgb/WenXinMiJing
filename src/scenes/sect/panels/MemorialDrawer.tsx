@@ -204,7 +204,13 @@ export function MemorialDrawer({ onClose }: { onClose: () => void }): JSX.Elemen
             })}
 
             <div className="memorial-subtitle">高阶传承 · 本命遗物 / 师徒薪火二选一</div>
-            {highTierRecords.length === 0 && <div className="ink-muted">尚无金丹 / 元婴先贤可择高阶传承</div>}
+            {highTierRecords.length === 0 && (
+              <div className="ink-muted">
+                {memorials.some((record) => record.levelAtDeath >= 5 && !record.highTierEligible)
+                  ? '尚无本代历战金丹/元婴先贤可择高阶传承（三百年前古宗先贤唯留碑记）'
+                  : '尚无金丹 / 元婴先贤可择高阶传承'}
+              </div>
+            )}
             {highTierRecords.map((record) => (
               <div key={record.id} className="memorial-high-card">
                 <div className="memorial-card-line">

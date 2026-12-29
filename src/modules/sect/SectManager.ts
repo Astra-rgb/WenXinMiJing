@@ -314,7 +314,8 @@ export function startExpedition(
   if (unique.length !== partyIds.length) return { nextSave: save, ok: false, reason: '编队不可重复' };
   const isTutorial = options?.isTutorial === true;
   const profile = getExpeditionProfile(save, tier, { isTutorial });
-  if (!canEnterTier(save, profile.tier, unique)) return { nextSave: save, ok: false, reason: '弟子等级不符合该秘境要求，或秘境尚未解锁' };
+  // 序章先贤统一为元婴期（Lv.6），不适用外围档位等级带校验；正式远征照旧严格校验
+  if (!isTutorial && !canEnterTier(save, profile.tier, unique)) return { nextSave: save, ok: false, reason: '弟子等级不符合该秘境要求，或秘境尚未解锁' };
   for (const id of unique) {
     const disciple = save.disciples[id];
     if (!disciple) return { nextSave: save, ok: false, reason: '编队中存在不存在的弟子' };

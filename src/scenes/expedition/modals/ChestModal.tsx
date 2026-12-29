@@ -1,6 +1,6 @@
 import { useGameStore } from '../../../store/useGameStore';
 import { XuanPanel } from '../../../ui/primitives/XuanPanel';
-import type { ChestChoice } from '../../../modules/expedition/NodeEventResolver';
+import { hasDustyGreedyDisciple, type ChestChoice } from '../../../modules/expedition/NodeEventResolver';
 
 export interface ChestModalProps {
   onClose: () => void;
@@ -11,6 +11,7 @@ interface ChestOptionMeta {
   title: string;
   risk: string;
   effects: string[];
+  disabled?: boolean;
 }
 
 const CHEST_OPTIONS: readonly ChestOptionMeta[] = [
@@ -28,11 +29,28 @@ const CHEST_OPTIONS: readonly ChestOptionMeta[] = [
   },
 ];
 
-/** 宝箱二选一：稳妥启匣（安全/普通池） vs 深探秘匣（高风险高回报/精英池） */
+const GREEDY_DUSTY_HINT = '贪念暗起：必选深探 · 法宝 +10% · 迷障 +6';
+
+/** 宝箱二选一：稳妥启匣（安全/普通池） vs 深探秘匣（高风险高回报/精英池）；蒙尘贪婪弟子在队时强制深探 */
 export function ChestModal({ onClose }: ChestModalProps): JSX.Element {
   const chooseChestOption = useGameStore((state) => state.chooseChestOption);
-  const handleChoose = (choice: ChestChoice): void => {
-    if (chooseChestOption(choice)) onClose();
+  const save = useGameStore((state) => state.save);
+  const expedition = save?.activeExpedition;
+  const dustyGreedy = Boolean(save && expedition && hasDustyGreedyDisciple(expedition, save.disciples));
+  const options: ChestOptionMeta[] = CHEST_OPTIONS.map((option) => {
+    if (!dustyGreedy) return option;
+    if (option.choice === 'safe') {
+      return { ...option, risk: '贪念阻断', disabled: true };
+    }
+    return {
+      ...option,
+      risk: '必定伏击',
+      effects: [...option.effects, GREEDY_DUSTY_HINT],
+    };
+  });
+  const handleChoose = (option: ChestOptionMeta): void => {
+    if (option.disabled) return;
+    if (chooseChestOption(option.choice)) onClose();
   };
   return (
     <div className="ink-modal-mask">
@@ -46,13 +64,14 @@ export function ChestModal({ onClose }: ChestModalProps): JSX.Element {
         <div className="ink-modal-body">
           <XuanPanel title="选择开启方式">
             <div className="camp-choice-grid">
-              {CHEST_OPTIONS.map((option) => (
+              {options.map((option) => (
                 <button
                   key={option.choice}
                   type="button"
                   data-chest-choice={option.choice}
                   className="camp-choice-card"
-                  onClick={() => handleChoose(option.choice)}
+                  disabled={option.disabled}
+                  onClick={() => handleChoose(option)}
                   aria-label={`选择开启方式：${option.title}`}
                 >
                   <span className="camp-choice-head">

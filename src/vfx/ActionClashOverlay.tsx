@@ -45,7 +45,8 @@ export function ActionClashOverlay({ clash, usePixiVfx = false }: ActionClashOve
   const isAttack = clash.kind === 'attack';
   const reverse = isAttack && clash.attackerFaction === 'enemy';
   const targets = clash.targets ?? [];
-  const isMultiTarget = targets.length > 1;
+  const guardInterceptor = isAttack ? clash.guardInterceptor : undefined;
+  const isMultiTarget = targets.length > 1 && !guardInterceptor;
   const supportLayer = (unitId: string, base: number): UnitEffectInstance[] => [
     { id: base, unitId, kind: clash.effectKind },
     { id: base + 1, unitId, kind: clash.effectKind === 'buff_surge' ? 'cast_aura' : 'buff_surge' },
@@ -170,6 +171,12 @@ export function ActionClashOverlay({ clash, usePixiVfx = false }: ActionClashOve
           ? [{ id: clash.id * 10 + 6, unitId: clash.targetId ?? '', kind: 'debuff_hex' as const }]
           : []),
       ];
+  const guardEffects: UnitEffectInstance[] = guardInterceptor
+    ? [
+        { id: clash.id * 10 + 7, unitId: guardInterceptor.unitId, kind: 'shield_ward' },
+        { id: clash.id * 10 + 8, unitId: guardInterceptor.unitId, kind: 'impact_ring' },
+      ]
+    : [];
 
   return (
     <div
@@ -188,7 +195,31 @@ export function ActionClashOverlay({ clash, usePixiVfx = false }: ActionClashOve
           </span>
         </div>
 
-        {isMultiTarget ? (
+        {guardInterceptor ? (
+          <div className="action-clash-guard-pair">
+            <div className={`action-clash-guard-behind faction-${clash.targetFaction ?? 'player'}${clash.targetBerserk ? ' is-berserk-unit' : ''}${(firstTarget?.isHeartDemonProjection ?? clash.targetIsHeartDemonProjection) ? ' is-heart-demon-projection' : ''}`}>
+              <span className="action-clash-art" data-clash-unit-id={clash.targetId}>
+                {clash.targetArtKey && <InkAssetImage assetKey={clash.targetArtKey} transparent hideLabel />}
+                {!usePixiVfx && <CombatEffectLayer effects={targetEffects} />}
+                {renderHitFloats(firstTarget, clash.isCrit)}
+              </span>
+            </div>
+            <div className={`action-clash-guard-front faction-${guardInterceptor.faction}${guardInterceptor.berserk ? ' is-berserk-unit' : ''}${guardInterceptor.isHeartDemonProjection ? ' is-heart-demon-projection' : ''}`}>
+              <span className="action-clash-art" data-clash-unit-id={guardInterceptor.unitId}>
+                <InkAssetImage assetKey={guardInterceptor.artKey} transparent hideLabel />
+                {!usePixiVfx && <CombatEffectLayer effects={guardEffects} />}
+                <span className="action-clash-hit-floats" aria-hidden="true">
+                  {guardInterceptor.guardLabel && (
+                    <span className="action-clash-hit-float is-guard-tag">{guardInterceptor.guardLabel}</span>
+                  )}
+                  {guardInterceptor.valueText && (
+                    <span className="action-clash-hit-float is-guard-share">{guardInterceptor.valueText}</span>
+                  )}
+                </span>
+              </span>
+            </div>
+          </div>
+        ) : isMultiTarget ? (
           <div className={`action-clash-target-group target-count-${Math.min(4, targets.length)}`}>
             {targets.map((target, index) => (
               <div

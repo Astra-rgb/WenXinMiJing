@@ -30,11 +30,11 @@ export function getEncounterScaling(tier: ExpeditionTier = 'outer'): TierEnemySc
 export const MINIBOSS_LEADER_HP_MUL = 1.35;
 export const MINIBOSS_LEADER_ATK_MUL = 1.15;
 export const TUTORIAL_BOSS_HP_MULS = [0.75, 0.7, 0.7] as const;
-/** 序章「封魔残章」三幕复杂度极低的固定敌人血量倍率 */
-export const PROLOGUE_1_HP_MULS = [0.55, 0.7] as const;
-export const PROLOGUE_3_HP_MULS = [0.7, 0.65] as const;
-export const PROLOGUE_BOSS_HP_MULS = [0.55, 0.6] as const;
-export const PROLOGUE_BOSS_DISPLAY_NAME = '无相天魔·画影';
+/** 序章「封魔残章」三幕元婴先贤节奏下的固定敌人血量倍率 */
+export const PROLOGUE_1_HP_MULS = [1.4, 1.5] as const;
+export const PROLOGUE_3_HP_MULS = [1.8, 2.2] as const;
+export const PROLOGUE_BOSS_HP_MULS = [2.2, 1.4] as const;
+export const PROLOGUE_BOSS_DISPLAY_NAME = '无相天魔';
 
 export function buildEncounter(
   kind: EncounterKind,
@@ -76,10 +76,10 @@ export function buildEncounter(
       getMonster('monster_crimson_tail_fox'),
     );
   } else if (kind === 'prologue_3') {
-    // 第 3 幕「问心」：蚀心妖鸦 + 腐木傀儡
+    // 第 3 幕「问心」：1 号位腐木傀儡重击 + 2 号位蚀心妖鸦先手蚀心
     composition.push(
-      getMonster('monster_heart_corrupt_crow'),
       getMonster('monster_rotten_wood_puppet'),
+      getMonster('monster_heart_corrupt_crow'),
     );
   } else if (kind === 'prologue_boss') {
     // 第 4 幕「封魔」：无相天魔·画影（暗墨紫剪影 + 专属名牌）+ 蚀心妖鸦

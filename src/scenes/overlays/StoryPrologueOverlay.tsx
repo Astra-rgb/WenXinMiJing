@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { PROLOGUE_INTRO_LINES, PROLOGUE_SEAL_OUTRO_LINES } from '../../modules/tutorial/PrologueBuilder';
 import { VermilionSealButton } from '../../ui/primitives/VermilionSealButton';
+import { SCENE_IDS } from '../../core/constants/scene.constants';
 
 type StoryMode = 'intro' | 'seal_outro';
 
@@ -34,6 +35,7 @@ const STORY_STAGES: Record<StoryMode, StoryStage> = {
  */
 export function StoryPrologueOverlay(): JSX.Element | null {
   const step = useGameStore((state) => state.save?.tutorial?.step);
+  const scene = useGameStore((state) => state.scene);
   const completePrologueIntro = useGameStore((state) => state.completePrologueIntro);
   const finishPrologueToSect = useGameStore((state) => state.finishPrologueToSect);
   const skipTutorial = useGameStore((state) => state.skipTutorial);
@@ -61,7 +63,7 @@ export function StoryPrologueOverlay(): JSX.Element | null {
   }, [mode, stage, lineIndex, completePrologueIntro, finishPrologueToSect]);
 
   useEffect(() => {
-    if (!mode) return undefined;
+    if (!mode || scene === SCENE_IDS.loading) return undefined;
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key === ' ' || event.key === 'Enter') {
         event.preventDefault();
@@ -70,9 +72,13 @@ export function StoryPrologueOverlay(): JSX.Element | null {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [mode, advance]);
+  }, [mode, scene, advance]);
 
-  if (!mode || !stage) return null;
+  // 载入过场期间不渲染卷首/合笔幕，避免压在 loading 画面上
+  if (scene === SCENE_IDS.loading || !mode || !stage) return null;
+
+  const isLastLine = lineIndex >= stage.lines.length - 1;
+  const primaryLabel = !isLastLine ? '下一句' : mode === 'intro' ? '踏入画卷' : '步入残宗';
 
   return (
     <div
@@ -105,20 +111,29 @@ export function StoryPrologueOverlay(): JSX.Element | null {
         <div className="story-prologue-foot">
           <span className="story-prologue-progress">{lineIndex + 1} / {stage.lines.length}</span>
           <span className="story-prologue-hint">{stage.hint}</span>
-          <span className="story-prologue-skip" onClick={(event) => event.stopPropagation()}>
-            {mode === 'seal_outro' ? (
+          <span className="story-prologue-actions">
+            {mode === 'intro' && (
+              <button
+                type="button"
+                className="story-prologue-skip-link"
+                data-ui-id="overlay.story-prologue-skip"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  skipTutorial();
+                }}
+              >
+                跳过序章
+              </button>
+            )}
+            <span onClick={(event) => event.stopPropagation()}>
               <VermilionSealButton
                 size="sm"
-                onClick={() => finishPrologueToSect(false)}
-                title="合笔落印，回归三百年后孤崖残宗"
+                onClick={() => advance()}
+                title={mode === 'seal_outro' && isLastLine ? '合笔落印，回归三百年后孤崖残宗' : '展开下一句'}
               >
-                步入残宗
+                {primaryLabel}
               </VermilionSealButton>
-            ) : (
-              <VermilionSealButton size="sm" onClick={skipTutorial} title="跳过三百年前序章，直接回归残宗">
-                跳过序章
-              </VermilionSealButton>
-            )}
+            </span>
           </span>
         </div>
       </div>

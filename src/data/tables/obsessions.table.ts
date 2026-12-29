@@ -17,7 +17,7 @@ export const OBSESSION_LIST: readonly ObsessionDef[] = [
     name: '贪婪',
     tagline: '逐宝忘身',
     dustyBiasTitle: '贪念暗起',
-    dustyBiasDesc: '蒙尘时深探古匣，法宝掉率 +10%，迷障额外 +6。',
+    dustyBiasDesc: '蒙尘时古匣必选深探，法宝掉率 +10%，迷障额外 +6，且必定触发伏击战。',
     projectionPassiveTitle: '噬灵贪相',
     projectionPassiveDesc: '每次出手窃取敌方 1 点灵气，本击灵力 +15%。',
   },
@@ -35,7 +35,7 @@ export const OBSESSION_LIST: readonly ObsessionDef[] = [
     name: '嫉妒',
     tagline: '妒贤伐能',
     dustyBiasTitle: '妒火攻心',
-    dustyBiasDesc: '队内有通明队友时，技能灵力 +12%，自身回合开始道心 -8。',
+    dustyBiasDesc: '自身灵力 +12%，自身回合开始时令道心最高的存活队友道心 -8。',
     projectionPassiveTitle: '妒影夺心',
     projectionPassiveDesc: '优先锁定道心最高的弟子，命中后额外扣 15 道心。',
   },
@@ -55,7 +55,7 @@ export const OBSESSION_LIST: readonly ObsessionDef[] = [
     dustyBiasTitle: '执理偏锋',
     dustyBiasDesc: '施放耗 2 点及以上灵气的技能伤害 +15%，但自身无法获得护盾。',
     projectionPassiveTitle: '绝尘道躯',
-    projectionPassiveDesc: '免疫控制，但全五行抗性 -20%。',
+    projectionPassiveDesc: '免疫控制，全五行抗性 -20%；偶数回合施放蓄力群攻「绝尘道威」。',
   },
   {
     id: 'love_trial',
@@ -64,7 +64,7 @@ export const OBSESSION_LIST: readonly ObsessionDef[] = [
     dustyBiasTitle: '情丝缠心',
     dustyBiasDesc: '存活队友受伤时自身回复 1 点灵气（每回合限 1 次），自身道心 -10。',
     projectionPassiveTitle: '情劫牵丝',
-    projectionPassiveDesc: '本体受伤时，将 25% 伤害波及一名随机存活队友。',
+    projectionPassiveDesc: '受击时将 25% 伤害转嫁给一名随机存活的我方弟子。',
   },
 ];
 

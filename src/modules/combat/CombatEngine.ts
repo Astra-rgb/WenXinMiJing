@@ -33,11 +33,11 @@ import { applyDustyTurnEndObsession, applyDustyTurnStartObsession } from './Auto
 import { buildAllPartyHeartDemons, syncHeartDemonProjections } from './HeartDemonSystem';
 import { ENLIGHTENMENT_LIST, ENLIGHTENMENTS } from '../../data/tables/enlightenment.table';
 import { buildEncounter, getEncounterScaling, MINIBOSS_LEADER_ATK_MUL } from '../enemies/EncounterBuilder';
-import { chooseEnemyAction } from '../enemies/EnemyAI';
+import { chooseEnemyAction, DAO_SEEKING_AOE_SKILL_ID } from '../enemies/EnemyAI';
 import { getMonster, MONSTERS } from '../../data/tables/monsters.table';
 import { getSkillAtLevel, getSkill, isAoeSkill, SKILLS } from '../../data/tables/skills.table';
 import { getSkillAtLevel as levelSkill } from '../../data/tables/skills.table';
-import { executeMonsterSkill, executePotion, executeSkill, monsterSkillById } from './SkillExecutor';
+import { executeDaoSeekingChargedAoe, executeMonsterSkill, executePotion, executeSkill, monsterSkillById } from './SkillExecutor';
 import { findUnit, refillPositions, swapPositions } from './PositionSystem';
 import { beginTurn, buildTurnOrder } from './TurnTimeline';
 
@@ -134,7 +134,7 @@ function nextActor(state: CombatState, rngState: number, events: GameEvent[]): {
       advanceSlot();
       continue;
     }
-    // M3：蒙尘回合开始执念偏执（嫉妒：队内有通明队友时自身道心 -8）
+    // M3：蒙尘回合开始执念偏执（嫉妒：令道心最高的存活队友道心 -8）
     if (afterStart.faction === 'player' && !afterStart.isHeartDemonProjection) {
       const turnStart = applyDustyTurnStartObsession(next, activeId, rng);
       next.units = turnStart.units;
@@ -436,7 +436,7 @@ export function stepEnemyTurn(state: CombatState, rngState: number): EngineResul
     if (!current || !alive(current)) continue;
     const allies = next.units.filter((unit) => unit.faction === 'enemy' && unit.unitId !== current.unitId && alive(unit));
     const opponents = next.units.filter((unit) => unit.faction === 'player' && alive(unit));
-    const decision = chooseEnemyAction(current, allies, opponents, rng, next.skillLevelsByUnit?.[current.unitId]);
+    const decision = chooseEnemyAction(current, allies, opponents, rng, next.skillLevelsByUnit?.[current.unitId], next.round);
     rng = decision.rngState;
     if (!decision.action) continue;
     const executed = executeEnemyDecision(next, current, decision.action, rng);
@@ -468,6 +468,10 @@ function executeEnemyDecision(
     const result = executeMonsterSkill(state, current.unitId, skill, action.targetUnitId, rngState);
     return { units: result.units, droppedTreasureIds: result.droppedTreasureIds, events: result.events, rngState: result.rngState };
   }
+  if (action.skillId === DAO_SEEKING_AOE_SKILL_ID) {
+    const result = executeDaoSeekingChargedAoe(state, current.unitId, rngState);
+    return { units: result.units, droppedTreasureIds: result.droppedTreasureIds, events: result.events, rngState: result.rngState };
+  }
   const discipleSkill = SKILLS[action.skillId];
   if (!discipleSkill) return null;
   const targetIds = isAoeSkill(discipleSkill) ? [] : [action.targetUnitId];
@@ -495,7 +499,7 @@ export function stepSingleEnemyTurn(state: CombatState, rngState: number): Engin
   const alive = (unit: CombatUnit): boolean => unit.hp > 0 || unit.isAtDeathsDoor;
   const allies = next.units.filter((unit) => unit.faction === 'enemy' && unit.unitId !== current.unitId && alive(unit));
   const opponents = next.units.filter((unit) => unit.faction === 'player' && alive(unit));
-  const decision = chooseEnemyAction(current, allies, opponents, rng, next.skillLevelsByUnit?.[current.unitId]);
+  const decision = chooseEnemyAction(current, allies, opponents, rng, next.skillLevelsByUnit?.[current.unitId], next.round);
   rng = decision.rngState;
   if (decision.action) {
     const executed = executeEnemyDecision(next, current, decision.action, rng);

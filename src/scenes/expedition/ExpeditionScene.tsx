@@ -210,9 +210,10 @@ export function ExpeditionScene(): JSX.Element {
         const to = posById.get(targetId);
         if (!to) continue;
         const forward = to.x > from.x + 8;
-        const x1 = forward ? from.x + from.w / 2 : from.x;
+        // 端点内缩，避开节点边框与底部节点牌，箭头不再被覆盖
+        const x1 = (forward ? from.x + from.w / 2 : from.x) + 4;
         const y1 = from.y;
-        const x2 = forward ? to.x - to.w / 2 : to.x;
+        const x2 = (forward ? to.x - to.w / 2 : to.x) - 6;
         const y2 = to.y;
         const midX = (x1 + x2) / 2;
         const path = forward
@@ -341,6 +342,9 @@ export function ExpeditionScene(): JSX.Element {
   const currentNode = expedition.nodes[expedition.currentNodeId];
   const layers = Array.from(new Set(Object.values(expedition.nodes).map((node) => node.layer))).sort((a, b) => a - b);
   const backpack = expedition.backpack;
+  const wardOrbCount = backpack
+    .filter((slot) => slot.itemId === 'ward_orb')
+    .reduce((sum, slot) => sum + slot.quantity, 0);
   const maxSlots = resolveMaxSlots(expedition.partyOrder.map((id) => save.disciples[id]?.treasureIds ?? []));
   const aliveEntries = expedition.partyOrder
     .map((discipleId, index) => ({ index, disciple: save.disciples[discipleId] as Disciple | undefined }))
@@ -425,8 +429,14 @@ export function ExpeditionScene(): JSX.Element {
             </div>
           </div>
           <div className="expedition-topbar-actions">
-            <button type="button" className="ink-btn" onClick={useWardOrbNow} title="破障珠：迷障 -25">
-              破障珠(-25) ×{backpack.filter((slot) => slot.itemId === 'ward_orb').reduce((sum, slot) => sum + slot.quantity, 0)}
+            <button
+              type="button"
+              className="ink-btn"
+              onClick={useWardOrbNow}
+              disabled={wardOrbCount <= 0}
+              title="破障珠：迷障 -25"
+            >
+              破障珠(-25) ×{wardOrbCount}
             </button>
             {!prologueFlashback && (
               <button
@@ -471,7 +481,7 @@ export function ExpeditionScene(): JSX.Element {
                 id="ink-map-arrow-next"
                 markerWidth="7"
                 markerHeight="7"
-                refX="6"
+                refX="5"
                 refY="3.5"
                 orient="auto"
               >
@@ -481,7 +491,7 @@ export function ExpeditionScene(): JSX.Element {
                 id="ink-map-arrow-preview"
                 markerWidth="7"
                 markerHeight="7"
-                refX="6"
+                refX="5"
                 refY="3.5"
                 orient="auto"
               >

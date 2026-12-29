@@ -51,7 +51,7 @@ function buildAncestor(
     ...base,
     id: config.id,
     name: config.name,
-    level: 2,
+    level: 6,
     exp: 0,
     daoHeart: config.daoHeart,
     recoveryTurnsLeft: 0,
@@ -75,7 +75,7 @@ export function createPrologueInitialSave(rngSeed = 20261212): GameSave {
     id: PROLOGUE_ANCESTOR_DISCIPLE_ID,
     name: PROLOGUE_ANCESTOR_NAME,
     daoHeart: 0,
-    obsessionId: 'dao_seeking',
+    obsessionId: 'love_trial',
   });
   rng = shen.rngState;
   const xie = buildAncestor('metal', rng, {
@@ -165,7 +165,7 @@ export function buildPostPrologueSectSave(
     spiritRootValue: 96,
     levelAtDeath: 6,
     expeditionsCompleted: 1,
-    obsessionId: 'dao_seeking',
+    obsessionId: 'love_trial',
     deathCause: '问心封魔，道基耗尽',
     deathTier: 'ancient',
     deathTurn: 0,
@@ -193,7 +193,14 @@ export function buildPostPrologueSectSave(
     rngSeed: rng,
     tutorial: options.skipped
       ? skipTutorialState()
-      : { active: true, skipped: false, step: 'sect_open_courtyard', unlockTourIndex: 0 },
+      : {
+        active: true,
+        skipped: false,
+        step: 'sect_open_courtyard',
+        unlockTourIndex: 0,
+        pendingBuildingGuides: [],
+        guidedBuildings: [],
+      },
     memorials: [ancestorMemorial],
     activeLegacyWillId: null,
     unlockedBuildings: options.skipped ? fullUnlocked : ['courtyard'],

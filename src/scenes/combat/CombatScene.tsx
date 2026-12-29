@@ -456,7 +456,15 @@ export function CombatScene(): JSX.Element {
         resistances: { metal: 0, wood: 0, water: 0, fire: 0, earth: 0 },
         deathDoorResist: threatUnit.deathDoorResist, skillMultiplier: 1, daoHeartTakenMultiplier: 1, apBonus: 0, apMax: 0,
       }, threatUnit.statuses);
-      const tIntent = previewEnemyIntent(threatUnit, opponents, tStats, combat.skillLevelsByUnit?.[threatUnit.unitId]);
+      const threatIndex = combat.turnOrder.indexOf(threatUnit.unitId);
+      const threatActed = threatUnit.unitId !== combat.activeUnitId && threatIndex >= 0 && threatIndex < combat.turnIndex;
+      const tIntent = previewEnemyIntent(
+        threatUnit,
+        opponents,
+        tStats,
+        combat.skillLevelsByUnit?.[threatUnit.unitId],
+        threatActed ? combat.round + 1 : combat.round,
+      );
       if (tIntent?.targetsPlayers) {
         const slots = tIntent.targetSlots ?? [];
         const matched = slots.length > 0
@@ -537,21 +545,27 @@ export function CombatScene(): JSX.Element {
       resistances: { metal: 0, wood: 0, water: 0, fire: 0, earth: 0 },
       deathDoorResist: unit.deathDoorResist, skillMultiplier: 1, daoHeartTakenMultiplier: 1, apBonus: 0, apMax: 0,
     }, unit.statuses);
-    const intent = unit.faction === 'enemy' && alive(unit)
-      ? previewEnemyIntent(unit, opponents, liveStats, combat.skillLevelsByUnit?.[unit.unitId])
-      : null;
     // 本回合已行动完毕的敌方：在 turnOrder 中已越过当前行动者（或不在剩余队列）→ 意图柔化并标注「下轮」
     const turnOrderIndex = unit.faction === 'enemy' ? combat.turnOrder.indexOf(unit.unitId) : -1;
     const hasActedThisRound = unit.faction === 'enemy'
       && unit.unitId !== combat.activeUnitId
       && turnOrderIndex >= 0
       && turnOrderIndex < combat.turnIndex;
+    const intent = unit.faction === 'enemy' && alive(unit)
+      ? previewEnemyIntent(
+        unit,
+        opponents,
+        liveStats,
+        combat.skillLevelsByUnit?.[unit.unitId],
+        hasActedThisRound ? combat.round + 1 : combat.round,
+      )
+      : null;
     const daoPhaseChip = daoPhaseChipOf(unit);
     const maxVisibleStatuses = (unit.statuses.length > 6 ? 5 : 6) - (daoPhaseChip ? 1 : 0);
     const shownStatuses = unit.statuses.slice(0, Math.max(0, maxVisibleStatuses));
     const extraStatuses = Math.max(0, unit.statuses.length - maxVisibleStatuses);
     const hiddenStatuses = unit.statuses.slice(maxVisibleStatuses);
-    const isBossEnraged = unit.statuses.some((status) => status.id.startsWith('boss_enrage:'));
+    const isBossEnraged = !unit.isPrologueShadow && unit.statuses.some((status) => status.id.startsWith('boss_enrage:'));
 
     const daoBarMax = DAO_HEART_MAX - DAO_HEART_MIN;
     const daoBarVal = Math.max(0, Math.min(daoBarMax, Math.round(shown.daoHeart - DAO_HEART_MIN)));

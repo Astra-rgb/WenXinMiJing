@@ -19,6 +19,8 @@ import { PROLOGUE_NODE_CHAIN } from '../../modules/expedition/MapGenerator';
 import type { SettlementFallenSummary, SettlementTraitGain } from '../../modules/sect/SettlementService';
 import { getActiveLegacyWill } from '../../modules/sect/MemorialService';
 import { setTutorialStateStep } from '../../modules/tutorial/TutorialSystem';
+import { PROLOGUE_ANCESTOR_DISCIPLE_ID, PROLOGUE_XIE_WUCHEN_ID } from '../../modules/tutorial/PrologueBuilder';
+import { tryEnlightenedGuard } from '../../modules/combat/AutonomousBehavior';
 
 export interface SettlementSummary {
   outcome: 'victory' | 'retreat' | 'wipe';
@@ -137,8 +139,10 @@ const ENEMY_TO_PLAYER_SETTLE_MS = 1450;
 let pendingOverflowLoot: string[] = [];
 /** 非终局战斗悬赏刚达标时，等待战利品拾取弹窗关闭后再弹出 BountyCompleteModal */
 let pendingBountyPrompt = false;
-/** 序章封魔战：我方已行动次数（满 2 次触发合笔落印） */
-let prologueBossPlayerActions = 0;
+/** 序章封魔战：画影未斩心魔前的锁血比例（36%，仅在仍有存活心魔化身时生效） */
+const PROLOGUE_BOSS_LOCK_RATIO = 0.36;
+/** 序章封魔战：合笔落印所需的画影血量比例（≤ 35%） */
+const PROLOGUE_BOSS_CONCLUDE_RATIO = 0.35;
 
 function isPrologueEncounter(kind: EncounterKind | undefined): boolean {
   return kind === 'prologue_1' || kind === 'prologue_3' || kind === 'prologue_boss';
@@ -146,15 +150,21 @@ function isPrologueEncounter(kind: EncounterKind | undefined): boolean {
 
 /**
  * 序章战斗护道：我方绝不绝命/团灭。触发致命伤时自动护盾并回血至 30%，
- * 道心不跌破破碎底线；若引擎已判负则拉回 ongoing 并清除 DEFEAT 事件。
+ * 道心不跌破破碎底线；封魔战中沈青崖允许跌至 -200 展示心魔具象（是否重复崩溃由 hasSpawnedHeartDemon 兜底）。
+ * 若引擎已判负则拉回 ongoing 并清除 DEFEAT 事件。
+ * 封魔战尚有存活心魔化身时，画影血量锁在 36% 以上，引导玩家先斩心魔。
  */
 function guardPrologueState(state: CombatState, events: GameEvent[]): CombatState {
   if (!isPrologueEncounter(state.encounterKind)) return state;
+  const isBoss = state.encounterKind === 'prologue_boss';
   let changed = false;
   const units = state.units.map((unit) => {
     if (unit.faction !== 'player') return unit;
+    // 封魔战沈青崖允许触及 -200 以示道心破碎；谢无尘等始终保底不碎
+    const allowBrokenFloor = isBoss && unit.sourceId === PROLOGUE_ANCESTOR_DISCIPLE_ID;
+    const daoFloor = allowBrokenFloor ? BROKEN_THRESHOLD : BROKEN_THRESHOLD + 1;
     const needsHeal = unit.hp <= 0;
-    const nextDaoHeart = Math.max(unit.daoHeart, BROKEN_THRESHOLD + 1);
+    const nextDaoHeart = Math.max(unit.daoHeart, daoFloor);
     if (!needsHeal && nextDaoHeart === unit.daoHeart) return unit;
     changed = true;
     const healHp = Math.max(1, Math.round(unit.maxHp * 0.3));
@@ -175,6 +185,37 @@ function guardPrologueState(state: CombatState, events: GameEvent[]): CombatStat
       daoHeart: nextDaoHeart,
     };
   });
+  let nextUnits = units;
+  if (isBoss) {
+    const projectionAlive = nextUnits.some(
+      (unit) => unit.isHeartDemonProjection && (unit.hp > 0 || unit.isAtDeathsDoor),
+    );
+    const boss = nextUnits.find((unit) => unit.isPrologueShadow);
+    if (projectionAlive && boss) {
+      const lockHp = Math.ceil(boss.maxHp * PROLOGUE_BOSS_LOCK_RATIO);
+      if (boss.hp < lockHp) {
+        changed = true;
+        for (let index = events.length - 1; index >= 0; index -= 1) {
+          if (events[index].type === 'DEATH' && events[index].unitId === boss.unitId) events.splice(index, 1);
+        }
+        nextUnits = nextUnits.map((unit) => (
+          unit.unitId === boss.unitId
+            ? { ...unit, hp: lockHp, isAtDeathsDoor: false, statuses: [] }
+            : unit
+        ));
+        // 画影被“击倒”后阵位可能被压缩，重排存活敌方位次（画影优先 1 号位），避免站位重叠
+        const aliveEnemies = nextUnits
+          .filter((unit) => unit.faction === 'enemy' && (unit.hp > 0 || unit.isAtDeathsDoor))
+          .slice()
+          .sort((a, b) => a.position - b.position || Number(Boolean(b.isPrologueShadow)) - Number(Boolean(a.isPrologueShadow)));
+        const posMap = new Map(aliveEnemies.map((unit, index) => [unit.unitId, (index + 1) as PositionSlot]));
+        nextUnits = nextUnits.map((unit) => {
+          const position = posMap.get(unit.unitId);
+          return position !== undefined && unit.position !== position ? { ...unit, position } : unit;
+        });
+      }
+    }
+  }
   let outcome = state.outcome;
   if (outcome === 'defeat') {
     outcome = 'ongoing';
@@ -183,7 +224,100 @@ function guardPrologueState(state: CombatState, events: GameEvent[]): CombatStat
       if (events[index].type === 'DEFEAT') events.splice(index, 1);
     }
   }
-  return changed ? { ...state, units, outcome } : state;
+  return changed ? { ...state, units: nextUnits, outcome } : state;
+}
+
+/** 序章脚本：对指定我方单位结算一次道心变化（含连锁与阶段事件） */
+function applyPrologueDaoShift(
+  state: CombatState,
+  targetId: string,
+  delta: number,
+  rngState: number,
+  events: GameEvent[],
+): { state: CombatState; rngState: number } {
+  const target = state.units.find((unit) => unit.unitId === targetId);
+  if (!target) return { state, rngState };
+  const allies = state.units.filter(
+    (unit) => unit.faction === 'player' && unit.unitId !== target.unitId && (unit.hp > 0 || unit.isAtDeathsDoor),
+  );
+  const change = applyDaoHeartChange(target, delta, allies, rngState);
+  const updated = new Map([change.updatedUnit, ...change.updatedAllies].map((unit) => [unit.unitId, unit]));
+  events.push(...change.events);
+  return {
+    state: { ...state, units: state.units.map((unit) => updated.get(unit.unitId) ?? unit) },
+    rngState: change.rngState,
+  };
+}
+
+/** 脚本演出后把行动权交给首位存活我方，首回合由玩家反击 */
+function activateFirstPlayer(state: CombatState): CombatState {
+  const order = state.turnOrder.length > 0 ? state.turnOrder : state.units.map((unit) => unit.unitId);
+  for (let index = 0; index < order.length; index += 1) {
+    const unit = state.units.find((candidate) => candidate.unitId === order[index]);
+    if (unit && unit.faction === 'player' && (unit.hp > 0 || unit.isAtDeathsDoor)) {
+      return {
+        ...state,
+        activeUnitId: unit.unitId,
+        turnIndex: state.turnOrder.length > 0 ? index : state.turnIndex,
+      };
+    }
+  }
+  return state;
+}
+
+/**
+ * 序章第 3 / 4 幕确定性开场脚本（首回合敌方先手）：
+ * - prologue_3：蚀心妖鸦「凄厉魔音」令沈青崖道心跌破 -100（蒙尘）→ 腐木傀儡「藤蔓重击」被通明谢无尘 100%「护道替挡」化解；
+ * - prologue_boss：无相天魔先手将沈青崖道心压至 -200（破碎）→ 敌阵 3 号位具象【心魔·情劫】。
+ */
+function applyPrologueOpeningScript(
+  state: CombatState,
+  events: GameEvent[],
+  rngState: number,
+): { state: CombatState; rngState: number } {
+  const kind = state.encounterKind;
+  if (kind !== 'prologue_3' && kind !== 'prologue_boss') return { state, rngState };
+  let next = state;
+  let rng = rngState;
+  const shen = next.units.find((unit) => unit.faction === 'player' && unit.sourceId === PROLOGUE_ANCESTOR_DISCIPLE_ID);
+  const xie = next.units.find((unit) => unit.faction === 'player' && unit.sourceId === PROLOGUE_XIE_WUCHEN_ID);
+  if (!shen || !xie) return { state, rngState };
+
+  if (kind === 'prologue_3') {
+    const crow = next.units.find((unit) => unit.faction === 'enemy' && unit.sourceId === 'monster_heart_corrupt_crow');
+    const puppet = next.units.find((unit) => unit.faction === 'enemy' && unit.sourceId === 'monster_rotten_wood_puppet');
+    if (!crow || !puppet) return { state, rngState };
+    // 1) 2 号位蚀心妖鸦先手「凄厉魔音」：沈青崖道心 -20 跌破 -100 → 道心蒙尘
+    events.push({ type: 'SKILL_CAST', unitId: crow.unitId, label: '凄厉魔音' });
+    const wail = applyPrologueDaoShift(next, shen.unitId, -20, rng, events);
+    next = wail.state;
+    rng = wail.rngState;
+    // 2) 1 号位腐木傀儡「藤蔓重击」：重击残血沈青崖，100% 触发 2 号位谢无尘「护道替挡」
+    events.push({ type: 'SKILL_CAST', unitId: puppet.unitId, label: '藤蔓重击' });
+    const shenNow = next.units.find((unit) => unit.unitId === shen.unitId);
+    const xieNow = next.units.find((unit) => unit.unitId === xie.unitId);
+    if (shenNow && xieNow) {
+      // 谢无尘直接替沈青崖承下这记必杀（优先扣自身护盾，剩余扣其血量并保底 1 HP）；沈青崖保持入场残血
+      const lethalDamage = Math.max(shenNow.hp + 20, Math.round(xieNow.maxHp * 0.2));
+      const guarded = tryEnlightenedGuard(next.units, shenNow.unitId, lethalDamage, events);
+      if (guarded.guarded) {
+        next = { ...next, units: guarded.units };
+      }
+    }
+    return { state: activateFirstPlayer(next), rngState: rng };
+  }
+
+  // prologue_boss：画影先手威压 → 沈青崖道心 -200（破碎）→ 敌阵 3 号位具象【心魔·情劫】
+  const boss = next.units.find((unit) => unit.faction === 'enemy' && unit.isPrologueShadow);
+  if (!boss) return { state, rngState };
+  events.push({ type: 'SKILL_CAST', unitId: boss.unitId, label: '无相天魔威压' });
+  const crush = applyPrologueDaoShift(next, shen.unitId, -200 - shen.daoHeart, rng, events);
+  next = crush.state;
+  rng = crush.rngState;
+  const synced = syncHeartDemonProjections(next, rng);
+  rng = synced.rngState;
+  events.push(...synced.events);
+  return { state: activateFirstPlayer(synced.state), rngState: rng };
 }
 
 function countInBackpack(backpack: { itemId: string; quantity: number }[], itemId: string): number {
@@ -228,14 +362,22 @@ function resolveEnemyTurns(
 }
 
 export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
-  /** 序章封魔战合笔落印：我方行动满 2 次，或无相天魔·画影血量 ≤ 50%，或敌方尽溃 */
+  /** 序章封魔战合笔落印：心魔化身已具象且已斩杀，再将画影压至 ≤ 35% 血（或敌方全灭） */
   const maybeConcludePrologueBoss = (state: CombatState): CombatState => {
     if (state.encounterKind !== 'prologue_boss' || state.outcome !== 'ongoing') return state;
     const enemies = state.units.filter((unit) => unit.faction === 'enemy');
-    const boss = enemies.find((unit) => unit.isPrologueShadow) ?? enemies[0];
+    const boss = enemies.find((unit) => unit.isPrologueShadow);
+    const heartDemonSpawned = state.units.some(
+      (unit) => unit.originalFaction === 'player' && unit.hasSpawnedHeartDemon === true,
+    );
+    if (!heartDemonSpawned) return state;
+    const projectionAlive = state.units.some(
+      (unit) => unit.isHeartDemonProjection && (unit.hp > 0 || unit.isAtDeathsDoor),
+    );
+    if (projectionAlive) return state;
     const allDown = enemies.length > 0 && enemies.every((unit) => unit.hp <= 0 && !unit.isAtDeathsDoor);
-    const bossLow = Boolean(boss && boss.hp <= Math.floor(boss.maxHp * 0.5));
-    if (prologueBossPlayerActions >= 2 || bossLow || allDown) {
+    const bossLow = Boolean(boss && boss.hp <= Math.floor(boss.maxHp * PROLOGUE_BOSS_CONCLUDE_RATIO));
+    if (bossLow || allDown) {
       return { ...state, outcome: 'victory' };
     }
     return state;
@@ -262,7 +404,7 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
       set({ resolving: true });
       const waitMs = delayOverrideMs ?? ENEMY_FIRST_STEP_DELAY_MS;
       scheduleCombatTimer(Math.round(waitMs / speed), () => {
-        if (vfxDirector.hasActiveCutIn()) {
+        if (vfxDirector.hasActiveCutIn() || vfxDirector.hasActiveClash()) {
           scheduleCombatTimer(Math.round(260 / speed), () => { scheduleCombatPlayback(600); });
           return;
         }
@@ -315,7 +457,7 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
     const speed = Math.max(0.5, get().settings.battleSpeed);
     set({ resolving: true });
     const tryUnlock = (): void => {
-      if (vfxDirector.hasActiveCutIn()) {
+      if (vfxDirector.hasActiveCutIn() || vfxDirector.hasActiveClash()) {
         scheduleCombatTimer(Math.round(260 / speed), tryUnlock);
         return;
       }
@@ -340,7 +482,6 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
 
   startCombat: (kind) => {
     clearCombatTimers();
-    prologueBossPlayerActions = 0;
     set({ resolving: false, pendingLoot: null });
     const currentSave = get().save;
     if (!currentSave?.activeExpedition) return;
@@ -368,30 +509,59 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
       getActiveLegacyWill(save),
     );
     const isPrologue = isPrologueEncounter(kind);
-    const resolvedRaw = isTestEnv
-      ? resolveEnemyTurns(created.nextState, created.rngState, created.events, isPrologue)
-      : { state: created.nextState, rngState: created.rngState };
-    const resolved = {
-      state: isPrologue
-        ? maybeConcludePrologueBoss(guardPrologueState(resolvedRaw.state, created.events))
-        : resolvedRaw.state,
-      rngState: resolvedRaw.rngState,
-    };
+    const openingEvents: GameEvent[] = [];
+    let scriptedState = created.nextState;
+    let scriptedRng = created.rngState;
+    if (kind === 'prologue_3' || kind === 'prologue_boss') {
+      const scripted = applyPrologueOpeningScript(created.nextState, openingEvents, created.rngState);
+      scriptedState = scripted.state;
+      scriptedRng = scripted.rngState;
+    }
+    const extraEvents: GameEvent[] = [];
+    let resolvedState = scriptedState;
+    let resolvedRng = scriptedRng;
+    if (isTestEnv) {
+      const resolvedRaw = resolveEnemyTurns(scriptedState, scriptedRng, extraEvents, isPrologue);
+      resolvedState = resolvedRaw.state;
+      resolvedRng = resolvedRaw.rngState;
+    }
+    if (isPrologue) {
+      resolvedState = maybeConcludePrologueBoss(guardPrologueState(resolvedState, extraEvents));
+    }
+    const delayedOpening = !isTestEnv && openingEvents.length > 0;
     set({
-      combat: resolved.state,
-      combatRng: resolved.rngState,
+      combat: resolvedState,
+      combatRng: resolvedRng,
       selectedSkillId: null,
       hoveredSkillId: null,
       swapMode: false,
       scene: 'combat',
-      resolving: false,
+      resolving: delayedOpening,
     });
-    gameBus.emitAll(created.events);
     if (isTestEnv) {
-      if (resolved.state.outcome !== created.nextState.outcome || resolved.state.outcome !== 'ongoing') get().finishCombat();
-    } else {
-      scheduleCombatPlayback();
+      gameBus.emitAll([...created.events, ...openingEvents, ...extraEvents]);
+      if (resolvedState.outcome !== created.nextState.outcome || resolvedState.outcome !== 'ongoing') get().finishCombat();
+      return;
     }
+    gameBus.emitAll([...created.events, ...extraEvents]);
+    if (delayedOpening) {
+      // 序章第 3 / 4 幕开场脚本延迟至战斗场景与 ActionClashOverlay 挂载后派发，确保完整播放「通明 · 护道替挡」与心魔具象演出
+      const speed = Math.max(0.5, get().settings.battleSpeed);
+      scheduleCombatTimer(Math.round(420 / speed), () => {
+        gameBus.emitAll(openingEvents);
+        const waitPlayback = (): void => {
+          if (vfxDirector.hasActiveClash() || vfxDirector.hasActiveCutIn()) {
+            scheduleCombatTimer(Math.round(260 / speed), waitPlayback);
+            return;
+          }
+          const current = get().combat;
+          if (current && current.outcome === 'ongoing') set({ resolving: false });
+        };
+        scheduleCombatTimer(Math.round(650 / speed), waitPlayback);
+      });
+      return;
+    }
+    scheduleCombatPlayback();
   },
 
   selectSkill: (skillId) => {
@@ -430,7 +600,6 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
     const result = dispatchCombatAction(combat, action, get().combatRng);
     const events = result.events;
     const isPrologue = isPrologueEncounter(combat.encounterKind);
-    if (result.events.length > 0 && combat.encounterKind === 'prologue_boss') prologueBossPlayerActions += 1;
     if (isTestEnv) {
       const afterEnemy = resolveEnemyTurns(result.nextState, result.rngState, events, isPrologue);
       const finalState = isPrologue
@@ -461,7 +630,6 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
     const result = dispatchCombatAction(combat, { type: 'USE_POTION', unitId: active.unitId, itemId, targetUnitId }, get().combatRng);
     const events = result.events;
     const isPrologue = isPrologueEncounter(combat.encounterKind);
-    if (result.events.length > 0 && combat.encounterKind === 'prologue_boss') prologueBossPlayerActions += 1;
     if (isTestEnv) {
       const afterEnemy = resolveEnemyTurns(result.nextState, result.rngState, events, isPrologue);
       const finalState = isPrologue
@@ -532,7 +700,6 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
     const result = dispatchCombatAction(combat, { type: 'END_TURN', unitId: active.unitId }, get().combatRng);
     const events = result.events;
     const isPrologue = isPrologueEncounter(combat.encounterKind);
-    if (result.events.some((event) => event.type === 'TURN_END') && combat.encounterKind === 'prologue_boss') prologueBossPlayerActions += 1;
     if (isTestEnv) {
       const afterEnemy = resolveEnemyTurns(result.nextState, result.rngState, events, isPrologue);
       const finalState = isPrologue
@@ -615,7 +782,6 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
         },
         ...(tutorial ? { tutorial } : {}),
       });
-      prologueBossPlayerActions = 0;
       set({
         combat: null,
         pendingLoot: null,

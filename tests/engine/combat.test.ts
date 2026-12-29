@@ -6,7 +6,7 @@ import { buildEncounter, getEncounterScaling } from '../../src/modules/enemies/E
 import { chooseEnemyAction, previewEnemyIntent, selectMonsterSkill } from '../../src/modules/enemies/EnemyAI';
 import { randomPick } from '../../src/core/utils/rng';
 import { ENLIGHTENMENT_LIST } from '../../src/data/tables/enlightenment.table';
-import { forceMove, refillPositions } from '../../src/modules/combat/PositionSystem';
+import { forceMove, refillPositions, swapPositions } from '../../src/modules/combat/PositionSystem';
 import { computeDiscipleStats, applyStatuses } from '../../src/modules/stats/AttributeAggregator';
 import { computeSplitDamage } from '../../src/modules/stats/CombatFormulas';
 import { DiscipleEntity } from '../../src/modules/disciples/DiscipleEntity';
@@ -2198,5 +2198,50 @@ describe('SPEC-051：无目标技能原因判定与战利品批次 openId', () =
     useGameStore.getState().claimAllPendingLoot();
     expect(useGameStore.getState().pendingLoot?.openId).toBe(secondId);
     useGameStore.setState({ pendingLoot: null });
+  });
+});
+
+describe('SPEC-063：少人队伍强位移不越界站位', () => {
+  const livingPositions = (units: CombatUnit[], faction: CombatUnit['faction']): number[] => units
+    .filter((unit) => unit.faction === faction && (unit.hp > 0 || unit.isAtDeathsDoor))
+    .map((unit) => unit.position)
+    .sort((a, b) => a - b);
+
+  it('2 人队 1 号位被 delta=+2 击退：落位 2 号位，原 2 号位前移 1 号位，绝不出现 3/4 号位且仍可换位', () => {
+    const p1 = mkUnit('p1', 'player', 1);
+    const p2 = mkUnit('p2', 'player', 2);
+    const enemy = mkUnit('e1', 'enemy', 1);
+    const units = [p1, p2, enemy];
+    const moved = forceMove(units, 'p1', 2);
+    expect(moved.ok).toBe(true);
+    expect(moved.units.find((unit) => unit.unitId === 'p1')!.position).toBe(2);
+    expect(moved.units.find((unit) => unit.unitId === 'p2')!.position).toBe(1);
+    expect(livingPositions(moved.units, 'player')).toEqual([1, 2]);
+    expect(moved.events.some((event) => event.type === 'FORCED_MOVE' && event.unitId === 'p1')).toBe(true);
+
+    const swapped = swapPositions(moved.units, 'p1', 'p2');
+    expect(swapped.ok).toBe(true);
+    expect(livingPositions(swapped.units, 'player')).toEqual([1, 2]);
+  });
+
+  it('3 人队 1 号位被 delta=+2 击退：全员重排连续占满 1..3 且无空洞，3 号位再被击退不越界', () => {
+    const units = [mkUnit('p1', 'player', 1), mkUnit('p2', 'player', 2), mkUnit('p3', 'player', 3)];
+    const pushed = forceMove(units, 'p1', 2);
+    expect(pushed.ok).toBe(true);
+    expect(livingPositions(pushed.units, 'player')).toEqual([1, 2, 3]);
+    const byId = new Map(pushed.units.map((unit) => [unit.unitId, unit.position]));
+    expect(byId.get('p1')).toBe(3);
+    expect(byId.get('p2')).toBe(1);
+    expect(byId.get('p3')).toBe(2);
+
+    const clamped = forceMove(pushed.units, 'p1', 2);
+    expect(clamped.ok).toBe(false);
+    expect(livingPositions(clamped.units, 'player')).toEqual([1, 2, 3]);
+  });
+
+  it('单人队伍 forceMove 始终返回 ok:false', () => {
+    const solo = [mkUnit('p1', 'player', 1), mkUnit('e1', 'enemy', 1)];
+    expect(forceMove(solo, 'p1', 2).ok).toBe(false);
+    expect(forceMove(solo, 'p1', -1).ok).toBe(false);
   });
 });

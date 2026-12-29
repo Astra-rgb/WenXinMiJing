@@ -69,7 +69,14 @@ export function loadSave(): GameSave | null {
     // 新手引导状态：旧存档缺省保持 undefined；仅透传结构合法的 tutorial
     const rawTutorial = (parsed as unknown as { tutorial?: unknown }).tutorial;
     if (rawTutorial && typeof rawTutorial === 'object') {
-      const candidate = rawTutorial as { active?: unknown; skipped?: unknown; step?: unknown; unlockTourIndex?: unknown };
+      const candidate = rawTutorial as {
+        active?: unknown;
+        skipped?: unknown;
+        step?: unknown;
+        unlockTourIndex?: unknown;
+        pendingBuildingGuides?: unknown;
+        guidedBuildings?: unknown;
+      };
       const isLegacyStep = typeof candidate.step === 'string' && LEGACY_TUTORIAL_STEPS.includes(candidate.step);
       if (isLegacyStep) {
         // SPEC-061：旧版已废弃步名静默归一化，不锁建筑不崩档
@@ -83,6 +90,15 @@ export function loadSave(): GameSave | null {
         ? (candidate.step as TutorialState['step'])
         : null;
       if (step && typeof candidate.active === 'boolean' && typeof candidate.skipped === 'boolean') {
+        // SPEC-062：五殿引导队列仅透传合法殿堂 ID（去重）；旧存档缺失字段保持 undefined 不补课
+        const sanitizeGuideList = (value: unknown): BuildingId[] | undefined => {
+          if (!Array.isArray(value)) return undefined;
+          return Array.from(new Set(
+            value.filter((id): id is BuildingId => typeof id === 'string' && (BUILDING_UNLOCK_ORDER as readonly string[]).includes(id)),
+          ));
+        };
+        const pendingBuildingGuides = sanitizeGuideList(candidate.pendingBuildingGuides);
+        const guidedBuildings = sanitizeGuideList(candidate.guidedBuildings);
         parsed.tutorial = {
           active: candidate.active,
           skipped: candidate.skipped,
@@ -90,6 +106,8 @@ export function loadSave(): GameSave | null {
           ...(typeof candidate.unlockTourIndex === 'number' && Number.isFinite(candidate.unlockTourIndex)
             ? { unlockTourIndex: candidate.unlockTourIndex }
             : {}),
+          ...(pendingBuildingGuides !== undefined ? { pendingBuildingGuides } : {}),
+          ...(guidedBuildings !== undefined ? { guidedBuildings } : {}),
         };
       } else {
         delete parsed.tutorial;

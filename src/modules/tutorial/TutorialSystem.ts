@@ -23,6 +23,10 @@ export interface TutorialState {
   skipped: boolean;
   step: TutorialStep;
   unlockTourIndex?: number;
+  /** 待引导的殿堂队列（随痛点解锁自动入队，逐一完成） */
+  pendingBuildingGuides?: BuildingId[];
+  /** 已完成使用引导的殿堂（去重） */
+  guidedBuildings?: BuildingId[];
 }
 
 export const TUTORIAL_STEP_ORDER: readonly TutorialStep[] = [
@@ -112,7 +116,7 @@ export function advanceTutorialState(
   const nextStep = nextTutorialStep(state.step);
   if (nextStep === state.step) return state;
   if (nextStep === 'completed') {
-    return { active: false, skipped: state.skipped, step: 'completed', unlockTourIndex: 4 };
+    return { ...state, active: false, skipped: state.skipped, step: 'completed', unlockTourIndex: 4 };
   }
   return { ...state, step: nextStep };
 }
@@ -141,4 +145,61 @@ export function advanceUnlockTourState(state: TutorialState | undefined): Tutori
 
 export function skipTutorialState(): TutorialState {
   return { active: false, skipped: true, step: 'completed', unlockTourIndex: 4 };
+}
+
+/**
+ * 五殿「随殿开、随殿教」：将新解锁殿堂按序加入待引导队列。
+ * skipped 或已引导/已在队列中的殿堂不重复入队；无变化时原样返回。
+ */
+export function enqueueBuildingGuides(
+  state: TutorialState | undefined,
+  newlyUnlocked: readonly BuildingId[],
+): TutorialState | undefined {
+  if (!state || state.skipped) return state;
+  const guided = state.guidedBuildings ?? [];
+  const pending = state.pendingBuildingGuides ?? [];
+  const nextPending = pending.slice();
+  let added = false;
+  for (const id of newlyUnlocked) {
+    if (!guided.includes(id) && !nextPending.includes(id)) {
+      nextPending.push(id);
+      added = true;
+    }
+  }
+  if (!added) return state;
+  return { ...state, pendingBuildingGuides: nextPending, guidedBuildings: guided.slice() };
+}
+
+/** 完成某殿引导：从待引导队列移除并记入已完成（去重） */
+export function completeBuildingGuide(
+  state: TutorialState | undefined,
+  buildingId: BuildingId,
+): TutorialState | undefined {
+  if (!state) return state;
+  const pending = state.pendingBuildingGuides ?? [];
+  const guided = state.guidedBuildings ?? [];
+  const wasPending = pending.includes(buildingId);
+  const wasGuided = guided.includes(buildingId);
+  if (!wasPending && wasGuided) return state;
+  return {
+    ...state,
+    pendingBuildingGuides: wasPending ? pending.filter((id) => id !== buildingId) : pending.slice(),
+    guidedBuildings: wasGuided ? guided.slice() : [...guided, buildingId],
+  };
+}
+
+/** 当前激活的殿宇引导：仅残宗前院两步完成（step=completed）且未跳过时返回；若当前正打开另一座殿宇弹窗，则隐藏牌匾引导以免穿模 */
+export function getActiveBuildingGuide(
+  save: Pick<GameSave, 'tutorial'> | null | undefined,
+  selectedBuilding?: BuildingId | null,
+): BuildingId | null {
+  const tutorial = save?.tutorial;
+  if (!tutorial || tutorial.skipped) return null;
+  if (tutorial.step !== 'completed') return null;
+  const pending = tutorial.pendingBuildingGuides ?? [];
+  if (pending.length === 0) return null;
+  if (selectedBuilding) {
+    return pending.includes(selectedBuilding) ? selectedBuilding : null;
+  }
+  return pending[0] ?? null;
 }

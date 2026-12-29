@@ -8,6 +8,7 @@ import {
   moveToMapNode,
   buyDungeonTreasure,
   discardBackpackSlot,
+  hasDustyGreedyDisciple,
   swapExpeditionParty,
   pickObjective,
   resolveCampChoice,
@@ -20,7 +21,7 @@ import { resolveExpeditionEventChoice } from '../../modules/expedition/EventReso
 import type { ExpeditionEventId } from '../../data/tables/events.table';
 import { getMiasmaTier, initialMiasmaForTier, useWardOrb } from '../../modules/expedition/MiasmaSystem';
 import { isTutorialPreUnlock, setTutorialStateStep } from '../../modules/tutorial/TutorialSystem';
-import { PROLOGUE_XIE_WUCHEN_ID } from '../../modules/tutorial/PrologueBuilder';
+import { PROLOGUE_ANCESTOR_DISCIPLE_ID, PROLOGUE_XIE_WUCHEN_ID } from '../../modules/tutorial/PrologueBuilder';
 import { OUTER_LEVEL } from '../../data/levels/outer.level';
 import type { PendingLootItem } from './combat.slice';
 
@@ -215,18 +216,57 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
         const orbSlot = backpack.find((slot) => slot.itemId === 'ward_orb');
         if (orbSlot) orbSlot.quantity = Math.max(orbSlot.quantity, 1);
         else backpack.push({ itemId: 'ward_orb', kind: 'ward_orb', quantity: 1 });
+        // 显式锁住下一幕「问心」，必须用破障珠清障后才由 useWardOrbNow 解锁
+        const daoheartNode = nodes[PROLOGUE_NODE_IDS.daoheart];
+        if (daoheartNode) nodes[PROLOGUE_NODE_IDS.daoheart] = { ...daoheartNode, unlocked: false };
         movedExpedition = { ...movedExpedition, nodes, miasma: 60, backpack };
         triggeredEncounter = 'none';
         nextTutorial = setTutorialStateStep(nextTutorial, 'prologue_miasma');
         prologueToast = '墨障骤起（迷障 60），使用破障珠清障开路';
       } else if (nodeId === PROLOGUE_NODE_IDS.daoheart) {
+        // 第 3 幕「问心」：沈青崖残血（14%）且道心 -90，谢无尘满血道心 120 通明（足供护道替挡）
         movedExpedition = { ...movedExpedition, nodes };
+        const shen = movedDisciples[PROLOGUE_ANCESTOR_DISCIPLE_ID];
+        if (shen) {
+          movedDisciples = {
+            ...movedDisciples,
+            [PROLOGUE_ANCESTOR_DISCIPLE_ID]: {
+              ...shen,
+              hp: Math.max(20, Math.round(shen.maxHp * 0.14)),
+              daoHeart: -90,
+            },
+          };
+        }
         const xie = movedDisciples[PROLOGUE_XIE_WUCHEN_ID];
-        if (xie) movedDisciples = { ...movedDisciples, [PROLOGUE_XIE_WUCHEN_ID]: { ...xie, daoHeart: Math.max(xie.daoHeart, 100) } };
+        if (xie) {
+          movedDisciples = {
+            ...movedDisciples,
+            [PROLOGUE_XIE_WUCHEN_ID]: { ...xie, hp: xie.maxHp, daoHeart: 120 },
+          };
+        }
         triggeredEncounter = 'prologue_3';
         nextTutorial = setTutorialStateStep(nextTutorial, 'prologue_daoheart');
       } else if (nodeId === PROLOGUE_NODE_IDS.sealBoss) {
+        // 第 4 幕「封魔」：沈青崖 75% 血且道心 -165，谢无尘满血道心 120
         movedExpedition = { ...movedExpedition, nodes };
+        const shen = movedDisciples[PROLOGUE_ANCESTOR_DISCIPLE_ID];
+        if (shen) {
+          movedDisciples = {
+            ...movedDisciples,
+            [PROLOGUE_ANCESTOR_DISCIPLE_ID]: {
+              ...shen,
+              hp: Math.max(1, Math.round(shen.maxHp * 0.75)),
+              daoHeart: -165,
+            },
+          };
+        }
+        const xie = movedDisciples[PROLOGUE_XIE_WUCHEN_ID];
+        if (xie) {
+          movedDisciples = {
+            ...movedDisciples,
+            [PROLOGUE_XIE_WUCHEN_ID]: { ...xie, hp: xie.maxHp, daoHeart: 120 },
+          };
+        }
         triggeredEncounter = 'prologue_boss';
         nextTutorial = setTutorialStateStep(nextTutorial, 'prologue_seal_boss');
       }
@@ -283,7 +323,9 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
     const nodeId = expedition.currentNodeId;
     const target = expedition.nodes[nodeId];
     if (!target || target.type !== 'chest' || target.cleared) return false;
-    const result = resolveChestChoice(expedition, save.disciples, nodeId, choice, save.rngSeed, { autoStoreItems: false });
+    // 蒙尘贪婪弟子在队时强制深探，标题与结算口径保持一致
+    const effectiveChoice: ChestChoice = hasDustyGreedyDisciple(expedition, save.disciples) ? 'deep' : choice;
+    const result = resolveChestChoice(expedition, save.disciples, nodeId, effectiveChoice, save.rngSeed, { autoStoreItems: false });
     const moved = result.nextState;
     get().adoptSave({
       ...save,
@@ -300,7 +342,7 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
     const nodeDaoHeart = getMiasmaTier(moved.expedition.miasma).daoHeartPerNode;
     get().openPendingLoot({
       source: 'chest',
-      title: choice === 'deep' ? '深探秘匣 · 所得' : '稳妥启匣 · 所得',
+      title: effectiveChoice === 'deep' ? '深探秘匣 · 所得' : '稳妥启匣 · 所得',
       spiritStones: loot.spiritStones,
       daoHeartChange: loot.daoHeartChange,
       stepDaoHeartChange: nodeDaoHeart < 0 ? nodeDaoHeart : undefined,

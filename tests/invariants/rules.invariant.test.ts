@@ -909,10 +909,10 @@ describe('SPEC-061 不变量：封魔残章五节点线性序章与回归孤崖'
     expect(party).toEqual([Object.keys(save.disciples)[0], PROLOGUE_XIE_WUCHEN_ID]);
     expect(save.disciples[PROLOGUE_XIE_WUCHEN_ID].name).toBe(PROLOGUE_XIE_WUCHEN_NAME);
     expect(save.disciples[PROLOGUE_XIE_WUCHEN_ID].daoHeart).toBe(100);
-    expect(save.disciples[PROLOGUE_XIE_WUCHEN_ID].level).toBe(2);
+    expect(save.disciples[PROLOGUE_XIE_WUCHEN_ID].level).toBe(6);
     const shen = Object.values(save.disciples).find((d) => d.name === PROLOGUE_ANCESTOR_NAME)!;
     expect(shen.daoHeart).toBe(0);
-    expect(shen.level).toBe(2);
+    expect(shen.level).toBe(6);
     expect(Object.keys(save.disciples)).toHaveLength(2);
     expect(save.tutorial).toMatchObject({ active: true, skipped: false, step: 'prologue_intro' });
     expect(isTutorialPreUnlock(save)).toBe(true);
@@ -969,9 +969,9 @@ describe('SPEC-061 不变量：封魔残章五节点线性序章与回归孤崖'
     const p3 = buildEncounter('prologue_3', 12345, 'outer').nextState;
     const boss = buildEncounter('prologue_boss', 12345, 'outer').nextState;
     expect(p1.map((unit) => unit.sourceId)).toEqual(['monster_rotten_wood_puppet', 'monster_crimson_tail_fox']);
-    expect(p3.map((unit) => unit.sourceId)).toEqual(['monster_heart_corrupt_crow', 'monster_rotten_wood_puppet']);
+    expect(p3.map((unit) => unit.sourceId)).toEqual(['monster_rotten_wood_puppet', 'monster_heart_corrupt_crow']);
     expect(boss.map((unit) => unit.sourceId)).toEqual(['monster_stone_smash_ape', 'monster_heart_corrupt_crow']);
-    expect(boss[0].displayNameOverride).toBe('无相天魔·画影');
+    expect(boss[0].displayNameOverride).toBe('无相天魔');
     expect(boss[0].isPrologueShadow).toBe(true);
     expect(boss[1].displayNameOverride).toBeUndefined();
     expect(boss[1].isPrologueShadow).toBeUndefined();
@@ -979,8 +979,8 @@ describe('SPEC-061 不变量：封魔残章五节点线性序章与回归孤崖'
     for (const unit of [...p1, ...p3, ...boss]) {
       expect(unit.maxHp).toBeGreaterThan(0);
     }
-    expect(p1.map((unit) => unit.maxHp)).toEqual([88, 81]);
-    expect(p3.map((unit) => unit.maxHp)).toEqual([67, 104]);
-    expect(boss.map((unit) => unit.maxHp)).toEqual([341, 57]);
+    expect(p1.map((unit) => unit.maxHp)).toEqual([224, 173]);
+    expect(p3.map((unit) => unit.maxHp)).toEqual([288, 209]);
+    expect(boss.map((unit) => unit.maxHp)).toEqual([1364, 133]);
   });
 });
