@@ -188,12 +188,18 @@ export function completeBuildingGuide(
   };
 }
 
-/** 当前激活的殿宇引导：仅残宗前院两步完成（step=completed）且未跳过时取队首 */
+/** 当前激活的殿宇引导：仅残宗前院两步完成（step=completed）且未跳过时返回；若当前正打开另一座殿宇弹窗，则隐藏牌匾引导以免穿模 */
 export function getActiveBuildingGuide(
   save: Pick<GameSave, 'tutorial'> | null | undefined,
+  selectedBuilding?: BuildingId | null,
 ): BuildingId | null {
   const tutorial = save?.tutorial;
   if (!tutorial || tutorial.skipped) return null;
   if (tutorial.step !== 'completed') return null;
-  return tutorial.pendingBuildingGuides?.[0] ?? null;
+  const pending = tutorial.pendingBuildingGuides ?? [];
+  if (pending.length === 0) return null;
+  if (selectedBuilding) {
+    return pending.includes(selectedBuilding) ? selectedBuilding : null;
+  }
+  return pending[0] ?? null;
 }

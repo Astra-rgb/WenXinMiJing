@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState } from 'react';
 import { useGameStore } from '../../store/useGameStore';
+import { selectRoster, selectRosterCap } from '../../store/selectors';
 import {
   getActiveBuildingGuide,
   isTutorialActive,
@@ -13,7 +14,7 @@ import type { BuildingId } from '../../data/tables/buildings.table';
 import type { CombatState } from '../../core/types/common.types';
 import { VermilionSealButton } from '../../ui/primitives/VermilionSealButton';
 
-type CoachPlacement = 'sect-top' | 'page-top' | 'combat-hint' | 'bottom-left';
+type CoachPlacement = 'sect-top' | 'page-top' | 'modal-top' | 'combat-hint' | 'bottom-left';
 
 interface CoachAction {
   label: string;
@@ -41,13 +42,14 @@ interface RingRect {
 const PLACEMENT_CLASS: Record<CoachPlacement, string> = {
   'sect-top': 'is-pos-sect-top',
   'page-top': 'is-pos-page-top',
+  'modal-top': 'is-pos-modal-top',
   'combat-hint': 'is-combat-hint',
   'bottom-left': 'is-pos-bottom-left',
 };
 
 const STAGE_WIDTH = 1600;
 const STAGE_HEIGHT = 900;
-const RING_PADDING = 4;
+const RING_PADDING = 6;
 
 /** 选择器可含逗号（任一命中即可），按顺序取第一个存在的目标元素 */
 function findTarget(selector: string): Element | null {
@@ -71,37 +73,39 @@ const BUILDING_GUIDES: Record<BuildingId, {
   name: string;
   plaqueHint: string;
   panelHint: string;
+  panelHintEmpty?: string;
   panelSelector: string;
 }> = {
   courtyard: {
     name: '弟子前院',
-    plaqueHint: '点击「弟子前院」牌匾，查看弟子名册、待选散修与古宗信物。',
-    panelHint: '在面板内查看弟子属性与待选散修；古宗信物可在弟子面板中为弟子佩戴上阵。',
-    panelSelector: '[data-ui-id="courtyard.pool-list"]',
+    plaqueHint: '点击「弟子前院」牌匾，查看待选散修并升级前院规模。',
+    panelHint: '点击待选散修下方「收入内门」即可招入，左侧可升级扩招与扩编；佩戴古宗信物请点击右侧弟子名册。',
+    panelHintEmpty: '本轮访客已尽（下次秘境归来刷新），左侧可升级扩招与扩编；佩戴古宗信物请点击右侧弟子名册。',
+    panelSelector: '[data-ui-id="courtyard.pool-list"] .courtyard-candidate-card .ink-seal-btn:not(:disabled), [data-ui-id="courtyard.pool-list"] .courtyard-candidate-card',
   },
   meditation: {
     name: '静心观',
-    plaqueHint: '点击「静心观」牌匾，安排弟子打坐、品茶或问心，养成道心。',
-    panelHint: '点选蒲团安排弟子静心：返程结算时恢复道心；灵石充裕可升级静坐、品茶与问道。',
-    panelSelector: '[data-ui-id="meditation.cushion-sit-0"]',
+    plaqueHint: '点击「静心观」牌匾，安排弟子打坐、喝茶或问心，恢复道心。',
+    panelHint: '点击或拖入弟子到空席蒲团，返程结算时恢复道心；左侧可升级打坐、喝茶与问道。',
+    panelSelector: '[data-ui-id="meditation.cushion-sit-0"].is-empty, [data-ui-id="meditation.cushion-tea-0"].is-empty, [data-ui-id="meditation.cushion-inquire-0"].is-empty',
   },
   library: {
     name: '藏经阁',
-    plaqueHint: '点击「藏经阁」牌匾，为弟子参悟新技、升级技能并装配出战功法。',
-    panelHint: '先选弟子再学新技能或升级已学功法；出战灵技需在藏经阁装配后方可带入秘境。',
-    panelSelector: '[data-ui-id="library.skill-panel"]',
+    plaqueHint: '点击「藏经阁」牌匾，为弟子参悟新技、升级技能并装配出战灵技。',
+    panelHint: '先点击或拖入弟子到「悟道蒲团」，再于下方参悟新技、升级并装配出战灵技。',
+    panelSelector: '[data-ui-id="library.cushion-0"].is-empty, [data-ui-id="library.skill-panel"]',
   },
   forge: {
     name: '炼器坊',
     plaqueHint: '点击「炼器坊」牌匾，为弟子淬炼灵力与气血，提升攻防底子。',
-    panelHint: '消耗灵石淬炼灵力（加攻）或气血（加血）；越往后费用越高，优先培养主力弟子。',
-    panelSelector: '[data-ui-id="forge.attr-panel"]',
+    panelHint: '先点击或拖入弟子到「淬体蒲团」，再于下方消耗灵石淬炼灵力或气血。',
+    panelSelector: '[data-ui-id="forge.cushion-0"].is-empty, [data-ui-id="forge.attr-panel"]',
   },
   discipline: {
     name: '戒律院',
     plaqueHint: '点击「戒律院」牌匾，消除负面性格或固化正面性格，稳住道心。',
-    panelHint: '将弟子送入戒断室消除负面性格，或入自律室固化正面性格；性格越强花费越高。',
-    panelSelector: '[data-ui-id="discipline.trait-panel"]',
+    panelHint: '先点击或拖入弟子到「戒断」或「自律」空席蒲团，再于下方选择要消除或固化的性格。',
+    panelSelector: '[data-ui-id="discipline.trait-panel"]:has(.discipline-trait-head), [data-ui-id="discipline.cushion-abstain-0"].is-empty, [data-ui-id="discipline.cushion-self-0"].is-empty',
   },
 };
 
@@ -169,7 +173,7 @@ function resolveCombatCoach(step: TutorialStep, scene: SceneId, combat: CombatSt
         scene,
         placement: 'combat-hint',
         title: '断执 · 斩心魔',
-        body: '沈青崖道心破碎，敌阵 3 号位已具象【心魔·求道】。先亲手斩灭它（本体回 +50 道心与 +2 灵气）；未斩心魔前画影被魔障护持，血量锁在四成。',
+        body: '沈青崖道心破碎，敌阵 3 号位已具象【心魔·情劫】。先亲手斩灭它（本体回 +50 道心与 +2 灵气）；未斩心魔前画影被魔障护持，血量锁在四成。',
       };
     }
     return {
@@ -192,6 +196,8 @@ function resolveCoach(
   scene: SceneId,
   currentNodeId: string | null,
   combat: CombatState | null,
+  selectedBuilding: BuildingId | null,
+  recruitPoolCount: number,
 ): CoachView | null {
   if (!step || step === 'completed' || step === 'prologue_intro' || step === 'prologue_seal_outro') return null;
   if (scene === SCENE_IDS.combat) return resolveCombatCoach(step, scene, combat);
@@ -256,27 +262,42 @@ function resolveCoach(
     };
   }
   if (step === 'sect_recruit_disciple') {
+    if (selectedBuilding !== 'courtyard') {
+      return {
+        step,
+        scene: SCENE_IDS.sect,
+        placement: 'sect-top',
+        title: '前院招新',
+        body: '请重新点开「弟子前院」牌匾，从待选散修中招入 1 名弟子补齐 4 人小队。',
+        selector: '[data-ui-id="sect.plaque-courtyard"]',
+      };
+    }
     return {
       step,
       scene: SCENE_IDS.sect,
-      placement: 'bottom-left',
+      placement: 'modal-top',
       title: '前院招新',
-      body: '从三位待选散修中招入 1 名弟子，凑齐 4 人小队，画境之旅就此开启。',
-      selector: '[data-ui-id="courtyard.pool-list"]',
+      body: '点击待选散修下方「收入内门」招入 1 名弟子，凑齐 4 人小队即可启程。',
+      selector: recruitPoolCount > 0
+        ? '[data-ui-id="courtyard.pool-list"] .courtyard-candidate-card .ink-seal-btn:not(:disabled), [data-ui-id="courtyard.pool-list"] .courtyard-candidate-card'
+        : undefined,
     };
   }
   return null;
 }
 
-/** 五殿随殿引导：先点牌匾，再在面板内讲解用法 */
+/** 五殿随殿引导：先点牌匾，再在面板内讲解用法；打开其他殿宇弹窗时不显示牌匾引导 */
 function resolveBuildingGuide(
   buildingId: BuildingId | null,
   selectedBuilding: BuildingId | null,
   scene: SceneId,
+  recruitPoolCount: number,
+  rosterFull: boolean,
 ): CoachView | null {
   if (!buildingId || scene !== SCENE_IDS.sect) return null;
   const guide = BUILDING_GUIDES[buildingId];
   if (selectedBuilding !== buildingId) {
+    if (selectedBuilding !== null) return null;
     return {
       step: 'completed',
       scene,
@@ -286,26 +307,33 @@ function resolveBuildingGuide(
       selector: `[data-ui-id="sect.plaque-${buildingId}"]`,
     };
   }
+  const isEmptyCourtyard = buildingId === 'courtyard' && (recruitPoolCount === 0 || rosterFull);
   return {
     step: 'completed',
     scene,
-    placement: 'page-top',
+    placement: 'modal-top',
     title: `${guide.name} · 用法`,
-    body: guide.panelHint,
-    selector: guide.panelSelector,
+    body: isEmptyCourtyard && guide.panelHintEmpty ? guide.panelHintEmpty : guide.panelHint,
+    selector: isEmptyCourtyard ? undefined : guide.panelSelector,
     action: { label: '明白了', kind: 'complete-building', buildingId },
   };
 }
 
 /**
  * 新手微叙事浮层：目标朱砂脉冲高亮框 + 宣纸引导卡片。
- * 任何模态弹窗打开时自动让路；场景与步骤不匹配时静默隐藏。
+ * 任何模态弹窗或侧栏抽屉打开时自动让路；场景与步骤不匹配时静默隐藏。
  */
 export function TutorialOverlay(): JSX.Element | null {
   const save = useGameStore((state) => state.save);
   const scene = useGameStore((state) => state.scene);
   const combat = useGameStore((state) => state.combat);
+  const roster = useGameStore(selectRoster);
+  const cap = useGameStore(selectRosterCap);
   const selectedBuilding = useGameStore((state) => state.selectedBuilding);
+  const selectedDiscipleId = useGameStore((state) => state.selectedDiscipleId);
+  const vaultOpen = useGameStore((state) => state.vaultOpen);
+  const memorialOpen = useGameStore((state) => state.memorialOpen);
+  const questOpen = useGameStore((state) => state.questOpen);
   const paused = useGameStore((state) => state.paused);
   const confirm = useGameStore((state) => state.confirm);
   const settlement = useGameStore((state) => state.settlement);
@@ -321,12 +349,18 @@ export function TutorialOverlay(): JSX.Element | null {
 
   const step = save?.tutorial?.step;
   const active = Boolean(save && isTutorialActive(save));
-  const buildingGuideId = getActiveBuildingGuide(save);
+  const recruitPoolCount = save?.recruitPool.length ?? 0;
+  const rosterFull = roster.length >= cap;
+  const buildingGuideId = getActiveBuildingGuide(save, selectedBuilding);
   const blocked =
     paused ||
     Boolean(confirm) ||
     Boolean(settlement) ||
     Boolean(pendingLoot) ||
+    Boolean(selectedDiscipleId) ||
+    vaultOpen ||
+    memorialOpen ||
+    questOpen ||
     expeditionModalOpen ||
     endingTheaterOpen ||
     glossaryOpen ||
@@ -334,8 +368,8 @@ export function TutorialOverlay(): JSX.Element | null {
   const coach = blocked
     ? null
     : active
-      ? resolveCoach(step, scene, currentNodeId, combat)
-      : resolveBuildingGuide(buildingGuideId, selectedBuilding, scene);
+      ? resolveCoach(step, scene, currentNodeId, combat, selectedBuilding, recruitPoolCount)
+      : resolveBuildingGuide(buildingGuideId, selectedBuilding, scene, recruitPoolCount, rosterFull);
   const visible = Boolean(coach);
   const selector = visible && coach?.selector ? coach.selector : null;
 
@@ -370,19 +404,45 @@ export function TutorialOverlay(): JSX.Element | null {
     measure();
     let raf = 0;
     let frame = 0;
-    // 目标随转场/弹窗动画落位，连续 36 帧（约 0.6 秒）校准后停止
+    let coalescedRaf = 0;
+    const scheduleMeasure = (): void => {
+      if (coalescedRaf) return;
+      coalescedRaf = requestAnimationFrame(() => {
+        coalescedRaf = 0;
+        measure();
+      });
+    };
+    // 目标随转场/弹窗动画落位，连续 48 帧（约 0.8 秒）校准后停止；DOM 变更实时重测
     const tick = (): void => {
       measure();
       frame += 1;
-      if (frame < 36) raf = requestAnimationFrame(tick);
+      if (frame < 48) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    window.addEventListener('resize', measure);
+    const settleA = window.setTimeout(measure, 220);
+    const settleB = window.setTimeout(measure, 520);
+    const observeRoot = document.querySelector('.sect-map-modal') ?? document.querySelector('.wxmj-stage');
+    const observer = typeof MutationObserver !== 'undefined' && observeRoot
+      ? new MutationObserver(scheduleMeasure)
+      : null;
+    observer?.observe(observeRoot!, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class', 'disabled'],
+    });
+    window.addEventListener('resize', scheduleMeasure);
+    window.addEventListener('scroll', scheduleMeasure, true);
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener('resize', measure);
+      if (coalescedRaf) cancelAnimationFrame(coalescedRaf);
+      observer?.disconnect();
+      window.clearTimeout(settleA);
+      window.clearTimeout(settleB);
+      window.removeEventListener('resize', scheduleMeasure);
+      window.removeEventListener('scroll', scheduleMeasure, true);
     };
-  }, [selector, scene, step, currentNodeId, selectedBuilding, buildingGuideId, combat?.activeUnitId]);
+  }, [selector, scene, step, currentNodeId, selectedBuilding, buildingGuideId, recruitPoolCount, rosterFull, combat?.activeUnitId]);
 
   if (!visible || !coach) return null;
 
@@ -409,6 +469,38 @@ export function TutorialOverlay(): JSX.Element | null {
         </div>
         <div className="tutorial-coach-head">{skipButton}</div>
       </div>
+    );
+  }
+
+  if (coach.placement === 'modal-top') {
+    return (
+      <>
+        {ring && (
+          <div
+            className="tutorial-pulse-ring"
+            style={{ left: ring.left, top: ring.top, width: ring.width, height: ring.height }}
+            aria-hidden="true"
+          />
+        )}
+        <div
+          className={`tutorial-coach-card ${PLACEMENT_CLASS[coach.placement]}`}
+          role="note"
+          aria-label={coach.title}
+        >
+          <div className="tutorial-coach-modal-text">
+            <span className="tutorial-coach-title">{coach.title}</span>
+            <span className="tutorial-coach-body">{coach.body}</span>
+          </div>
+          <div className="tutorial-coach-modal-controls">
+            {coach.action && (
+              <VermilionSealButton size="sm" onClick={() => runAction(coach.action!)}>
+                {coach.action.label}
+              </VermilionSealButton>
+            )}
+            {skipButton}
+          </div>
+        </div>
+      </>
     );
   }
 

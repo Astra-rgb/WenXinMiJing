@@ -15,6 +15,23 @@ export interface EnemyIntentPreview {
   targetsPlayers?: boolean;
 }
 
+/** 求道心魔化身「绝尘道躯」偶数回合蓄力群攻「绝尘道威」 */
+export const DAO_SEEKING_AOE_SKILL_ID = '__dao_seeking_charged_aoe__';
+export const DAO_SEEKING_AOE_SKILL_NAME = '绝尘道威';
+export const DAO_SEEKING_AOE_POWER = 1.15;
+
+/** 非怪物（心魔化身）且执念为求道，偶数回合触发蓄力群攻 */
+function isDaoSeekingChargedRound(unit: CombatUnit, round: number | undefined): boolean {
+  if (MONSTERS[unit.sourceId]) return false;
+  return Boolean(
+    unit.isHeartDemonProjection
+    && unit.obsessionId === 'dao_seeking'
+    && typeof round === 'number'
+    && round > 0
+    && round % 2 === 0,
+  );
+}
+
 const EFFECT_LABELS: Record<MonsterSkillEffect, string> = {
   damage: '伤害',
   slow: '减速',
@@ -190,6 +207,7 @@ export function previewEnemyIntent(
   _opponents: CombatUnit[],
   stats?: ComputedStats,
   skillLevels?: Record<string, number>,
+  round?: number,
 ): EnemyIntentPreview | null {
   if (unit.statuses.some((status) => status.kind === 'stun')) {
     return {
@@ -197,6 +215,18 @@ export function previewEnemyIntent(
       skillName: '眩晕跳过',
       kind: 'stunned',
       summary: '眩晕中 · 本回合无法行动',
+    };
+  }
+  if (isDaoSeekingChargedRound(unit, round)) {
+    const estimatedDamage = Math.max(1, Math.round((stats?.atk ?? 0) * DAO_SEEKING_AOE_POWER * (stats?.skillMultiplier ?? 1)));
+    return {
+      skillId: DAO_SEEKING_AOE_SKILL_ID,
+      skillName: DAO_SEEKING_AOE_SKILL_NAME,
+      kind: 'attack',
+      estimatedDamage,
+      summary: `绝尘道威 · 蓄力群攻 约${estimatedDamage}伤`,
+      targetSlots: [1, 2, 3, 4],
+      targetsPlayers: true,
     };
   }
   const monster = MONSTERS[unit.sourceId];
@@ -291,11 +321,21 @@ export function chooseEnemyAction(
   opponents: CombatUnit[],
   rngState: number,
   skillLevels?: Record<string, number>,
+  round?: number,
 ): EnemyDecision {
   let rng = rngState;
 
   const monster = MONSTERS[unit.sourceId];
   if (!monster) {
+    if (isDaoSeekingChargedRound(unit, round)) {
+      const targets = living(opponents);
+      if (targets.length > 0) {
+        return {
+          action: { unitId: unit.unitId, skillId: DAO_SEEKING_AOE_SKILL_ID, targetUnitId: targets[0].unitId },
+          rngState: rng,
+        };
+      }
+    }
     const picked = chooseDiscipleAction(unit, allies, opponents, skillLevels, rng, false);
     if (!picked) return { action: null, rngState: rng };
     return {

@@ -364,7 +364,7 @@ describe('SPEC-061：序章三幕敌人阵容与专属名牌', () => {
     expect(PROLOGUE_BOSS_HP_MULS).toEqual([2.2, 1.4]);
     expect(boss.nextState.map((unit) => unit.maxHp)).toEqual([1364, 133]);
     expect(boss.nextState[0].displayNameOverride).toBe(PROLOGUE_BOSS_DISPLAY_NAME);
-    expect(boss.nextState[0].displayNameOverride).toBe('无相天魔·画影');
+    expect(boss.nextState[0].displayNameOverride).toBe('无相天魔');
     expect(boss.nextState[0].isPrologueShadow).toBe(true);
     expect(boss.nextState[1].displayNameOverride).toBeUndefined();
     expect(boss.nextState[1].isPrologueShadow).toBeUndefined();
@@ -439,11 +439,13 @@ describe('SPEC-061：Store 序章全流程（引子 → 初阵 → 墨障 → �
     const shenUnit = store().combat!.units.find((unit) => unit.sourceId === PROLOGUE_ANCESTOR_DISCIPLE_ID);
     expect(xieUnit).toBeDefined();
     expect(xieUnit?.lockedEnlightenmentId).not.toBeNull();
-    // 首回合敌方先手：凄厉魔音 -20 → 沈青崖 -110 蒙尘；藤蔓重击被谢无尘护道替挡（消耗 1 次，沈青崖留 1 血）
+    // 首回合敌方先手：凄厉魔音 -20 → 沈青崖 -110 蒙尘；藤蔓重击由谢无尘护道替挡（消耗 1 次；沈青崖保持入场残血且无护盾，谢无尘实际掉血）
     expect(shenUnit?.daoHeart).toBe(-110);
-    expect(shenUnit?.hp).toBe(1);
+    expect(shenUnit?.hp).toBe(shenDaoSave.hp);
+    expect(shenUnit?.shield).toBe(0);
     expect(xieUnit?.daoHeart).toBe(100);
     expect(xieUnit?.autonomousTriggersLeft).toBe(1);
+    expect(xieUnit!.hp).toBeLessThan(xieUnit!.maxHp);
     forceVictoryAndFinish();
     expect(store().save!.activeExpedition?.nodes[PROLOGUE_NODE_IDS.sealBoss].unlocked).toBe(true);
 
@@ -458,7 +460,7 @@ describe('SPEC-061：Store 序章全流程（引子 → 初阵 → 墨障 → �
     expect(save.disciples[PROLOGUE_XIE_WUCHEN_ID].hp).toBe(save.disciples[PROLOGUE_XIE_WUCHEN_ID].maxHp);
     expect(save.disciples[PROLOGUE_XIE_WUCHEN_ID].daoHeart).toBe(120);
     const bossUnit = store().combat!.units.find((unit) => unit.isPrologueShadow);
-    expect(bossUnit?.displayNameOverride).toBe('无相天魔·画影');
+    expect(bossUnit?.displayNameOverride).toBe('无相天魔');
     expect(bossUnit?.faction).toBe('enemy');
     const shenBossUnit = store().combat!.units.find((unit) => unit.sourceId === PROLOGUE_ANCESTOR_DISCIPLE_ID);
     expect(shenBossUnit?.daoHeart).toBe(-200);
@@ -466,7 +468,7 @@ describe('SPEC-061：Store 序章全流程（引子 → 初阵 → 墨障 → �
     const demonUnit = store().combat!.units.find((unit) => unit.isHeartDemonProjection);
     expect(demonUnit).toBeDefined();
     expect(demonUnit?.position).toBe(3);
-    expect(demonUnit?.obsessionId).toBe('dao_seeking');
+    expect(demonUnit?.obsessionId).toBe('love_trial');
     expect(demonUnit?.projectionOwnerUnitId).toBe(shenBossUnit?.unitId);
     forceVictoryAndFinish();
     expect(store().save!.tutorial?.step).toBe('prologue_seal_outro');
@@ -553,7 +555,7 @@ describe('SPEC-061：Store 序章全流程（引子 → 初阵 → 墨障 → �
     expect(store().save!.completedRunsByTier.outer).toBe(0);
   });
 
-  it('封魔战开场脚本：画影先手压沈青崖至 -200 并具象【心魔·求道】，谢无尘保底不碎', () => {
+  it('封魔战开场脚本：画影先手压沈青崖至 -200 并具象【心魔·情劫】，谢无尘保底不碎', () => {
     startPrologueBossCombat();
     const combat = store().combat!;
     const shen = combat.units.find((unit) => unit.sourceId === PROLOGUE_ANCESTOR_DISCIPLE_ID)!;
@@ -566,7 +568,7 @@ describe('SPEC-061：Store 序章全流程（引子 → 初阵 → 墨障 → �
     expect(xie.hp).toBeGreaterThan(0);
     expect(demon.faction).toBe('enemy');
     expect(demon.position).toBe(3);
-    expect(demon.obsessionId).toBe('dao_seeking');
+    expect(demon.obsessionId).toBe('love_trial');
     expect(demon.sourceId).toBe(PROLOGUE_ANCESTOR_DISCIPLE_ID);
     // 行动权已交给玩家先手反击
     const active = combat.units.find((unit) => unit.unitId === combat.activeUnitId)!;
@@ -788,18 +790,23 @@ describe('SPEC-061：序章免扎营分食判定', () => {
 describe('SPEC-062：问心幕先手蒙尘 + 100% 护道替挡脚本', () => {
   beforeEach(freshBeforeEach);
 
-  it('开局即敌方先手：妖鸦凄厉魔音令沈青崖 -110 蒙尘，傀儡藤蔓重击被谢无尘护道替挡（消耗 1 次）', () => {
+  it('开局即敌方先手：妖鸦凄厉魔音令沈青崖 -110 蒙尘，傀儡藤蔓重击由谢无尘护道替挡（无盾替承、消耗 1 次）', () => {
     startPrologueDaoheartCombat();
     const combat = store().combat!;
     const shen = combat.units.find((unit) => unit.sourceId === PROLOGUE_ANCESTOR_DISCIPLE_ID)!;
     const xie = combat.units.find((unit) => unit.sourceId === PROLOGUE_XIE_WUCHEN_ID)!;
     expect(shen.daoHeart).toBe(-110);
     expect(shen.daoHeart).toBeLessThanOrEqual(-100);
-    expect(shen.hp).toBe(1);
+    // 沈青崖保持入场残血且不获得护盾；谢无尘直接承伤掉血并保留 1 次自主触发
+    const shenSaveHp = store().save!.disciples[PROLOGUE_ANCESTOR_DISCIPLE_ID].hp;
+    expect(shen.hp).toBe(shenSaveHp);
+    expect(shen.hp).toBeGreaterThan(0);
+    expect(shen.shield).toBe(0);
     expect(shen.isAtDeathsDoor).toBe(false);
     expect(xie.daoHeart).toBe(100);
     expect(xie.autonomousTriggersLeft).toBe(1);
-    expect(xie.hp).toBe(xie.maxHp);
+    expect(xie.hp).toBeLessThan(xie.maxHp);
+    expect(xie.hp).toBeGreaterThanOrEqual(1);
     // 战斗单位面板与存档入场数值：沈青崖残血 -90，谢无尘满血 120
     const save = store().save!;
     expect(save.disciples[PROLOGUE_ANCESTOR_DISCIPLE_ID].daoHeart).toBe(-90);
@@ -858,6 +865,12 @@ describe('SPEC-062：五殿随殿开随殿教引导队列', () => {
       tutorial: { active: true, skipped: false, step: 'sect_open_courtyard', pendingBuildingGuides: ['meditation'] },
     })).toBeNull();
     expect(getActiveBuildingGuide({ tutorial: { active: false, skipped: false, step: 'completed' } })).toBeNull();
+
+    // 弹窗打开态：若当前打开的是另一座殿宇弹窗，隐藏其余殿宇牌匾引导；若打开的是排队中的殿宇，立即返回该殿引导
+    const multi = enqueueBuildingGuides(completed, ['meditation', 'library', 'forge'])!;
+    expect(getActiveBuildingGuide({ tutorial: multi }, 'courtyard')).toBeNull();
+    expect(getActiveBuildingGuide({ tutorial: multi }, 'forge')).toBe('forge');
+    expect(getActiveBuildingGuide({ tutorial: multi }, null)).toBe('meditation');
   });
 
   it('Store：前院招新结束后入队 courtyard；完成引导入 guided；skipTutorial 清空队列', () => {
@@ -956,5 +969,74 @@ describe('SPEC-062：五殿随殿开随殿教引导队列', () => {
     save = store().save!;
     expect(save.tutorial?.guidedBuildings).toContain('discipline');
     expect(save.tutorial?.pendingBuildingGuides).toEqual([]);
+  });
+});
+
+describe('SPEC-065：序章执念、墨障显式锁与首局 Toast', () => {
+  beforeEach(freshBeforeEach);
+
+  it('沈青崖主执念改为情劫（初始单位与先贤碑文同步）；教学开局不弹「宗门新立」Toast', () => {
+    const initial = createPrologueInitialSave();
+    expect(initial.disciples[PROLOGUE_ANCESTOR_DISCIPLE_ID].obsessionId).toBe('love_trial');
+    expect(initial.disciples[PROLOGUE_XIE_WUCHEN_ID].obsessionId).toBe('bloodlust');
+    const sectSave = buildPostPrologueSectSave(20261212, { skipped: false });
+    expect(sectSave.memorials?.[0].obsessionId).toBe('love_trial');
+
+    store().startNewGame({ tutorial: true });
+    expect(store().toasts.some((toast) => toast.text.includes('宗门新立'))).toBe(false);
+    expect(store().save!.tutorial?.step).toBe('prologue_intro');
+    store().startNewGame();
+    expect(store().toasts.some((toast) => toast.text.includes('宗门新立'))).toBe(true);
+  });
+
+  it('踏入 pro_miasma 后显式保持 pro_daoheart.unlocked = false，点用破障珠清障才解锁问心', () => {
+    store().startNewGame({ tutorial: true });
+    const base = store().save!;
+    const exp = base.activeExpedition!;
+    const crafted: GameSave = {
+      ...base,
+      tutorial: { active: true, skipped: false, step: 'prologue_battle_1', unlockTourIndex: 0 },
+      activeExpedition: {
+        ...exp,
+        currentNodeId: PROLOGUE_NODE_IDS.battle1,
+        nodes: {
+          ...exp.nodes,
+          [PROLOGUE_NODE_IDS.battle1]: {
+            ...exp.nodes[PROLOGUE_NODE_IDS.battle1],
+            visited: true,
+            unlocked: true,
+            cleared: true,
+          },
+          [PROLOGUE_NODE_IDS.miasma]: {
+            ...exp.nodes[PROLOGUE_NODE_IDS.miasma],
+            unlocked: true,
+          },
+          // 人为让问心节点提前处于解锁态，验证踏入墨障会显式重新锁住
+          [PROLOGUE_NODE_IDS.daoheart]: {
+            ...exp.nodes[PROLOGUE_NODE_IDS.daoheart],
+            unlocked: true,
+            revealed: true,
+          },
+        },
+      },
+    };
+    useGameStore.setState({ save: crafted, scene: 'expedition_map' });
+    store().moveToNode(PROLOGUE_NODE_IDS.miasma);
+    let save = store().save!;
+    expect(save.activeExpedition?.currentNodeId).toBe(PROLOGUE_NODE_IDS.miasma);
+    expect(save.activeExpedition?.nodes[PROLOGUE_NODE_IDS.daoheart].unlocked).toBe(false);
+    expect(save.activeExpedition?.nodes[PROLOGUE_NODE_IDS.miasma].cleared).toBe(false);
+    expect(save.activeExpedition?.backpack.some((slot) => slot.itemId === 'ward_orb' && slot.quantity >= 1)).toBe(true);
+
+    // 未清障不可强闯问心
+    store().moveToNode(PROLOGUE_NODE_IDS.daoheart);
+    expect(store().save!.activeExpedition?.currentNodeId).toBe(PROLOGUE_NODE_IDS.miasma);
+    expect(store().save!.tutorial?.step).toBe('prologue_miasma');
+
+    store().useWardOrbNow();
+    save = store().save!;
+    expect(save.activeExpedition?.nodes[PROLOGUE_NODE_IDS.miasma].cleared).toBe(true);
+    expect(save.activeExpedition?.nodes[PROLOGUE_NODE_IDS.daoheart].unlocked).toBe(true);
+    expect(save.tutorial?.step).toBe('prologue_daoheart');
   });
 });

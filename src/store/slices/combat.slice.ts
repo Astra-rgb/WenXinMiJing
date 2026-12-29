@@ -20,7 +20,7 @@ import type { SettlementFallenSummary, SettlementTraitGain } from '../../modules
 import { getActiveLegacyWill } from '../../modules/sect/MemorialService';
 import { setTutorialStateStep } from '../../modules/tutorial/TutorialSystem';
 import { PROLOGUE_ANCESTOR_DISCIPLE_ID, PROLOGUE_XIE_WUCHEN_ID } from '../../modules/tutorial/PrologueBuilder';
-import { ENLIGHTENED_GUARD_SHIELD_RATIO, tryEnlightenedGuard } from '../../modules/combat/AutonomousBehavior';
+import { tryEnlightenedGuard } from '../../modules/combat/AutonomousBehavior';
 
 export interface SettlementSummary {
   outcome: 'victory' | 'retreat' | 'wipe';
@@ -268,7 +268,7 @@ function activateFirstPlayer(state: CombatState): CombatState {
 /**
  * 序章第 3 / 4 幕确定性开场脚本（首回合敌方先手）：
  * - prologue_3：蚀心妖鸦「凄厉魔音」令沈青崖道心跌破 -100（蒙尘）→ 腐木傀儡「藤蔓重击」被通明谢无尘 100%「护道替挡」化解；
- * - prologue_boss：无相天魔·画影先手将沈青崖道心压至 -200（破碎）→ 敌阵 3 号位具象【心魔·求道】。
+ * - prologue_boss：无相天魔先手将沈青崖道心压至 -200（破碎）→ 敌阵 3 号位具象【心魔·情劫】。
  */
 function applyPrologueOpeningScript(
   state: CombatState,
@@ -297,30 +297,17 @@ function applyPrologueOpeningScript(
     const shenNow = next.units.find((unit) => unit.unitId === shen.unitId);
     const xieNow = next.units.find((unit) => unit.unitId === xie.unitId);
     if (shenNow && xieNow) {
-      const guardShield = Math.round(xieNow.maxHp * ENLIGHTENED_GUARD_SHIELD_RATIO);
-      const lethalDamage = Math.max(shenNow.hp + shenNow.shield + guardShield - 1, shenNow.hp + 1);
+      // 谢无尘直接替沈青崖承下这记必杀（优先扣自身护盾，剩余扣其血量并保底 1 HP）；沈青崖保持入场残血
+      const lethalDamage = Math.max(shenNow.hp + 20, Math.round(xieNow.maxHp * 0.2));
       const guarded = tryEnlightenedGuard(next.units, shenNow.unitId, lethalDamage, events);
       if (guarded.guarded) {
         next = { ...next, units: guarded.units };
-        const hit = next.units.find((unit) => unit.unitId === shenNow.unitId);
-        if (hit) {
-          const applied = Math.max(0, Math.min(guarded.hpDamage, Math.max(0, hit.hp - 1)));
-          if (applied > 0) events.push({ type: 'DAMAGE', unitId: hit.unitId, value: applied });
-          next = {
-            ...next,
-            units: next.units.map((unit) => (
-              unit.unitId === hit.unitId
-                ? { ...unit, hp: Math.max(1, hit.hp - guarded.hpDamage), isAtDeathsDoor: false }
-                : unit
-            )),
-          };
-        }
       }
     }
     return { state: activateFirstPlayer(next), rngState: rng };
   }
 
-  // prologue_boss：画影先手威压 → 沈青崖道心 -200（破碎）→ 敌阵 3 号位具象【心魔·求道】
+  // prologue_boss：画影先手威压 → 沈青崖道心 -200（破碎）→ 敌阵 3 号位具象【心魔·情劫】
   const boss = next.units.find((unit) => unit.faction === 'enemy' && unit.isPrologueShadow);
   if (!boss) return { state, rngState };
   events.push({ type: 'SKILL_CAST', unitId: boss.unitId, label: '无相天魔威压' });
@@ -560,7 +547,7 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
     if (delayedOpening) {
       // 序章第 3 / 4 幕开场脚本延迟至战斗场景与 ActionClashOverlay 挂载后派发，确保完整播放「通明 · 护道替挡」与心魔具象演出
       const speed = Math.max(0.5, get().settings.battleSpeed);
-      scheduleCombatTimer(Math.round(120 / speed), () => {
+      scheduleCombatTimer(Math.round(420 / speed), () => {
         gameBus.emitAll(openingEvents);
         const waitPlayback = (): void => {
           if (vfxDirector.hasActiveClash() || vfxDirector.hasActiveCutIn()) {

@@ -8,6 +8,7 @@ import {
   moveToMapNode,
   buyDungeonTreasure,
   discardBackpackSlot,
+  hasDustyGreedyDisciple,
   swapExpeditionParty,
   pickObjective,
   resolveCampChoice,
@@ -215,6 +216,9 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
         const orbSlot = backpack.find((slot) => slot.itemId === 'ward_orb');
         if (orbSlot) orbSlot.quantity = Math.max(orbSlot.quantity, 1);
         else backpack.push({ itemId: 'ward_orb', kind: 'ward_orb', quantity: 1 });
+        // 显式锁住下一幕「问心」，必须用破障珠清障后才由 useWardOrbNow 解锁
+        const daoheartNode = nodes[PROLOGUE_NODE_IDS.daoheart];
+        if (daoheartNode) nodes[PROLOGUE_NODE_IDS.daoheart] = { ...daoheartNode, unlocked: false };
         movedExpedition = { ...movedExpedition, nodes, miasma: 60, backpack };
         triggeredEncounter = 'none';
         nextTutorial = setTutorialStateStep(nextTutorial, 'prologue_miasma');
@@ -319,7 +323,9 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
     const nodeId = expedition.currentNodeId;
     const target = expedition.nodes[nodeId];
     if (!target || target.type !== 'chest' || target.cleared) return false;
-    const result = resolveChestChoice(expedition, save.disciples, nodeId, choice, save.rngSeed, { autoStoreItems: false });
+    // 蒙尘贪婪弟子在队时强制深探，标题与结算口径保持一致
+    const effectiveChoice: ChestChoice = hasDustyGreedyDisciple(expedition, save.disciples) ? 'deep' : choice;
+    const result = resolveChestChoice(expedition, save.disciples, nodeId, effectiveChoice, save.rngSeed, { autoStoreItems: false });
     const moved = result.nextState;
     get().adoptSave({
       ...save,
@@ -336,7 +342,7 @@ export const createExpeditionSlice: StoreSlice<ExpeditionSlice> = (set, get) => 
     const nodeDaoHeart = getMiasmaTier(moved.expedition.miasma).daoHeartPerNode;
     get().openPendingLoot({
       source: 'chest',
-      title: choice === 'deep' ? '深探秘匣 · 所得' : '稳妥启匣 · 所得',
+      title: effectiveChoice === 'deep' ? '深探秘匣 · 所得' : '稳妥启匣 · 所得',
       spiritStones: loot.spiritStones,
       daoHeartChange: loot.daoHeartChange,
       stepDaoHeartChange: nodeDaoHeart < 0 ? nodeDaoHeart : undefined,

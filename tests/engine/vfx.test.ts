@@ -5,7 +5,8 @@ import { VfxDirector } from '../../src/vfx/VfxDirector';
 import { executeMonsterSkill, executePotion, executeSkill, monsterSkillById } from '../../src/modules/combat/SkillExecutor';
 import { stepSingleEnemyTurn } from '../../src/modules/combat/CombatEngine';
 import { STATUS_DESC, STATUS_ICON_KINDS, StatusIcon } from '../../src/ui/primitives/StatusIcon';
-import type { CombatState, CombatUnit, ComputedStats, ElementType } from '../../src/core/types/common.types';
+import { EventBus } from '../../src/core/events/EventBus';
+import type { CombatState, CombatUnit, ComputedStats, ElementType, GameEvent } from '../../src/core/types/common.types';
 import { miasmaMoteCount, resolveMiasmaAtmosphere } from '../../src/vfx/MiasmaOverlay';
 import {
   INK_EFFECT_PRESETS,
@@ -89,6 +90,7 @@ describe('SPEC-011：VfxDirector 演出调度与战斗资产预加载', () => {
       { event: { type: 'STATUS_TICK' as const, unitId: 'p1', label: 'burn', value: 9 }, text: '-9', tone: 'damage' },
       { event: { type: 'STATUS_TICK' as const, unitId: 'p1', label: 'regen', value: 7 }, text: '+7', tone: 'heal' },
       { event: { type: 'STATUS_TICK' as const, unitId: 'p1', label: 'stun' }, text: '眩晕', tone: 'info' },
+      { event: { type: 'STATUS_TICK' as const, unitId: 'p1', label: '求道偏执·无法获盾' }, text: '求道偏执·无法获盾', tone: 'info' },
       { event: { type: 'FORCED_MOVE' as const, unitId: 'p1' }, text: '位移', tone: 'info' },
       { event: { type: 'POSITION_SWAP' as const, unitId: 'p1' }, text: '换位', tone: 'info' },
       { event: { type: 'DEATH_DOOR_SAVE' as const, unitId: 'p1', label: '回魂' }, text: '回魂', tone: 'heal' },
@@ -1300,7 +1302,7 @@ describe('SPEC-063：通明护道替挡与给盾展示动画补齐', () => {
       }
       if (unitId.startsWith('enemy:heart_demon')) {
         return {
-          name: '心魔·求道', element: 'earth', faction: 'enemy', originalFaction: 'enemy',
+          name: '心魔·情劫', element: 'earth', faction: 'enemy', originalFaction: 'enemy',
           sourceId: 'prologue_ancestor_disciple', isHeartDemonProjection: true,
         };
       }
@@ -1312,21 +1314,25 @@ describe('SPEC-063：通明护道替挡与给盾展示动画补齐', () => {
     return director;
   };
 
-  it('同批敌方攻击 +「护道替挡」：一镜到底三角色 attack 交锋（敌方 attack / 受护 hit / 护道者 guardInterceptor hit）', () => {
+  it('同批敌方攻击 +「护道替挡」无盾 DAMAGE：三角色 attack 交锋，受护方显示「护道免伤」、护道者显示 -N', () => {
     vi.useFakeTimers();
     try {
       const director = setupDirector();
       director.dispatch({ type: 'SKILL_CAST', unitId: 'enemy:monster_rotten_wood_puppet:1', label: '藤蔓重击' });
-      director.dispatch({ type: 'DAMAGE', unitId: 'player:earth', value: 30 });
       director.dispatch({
-        type: 'SHIELD_GAINED',
-        unitId: 'player:earth',
-        targetId: 'player:metal',
-        value: 54,
+        type: 'DAMAGE',
+        unitId: 'player:metal',
+        targetId: 'player:earth',
+        value: 50,
         label: '护道替挡',
-        data: { guardUnitId: 'player:metal', targetUnitId: 'player:earth', sharedDamage: 12 },
+        data: {
+          guardUnitId: 'player:metal',
+          targetUnitId: 'player:earth',
+          absorbedDamage: 50,
+          shieldAbsorbed: 0,
+          hpLoss: 50,
+        },
       });
-      director.dispatch({ type: 'DAMAGE', unitId: 'player:metal', value: 12, label: '护道替挡' });
       director.flushPendingBatch();
 
       const clash = director.getSnapshot().clash!;
@@ -1335,23 +1341,22 @@ describe('SPEC-063：通明护道替挡与给盾展示动画补齐', () => {
       expect(clash.attackerId).toBe('enemy:monster_rotten_wood_puppet:1');
       expect(clash.attackerArtKey).toBe('monster.rotten_wood_puppet.attack');
       expect(clash.targetId).toBe('player:earth');
+      expect(clash.targets).toHaveLength(1);
       expect(clash.targets![0].unitId).toBe('player:earth');
       expect(clash.targets![0].artKey).toBe('disciple.earth.hit');
-      expect(clash.targets![0].valueText).toBe('盾 +54');
+      expect(clash.targets![0].valueText).toBe('护道免伤');
       expect(clash.targets!.some((target) => target.unitId === 'player:metal')).toBe(false);
       expect(clash.guardInterceptor).toBeTruthy();
       expect(clash.guardInterceptor!.unitId).toBe('player:metal');
       expect(clash.guardInterceptor!.name).toBe('谢无尘');
       expect(clash.guardInterceptor!.artKey).toBe('disciple.metal.hit');
       expect(clash.guardInterceptor!.guardLabel).toBe('护道替挡');
-      expect(clash.guardInterceptor!.valueText).toBe('-12');
+      expect(clash.guardInterceptor!.valueText).toBe('-50');
       expect(director.hasActiveClash()).toBe(true);
-      const shieldEffect = director.getSnapshot().unitEffects
-        .some((item) => item.unitId === 'player:earth' && item.kind === 'shield_ward');
-      expect(shieldEffect).toBe(true);
-      expect(director.getSnapshot().unitPoses['player:earth']).toBe('shield');
+      expect(director.getSnapshot().unitEffects
+        .some((item) => item.unitId === 'player:earth' && item.kind === 'shield_ward')).toBe(false);
 
-      vi.advanceTimersByTime(1290);
+      vi.advanceTimersByTime(1040);
       expect(director.getSnapshot().clash?.skillName).toBe('通明 · 护道替挡');
       vi.advanceTimersByTime(20);
       expect(director.getSnapshot().clash).toBeNull();
@@ -1548,6 +1553,278 @@ describe('SPEC-063：通明护道替挡与给盾展示动画补齐', () => {
       expect(rebirth.targets![0].valueText).toBe('道心 +50');
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it('情劫牵丝两段串联：主交锋仅「玩家→心魔」，第 2 镜「心魔→被转嫁弟子」claw_dark + 伤害转嫁', () => {
+    vi.useFakeTimers();
+    try {
+      const director = setupDirector();
+      director.dispatch({ type: 'SKILL_CAST', unitId: 'player:earth', label: '崩山拳' });
+      director.dispatch({ type: 'DAMAGE', unitId: 'enemy:heart_demon:1', value: 30 });
+      director.dispatch({
+        type: 'DAMAGE',
+        unitId: 'player:earth',
+        targetId: 'enemy:heart_demon:1',
+        value: 10,
+        label: '情劫牵丝',
+        data: { sourceProjectionId: 'enemy:heart_demon:1' },
+      });
+      director.flushPendingBatch();
+
+      // 第 1 镜：只有玩家攻击者与心魔，绝不把被转嫁队友放进主交锋 targets
+      const main = director.getSnapshot().clash!;
+      expect(main.kind).toBe('attack');
+      expect(main.skillName).toBe('崩山拳');
+      expect(main.attackerId).toBe('player:earth');
+      expect(main.effectKind).toBe('quake_earth');
+      expect(main.targets).toHaveLength(1);
+      expect(main.targets![0].unitId).toBe('enemy:heart_demon:1');
+      expect(main.targets![0].valueText).toBe('-30');
+      expect(main.targets!.some((target) => target.unitId === 'player:earth')).toBe(false);
+      // 主交锋阶段不对被转嫁队友放玩家五行斩击特效
+      expect(director.getSnapshot().unitEffects
+        .some((item) => item.unitId === 'player:earth' && item.kind === 'quake_earth')).toBe(false);
+
+      // 第 2 镜：心魔化身 → 被转嫁弟子（攻击者本人），claw_dark / 伤害转嫁
+      vi.advanceTimersByTime(1050);
+      const transfer = director.getSnapshot().clash!;
+      expect(transfer.kind).toBe('attack');
+      expect(transfer.skillName).toBe('情劫牵丝 · 伤害转嫁');
+      expect(transfer.effectKind).toBe('claw_dark');
+      expect(transfer.attackerId).toBe('enemy:heart_demon:1');
+      expect(transfer.attackerName).toBe('心魔·情劫');
+      expect(transfer.attackerArtKey).toBe('disciple.earth.attack');
+      expect(transfer.targets).toHaveLength(1);
+      expect(transfer.targets![0].unitId).toBe('player:earth');
+      expect(transfer.targets![0].artKey).toBe('disciple.earth.hit');
+      expect(transfer.targets![0].valueText).toBe('-10');
+      expect(transfer.targetId).toBe('player:earth');
+      // onStart 同步触发暗蚀魔气/命中特效与 hit 姿态
+      const effects = director.getSnapshot().unitEffects
+        .filter((item) => item.unitId === 'player:earth')
+        .map((item) => item.kind);
+      expect(effects).toEqual(expect.arrayContaining(['debuff_hex', 'hit_burst']));
+      expect(director.getSnapshot().unitPoses['player:earth']).toBe('hit');
+      expect(director.hasActiveClash()).toBe(true);
+
+      vi.advanceTimersByTime(800);
+      expect(director.getSnapshot().clash?.skillName).toBe('情劫牵丝 · 伤害转嫁');
+      vi.advanceTimersByTime(20);
+      expect(director.getSnapshot().clash).toBeNull();
+      expect(director.hasActiveClash()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('斩杀心魔化身三段串联：玩家斩击心魔 → 情劫牵丝 · 伤害转嫁 → 心魔破灭 · 道心重聚', () => {
+    vi.useFakeTimers();
+    try {
+      const director = setupDirector();
+      director.dispatch({ type: 'SKILL_CAST', unitId: 'player:earth', label: '崩山拳' });
+      director.dispatch({ type: 'DAMAGE', unitId: 'enemy:heart_demon:1', value: 75 });
+      director.dispatch({ type: 'DEATH', unitId: 'enemy:heart_demon:1' });
+      director.dispatch({ type: 'DAOHART_SHIFT', unitId: 'player:earth', value: 50, label: '心魔破灭' });
+      director.dispatch({ type: 'AP_GAINED', unitId: 'player:earth', value: 2, label: '心魔破灭' });
+      director.dispatch({ type: 'BERSERK_CLEARED', unitId: 'enemy:heart_demon:1', label: '心魔破灭' });
+      director.dispatch({
+        type: 'DAMAGE',
+        unitId: 'player:earth',
+        targetId: 'enemy:heart_demon:1',
+        value: 25,
+        label: '情劫牵丝',
+        data: { sourceProjectionId: 'enemy:heart_demon:1' },
+      });
+      director.flushPendingBatch();
+
+      expect(director.getSnapshot().clash!.skillName).toBe('崩山拳');
+      expect(director.getSnapshot().clash!.targets!.map((target) => target.unitId)).toEqual(['enemy:heart_demon:1']);
+
+      vi.advanceTimersByTime(1050);
+      const transfer = director.getSnapshot().clash!;
+      expect(transfer.skillName).toBe('情劫牵丝 · 伤害转嫁');
+      expect(transfer.effectKind).toBe('claw_dark');
+      expect(transfer.targets![0].valueText).toBe('-25');
+
+      vi.advanceTimersByTime(820);
+      const rebirth = director.getSnapshot().clash!;
+      expect(rebirth.kind).toBe('support');
+      expect(rebirth.skillName).toBe('心魔破灭 · 道心重聚');
+      expect(rebirth.effectKind).toBe('dao_bless');
+      expect(rebirth.supportText).toBe('道心 +50 · 灵气 +2');
+
+      vi.advanceTimersByTime(1140);
+      expect(director.getSnapshot().clash?.skillName).toBe('心魔破灭 · 道心重聚');
+      vi.advanceTimersByTime(20);
+      expect(director.getSnapshot().clash).toBeNull();
+      expect(director.hasActiveClash()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('SPEC-065：CutIn 与 ActionClash 严格串行互斥与心魔归属去重', () => {
+  it('CutIn 在播时同批 clash 挂起，待全部 CutIn 队列清空后自动出队播放，永不同屏', () => {
+    vi.useFakeTimers();
+    try {
+      const director = createDirector();
+      director.setUnitElementResolver((unitId) => {
+        if (unitId.includes('earth')) return 'earth';
+        if (unitId.includes('wood')) return 'wood';
+        return undefined;
+      });
+      director.dispatch({ type: 'DAOHART_PHASE_SHIFT', unitId: 'player:earth', label: 'broken' });
+      director.dispatch({ type: 'DAOHART_PHASE_SHIFT', unitId: 'player:wood', label: 'dusty' });
+      director.dispatch({ type: 'SKILL_CAST', unitId: 'enemy:monster_rotten_wood_puppet:1', label: '藤蔓重击' });
+      director.dispatch({ type: 'DAMAGE', unitId: 'player:earth', value: 20 });
+      director.flushPendingBatch();
+
+      expect(director.getSnapshot().cutIn?.unitId).toBe('player:earth');
+      expect(director.getSnapshot().clash).toBeNull();
+      expect(director.hasActiveClash()).toBe(true);
+
+      vi.advanceTimersByTime(2799);
+      expect(director.getSnapshot().cutIn?.unitId).toBe('player:earth');
+      expect(director.getSnapshot().clash).toBeNull();
+
+      vi.advanceTimersByTime(1);
+      expect(director.getSnapshot().cutIn?.unitId).toBe('player:wood');
+      expect(director.getSnapshot().clash).toBeNull();
+
+      vi.advanceTimersByTime(2799);
+      expect(director.getSnapshot().cutIn?.unitId).toBe('player:wood');
+      expect(director.getSnapshot().clash).toBeNull();
+
+      vi.advanceTimersByTime(1);
+      expect(director.getSnapshot().cutIn).toBeNull();
+      const clash = director.getSnapshot().clash!;
+      expect(clash.kind).toBe('attack');
+      expect(clash.skillName).toBe('藤蔓重击');
+      expect(clash.attackerId).toBe('enemy:monster_rotten_wood_puppet:1');
+
+      vi.advanceTimersByTime(1050);
+      expect(director.getSnapshot().clash).toBeNull();
+      expect(director.hasActiveClash()).toBe(false);
+      expect(director.hasActiveCutIn()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('clash 在播时挂起 cutInQueue，待 clash 结束后才自动播放 CutIn', () => {
+    vi.useFakeTimers();
+    try {
+      const director = createDirector();
+      director.setUnitElementResolver((unitId) => (unitId.includes('earth') ? 'earth' : undefined));
+      director.dispatch({ type: 'SKILL_CAST', unitId: 'player:earth', label: '崩山拳' });
+      director.dispatch({ type: 'DAMAGE', unitId: 'enemy:monster:1', value: 12 });
+      director.flushPendingBatch();
+      expect(director.getSnapshot().clash?.kind).toBe('attack');
+      expect(director.getSnapshot().clash?.attackerId).toBe('player:earth');
+
+      director.dispatch({ type: 'DAOHART_PHASE_SHIFT', unitId: 'player:earth', label: 'dusty' });
+      expect(director.getSnapshot().cutIn).toBeNull();
+      expect(director.hasActiveCutIn()).toBe(true);
+
+      vi.advanceTimersByTime(1049);
+      expect(director.getSnapshot().clash?.kind).toBe('attack');
+      expect(director.getSnapshot().cutIn).toBeNull();
+
+      vi.advanceTimersByTime(1);
+      expect(director.getSnapshot().clash).toBeNull();
+      const cutIn = director.getSnapshot().cutIn!;
+      expect(cutIn.unitId).toBe('player:earth');
+      expect(cutIn.kind).toBe('dusty');
+      expect(cutIn.assetKey).toBe('disciple.earth.cutin_dusty');
+
+      vi.advanceTimersByTime(2800);
+      expect(director.getSnapshot().cutIn).toBeNull();
+      expect(director.hasActiveClash()).toBe(false);
+      expect(director.hasActiveCutIn()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('BERSERK_CONVERTED 归一到 ownerUnitId 并按本体去重：只播一次正确五行破碎特写', () => {
+    vi.useFakeTimers();
+    try {
+      const director = createDirector();
+      director.setUnitElementResolver((unitId) => (unitId === 'player:earth' ? 'earth' : undefined));
+      director.setUnitNameResolver((unitId) => (unitId === 'player:earth' ? '沈青崖' : unitId));
+      director.setUnitMetaResolver((unitId) => {
+        if (unitId === 'player:earth') {
+          return { name: '沈青崖', element: 'earth', faction: 'player', originalFaction: 'player', sourceId: 'prologue_ancestor_shen' };
+        }
+        if (unitId.startsWith('enemy:heart_demon')) {
+          return { name: '【心魔·情劫】', element: 'none', faction: 'enemy', originalFaction: 'enemy', sourceId: 'prologue_ancestor_shen', isHeartDemonProjection: true };
+        }
+        return undefined;
+      });
+      const event = {
+        type: 'BERSERK_CONVERTED' as const,
+        unitId: 'enemy:heart_demon:1',
+        label: '心魔化身',
+        data: { unitIds: ['enemy:heart_demon:1', 'enemy:heart_demon:2'], ownerUnitId: 'player:earth' },
+      };
+      director.dispatch(event);
+      director.dispatch(event);
+
+      const cutIn = director.getSnapshot().cutIn!;
+      expect(cutIn.unitId).toBe('player:earth');
+      expect(cutIn.unitName).toBe('沈青崖');
+      expect(cutIn.assetKey).toBe('disciple.earth.cutin_broken');
+      expect(cutIn.assetKey).not.toContain('metal');
+
+      vi.advanceTimersByTime(2800);
+      expect(director.getSnapshot().cutIn).toBeNull();
+      expect(director.hasActiveCutIn()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('纯负向道心侵蚀技（如凄厉魔音无 DAMAGE）走 attack 交锋并显示道心扣减，绝不误弹「道心充盈」', () => {
+    const director = createDirector();
+    director.setUnitElementResolver((unitId) => (unitId === 'player:earth' ? 'earth' : undefined));
+    director.setUnitNameResolver((unitId) => (unitId === 'player:earth' ? '沈青崖' : unitId));
+    director.dispatch({ type: 'SKILL_CAST', unitId: 'enemy:monster_heart_corrupt_crow:2', label: '凄厉魔音' });
+    director.dispatch({ type: 'DAOHART_SHIFT', unitId: 'player:earth', value: -20 });
+    director.flushPendingBatch();
+
+    const clash = director.getSnapshot().clash!;
+    expect(clash).toBeTruthy();
+    expect(clash.kind).toBe('attack');
+    expect(clash.skillName).toBe('凄厉魔音');
+    expect(clash.supportText).not.toBe('道心充盈');
+    expect(clash.targets?.[0]?.unitId).toBe('player:earth');
+    expect(clash.targets?.[0]?.artKey).toBe('disciple.earth.hit');
+    expect(clash.targets?.[0]?.daoHeartText).toBe('道心 -20');
+  });
+
+  it('执念被动事件（情劫牵丝 / 惊魂护身 / 噬灵贪相 / 情丝缠心）生成对应飘字与战报，无标签 AP_SPENT 静默', () => {
+    const director = createDirector();
+    director.setUnitNameResolver((unitId) => (unitId === 'p1' ? '谢无尘' : unitId === 'e1' ? '【心魔·畏死】' : unitId));
+    const bus = new EventBus<GameEvent>();
+    const detach = director.attachAll(bus);
+    try {
+      bus.emit({ type: 'DAMAGE', unitId: 'p1', value: 12, label: '情劫牵丝' });
+      bus.emit({ type: 'FORCED_MOVE', unitId: 'e1', label: '惊魂护身' });
+      bus.emit({ type: 'AP_SPENT', unitId: 'p1', value: 1, label: '噬灵贪相' });
+      bus.emit({ type: 'AP_SPENT', unitId: 'p1', value: 1 });
+      bus.emit({ type: 'AP_GAINED', unitId: 'p1', value: 1, label: '情丝缠心' });
+
+      const floatTexts = director.getSnapshot().floats.map((item) => item.text);
+      expect(floatTexts).toEqual(['情劫牵丝 -12', '惊魂护身', '噬灵贪相 -1灵气', '情丝缠心 +1灵气']);
+      expect(director.getSnapshot().log).toEqual([
+        '谢无尘 · 情劫牵丝 -12',
+        '【心魔·畏死】 · 惊魂护身 后撤',
+        '谢无尘 · 噬灵贪相 -1灵气',
+      ]);
+    } finally {
+      detach();
     }
   });
 });

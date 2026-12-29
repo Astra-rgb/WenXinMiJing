@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { PROLOGUE_INTRO_LINES, PROLOGUE_SEAL_OUTRO_LINES } from '../../modules/tutorial/PrologueBuilder';
 import { VermilionSealButton } from '../../ui/primitives/VermilionSealButton';
+import { SCENE_IDS } from '../../core/constants/scene.constants';
 
 type StoryMode = 'intro' | 'seal_outro';
 
@@ -34,6 +35,7 @@ const STORY_STAGES: Record<StoryMode, StoryStage> = {
  */
 export function StoryPrologueOverlay(): JSX.Element | null {
   const step = useGameStore((state) => state.save?.tutorial?.step);
+  const scene = useGameStore((state) => state.scene);
   const completePrologueIntro = useGameStore((state) => state.completePrologueIntro);
   const finishPrologueToSect = useGameStore((state) => state.finishPrologueToSect);
   const skipTutorial = useGameStore((state) => state.skipTutorial);
@@ -61,7 +63,7 @@ export function StoryPrologueOverlay(): JSX.Element | null {
   }, [mode, stage, lineIndex, completePrologueIntro, finishPrologueToSect]);
 
   useEffect(() => {
-    if (!mode) return undefined;
+    if (!mode || scene === SCENE_IDS.loading) return undefined;
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key === ' ' || event.key === 'Enter') {
         event.preventDefault();
@@ -70,9 +72,10 @@ export function StoryPrologueOverlay(): JSX.Element | null {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [mode, advance]);
+  }, [mode, scene, advance]);
 
-  if (!mode || !stage) return null;
+  // 载入过场期间不渲染卷首/合笔幕，避免压在 loading 画面上
+  if (scene === SCENE_IDS.loading || !mode || !stage) return null;
 
   const isLastLine = lineIndex >= stage.lines.length - 1;
   const primaryLabel = !isLastLine ? '下一句' : mode === 'intro' ? '踏入画卷' : '步入残宗';

@@ -971,7 +971,7 @@ describe('SPEC-061 不变量：封魔残章五节点线性序章与回归孤崖'
     expect(p1.map((unit) => unit.sourceId)).toEqual(['monster_rotten_wood_puppet', 'monster_crimson_tail_fox']);
     expect(p3.map((unit) => unit.sourceId)).toEqual(['monster_rotten_wood_puppet', 'monster_heart_corrupt_crow']);
     expect(boss.map((unit) => unit.sourceId)).toEqual(['monster_stone_smash_ape', 'monster_heart_corrupt_crow']);
-    expect(boss[0].displayNameOverride).toBe('无相天魔·画影');
+    expect(boss[0].displayNameOverride).toBe('无相天魔');
     expect(boss[0].isPrologueShadow).toBe(true);
     expect(boss[1].displayNameOverride).toBeUndefined();
     expect(boss[1].isPrologueShadow).toBeUndefined();

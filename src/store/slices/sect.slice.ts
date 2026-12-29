@@ -145,7 +145,8 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
     writeSave(save);
     set({ save, selectedDiscipleId: null, selectedBuilding: null, vaultOpen: false, memorialOpen: false, questOpen: false });
     gameBus.emit({ type: 'SAVE_CREATED', value: Object.keys(save.disciples).length });
-    get().pushToast('宗门新立，问心始于此卷');
+    // 序章教学局由卷首过场接管，不弹「宗门新立」Toast
+    if (options?.tutorial !== true) get().pushToast('宗门新立，问心始于此卷');
   },
 
   advanceTutorial: (expectedStep) => {

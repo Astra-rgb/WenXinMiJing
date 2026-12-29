@@ -253,6 +253,20 @@ export function moveToMapNode(
 
 export type ChestChoice = 'safe' | 'deep';
 
+/** 队内是否存在存活且蒙尘的贪婪弟子（贪念暗起：古匣必选深探） */
+export function hasDustyGreedyDisciple(
+  exp: Pick<ExpeditionState, 'partyOrder'>,
+  disciples: Record<string, Disciple>,
+): boolean {
+  return exp.partyOrder.some((id) => {
+    const disciple = disciples[id];
+    return Boolean(disciple)
+      && disciple.status !== 'dead'
+      && resolveDiscipleObsession(disciple) === 'greed'
+      && getDaoHeartPhase(disciple.daoHeart) === 'dusty';
+  });
+}
+
 export interface ChestChoiceResult {
   expedition: ExpeditionState;
   disciples: Record<string, Disciple>;
@@ -290,22 +304,18 @@ export function resolveChestChoice(
   );
   const nextDisciples = cloneDisciples(disciples);
   let backpack = exp.backpack.map((slot) => ({ ...slot }));
-  // M3 贪婪执念蒙尘偏执：队内存在蒙尘贪婪弟子深探古匣时，迷障额外 +6、法宝掉率 +0.10
-  const greedyDustyDeep = choice === 'deep' && exp.partyOrder.some((id) => {
-    const disciple = disciples[id];
-    return Boolean(disciple)
-      && disciple.status !== 'dead'
-      && resolveDiscipleObsession(disciple) === 'greed'
-      && getDaoHeartPhase(disciple.daoHeart) === 'dusty';
-  });
-  const miasma = clamp(exp.miasma + (choice === 'deep' ? 12 : 0) + (greedyDustyDeep ? 6 : 0), 0, 100);
+  // M3 贪婪执念蒙尘偏执（贪念暗起）：队内存在蒙尘贪婪弟子时强制深探，迷障额外 +6、法宝掉率 +0.10，非教学宝箱必定伏击
+  const dustyGreedy = hasDustyGreedyDisciple(exp, disciples);
+  const effectiveChoice: ChestChoice = dustyGreedy ? 'deep' : choice;
+  const miasma = clamp(exp.miasma + (effectiveChoice === 'deep' ? 12 : 0) + (dustyGreedy ? 6 : 0), 0, 100);
   if (miasma !== exp.miasma) events.push({ type: 'MIASMA_CHANGED', value: miasma });
   const dropBonus = (miasma >= 91 ? 0.45 : miasma >= 71 ? 0.30 : miasma >= 46 ? 0.15 : 0)
-    + (greedyDustyDeep ? 0.10 : 0);
-  const loot = generateChestChoiceLoot(rng, choice, { dropBonus, expeditionTier: exp.tier });
+    + (dustyGreedy ? 0.10 : 0);
+  const loot = generateChestChoiceLoot(rng, effectiveChoice, { dropBonus, expeditionTier: exp.tier });
   rng = loot.rngState;
-  // 新手教学宝箱无论稳妥或深探均不触发伏击战
+  // 新手教学宝箱无论稳妥或深探均不触发伏击战；非教学 + 蒙尘贪婪必触发伏击战
   if (exp.isTutorial) loot.ambush = false;
+  else if (dustyGreedy) loot.ambush = true;
 
   const earnedSpiritStones = exp.earnedSpiritStones + loot.spiritStones;
   shiftDaoHeart(nextDisciples, exp.partyOrder, loot.daoHeartChange);
@@ -314,7 +324,7 @@ export function resolveChestChoice(
   events.push({
     type: 'CHEST_OPENED',
     value: loot.spiritStones,
-    data: { choice, relicId: loot.relicId, treasureId: loot.treasureId, daoHeartChange: loot.daoHeartChange, ambush: loot.ambush, miasma },
+    data: { choice: effectiveChoice, relicId: loot.relicId, treasureId: loot.treasureId, daoHeartChange: loot.daoHeartChange, ambush: loot.ambush, miasma },
   });
   if (autoStoreItems) {
     const bonus = Math.max(0, ...exp.partyOrder.map((id) => nextDisciples[id]?.treasureIds.includes('treasure_028') ? 2 : 0));

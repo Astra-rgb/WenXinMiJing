@@ -117,6 +117,9 @@ const CLASH_SUPPORT_DURATION = 1150;
 const CLASH_SHIELD_DURATION = Math.round(CLASH_SUPPORT_DURATION * 0.8);
 const GUARD_CLASH_LABEL = '护道替挡';
 const GUARD_CLASH_SKILL_NAME = '通明 · 护道替挡';
+const LOVE_TRIAL_TRANSFER_LABEL = '情劫牵丝';
+const LOVE_TRIAL_TRANSFER_SKILL_NAME = '情劫牵丝 · 伤害转嫁';
+const CLASH_LOVE_TRANSFER_DURATION = 820;
 const HEART_DEMON_REBIRTH_LABEL = '心魔破灭';
 const HEART_DEMON_REBIRTH_SKILL_NAME = '心魔破灭 · 道心重聚';
 const MAX_LOG = 80;
@@ -142,13 +145,13 @@ const ALLY_SUPPORT_SKILL_NAMES = new Set(
 );
 
 const EVENT_TEXT: Partial<Record<GameEvent['type'], (event: GameEvent) => { text: string; tone: FloatTone; unitId?: string } | null>> = {
-  DAMAGE: (event) => (event.value ? { text: `-${Math.round(event.value)}`, tone: 'damage' } : null),
+  DAMAGE: (event) => (event.value ? { text: event.label ? `${event.label} -${Math.round(event.value)}` : `-${Math.round(event.value)}`, tone: 'damage' } : null),
   HEAL: (event) => (event.value ? { text: `+${Math.round(event.value)}`, tone: 'heal' } : null),
   SHIELD_GAINED: (event) => (event.value ? { text: `盾 +${Math.round(event.value)}`, tone: 'shield' } : null),
   SHIELD_BREAK: () => ({ text: '破盾', tone: 'shield' }),
   CRIT: () => ({ text: '暴击', tone: 'crit' }),
   MISS: (event) => ({ text: '闪避', tone: 'info', unitId: event.targetId ?? event.unitId }),
-  DAOHART_SHIFT: (event) => (event.value ? { text: `道心 ${event.value > 0 ? '+' : ''}${Math.round(event.value)}`, tone: 'dao' } : null),
+  DAOHART_SHIFT: (event) => (event.value ? { text: `${event.label && event.label !== HEART_DEMON_REBIRTH_LABEL ? `${event.label} ` : ''}道心 ${event.value > 0 ? '+' : ''}${Math.round(event.value)}`, tone: 'dao' } : null),
   DEATH_DOOR: () => ({ text: '濒死', tone: 'dao' }),
   DEATH_DOOR_SAVE: (event) => ({ text: event.label || '稳住', tone: 'heal' }),
   DEATH: () => ({ text: '阵亡', tone: 'dao' }),
@@ -156,10 +159,13 @@ const EVENT_TEXT: Partial<Record<GameEvent['type'], (event: GameEvent) => { text
     if (event.label === 'burn') return event.value ? { text: `-${Math.round(event.value)}`, tone: 'damage' } : null;
     if (event.label === 'regen') return event.value ? { text: `+${Math.round(event.value)}`, tone: 'heal' } : null;
     if (event.label === 'stun') return { text: '眩晕', tone: 'info' };
-    return null;
+    // 其余带中文提示的 label 原样透传（如「求道偏执·无法获盾」）
+    return event.label ? { text: event.label, tone: 'info' } : null;
   },
   POSITION_SWAP: () => ({ text: '换位', tone: 'info' }),
-  FORCED_MOVE: () => ({ text: '位移', tone: 'info' }),
+  FORCED_MOVE: (event) => ({ text: event.label || '位移', tone: 'info' }),
+  AP_SPENT: (event) => (event.label && event.value ? { text: `${event.label} -${Math.round(event.value)}灵气`, tone: 'dao' } : null),
+  AP_GAINED: (event) => (event.label && event.label !== 'ap_gain' && event.label !== HEART_DEMON_REBIRTH_LABEL && event.value ? { text: `${event.label} +${Math.round(event.value)}灵气`, tone: 'heal' } : null),
   BERSERK_CLEARED: (event) => ({ text: event.label || '清醒', tone: 'heal' }),
   CORRUPTION_CHAIN: () => ({ text: '道心震荡', tone: 'dao' }),
   BERSERK_CHAIN: () => ({ text: '入魔连锁', tone: 'dao' }),
@@ -388,7 +394,8 @@ export class VfxDirector {
 
   enqueueActionClash(clash: Omit<ActionClashState, 'id'>, durationMs?: number, onStart?: () => void): void {
     const duration = durationMs ?? CLASH_ATTACK_DURATION;
-    if (this.snapshot.clash) {
+    // cutIn 与 clash 严格串行互斥：CutIn 在播时先入队，待 CutIn 队列完全清空后自动接续
+    if (this.snapshot.clash || this.snapshot.cutIn) {
       this.clashQueue.push({ clash, durationMs: duration, onStart });
       return;
     }
@@ -402,8 +409,13 @@ export class VfxDirector {
     this.after(durationMs, () => {
       if (this.snapshot.clash?.id !== id) return;
       const next = this.clashQueue.shift();
-      if (next) this.showClashNow(next.clash, next.durationMs, next.onStart);
-      else this.patch({ clash: null });
+      if (next) {
+        this.showClashNow(next.clash, next.durationMs, next.onStart);
+        return;
+      }
+      this.patch({ clash: null });
+      // clash 队列清空后，才放行挂起的 CutIn 队列
+      if (this.snapshot.cutIn === null && this.cutInQueue.length > 0) this.playNextCutIn();
     });
   }
 
@@ -598,6 +610,68 @@ export class VfxDirector {
     };
   }
 
+  /** 情劫牵丝第二镜：心魔化身将转嫁伤害施加到被波及的我方弟子 */
+  private buildLoveTransferClash(
+    transferDamages: GameEvent[],
+    fallbackProjectionId?: string,
+  ): Omit<ActionClashState, 'id'> | null {
+    const first = transferDamages[0];
+    if (!first) return null;
+    const projectionId = String(
+      first.targetId ?? first.data?.sourceProjectionId ?? fallbackProjectionId ?? '',
+    );
+    if (!projectionId) return null;
+    const projectionMeta = this.metaOf(projectionId);
+    const projectionName = projectionMeta.name === projectionId ? this.resolveUnitName(projectionId) : projectionMeta.name;
+    const order: string[] = [];
+    const valueByUnit = new Map<string, number>();
+    for (const event of transferDamages) {
+      if (!event.unitId) continue;
+      if (!valueByUnit.has(event.unitId)) {
+        order.push(event.unitId);
+        valueByUnit.set(event.unitId, 0);
+      }
+      valueByUnit.set(event.unitId, (valueByUnit.get(event.unitId) ?? 0) + (event.value ?? 0));
+    }
+    if (order.length === 0) return null;
+    const targets: ActionClashTarget[] = order.map((unitId) => {
+      const meta = this.metaOf(unitId);
+      const name = meta.name === unitId ? this.resolveUnitName(unitId) : meta.name;
+      return {
+        unitId,
+        name,
+        faction: meta.faction,
+        artKey: this.artKeyOf(unitId, meta, 'hit'),
+        valueText: `-${Math.round(valueByUnit.get(unitId) ?? 0)}`,
+        berserk: this.isBerserkMeta(meta) || undefined,
+        debuffed: true,
+        isHeartDemonProjection: meta.isHeartDemonProjection || undefined,
+      };
+    });
+    const firstTarget = targets[0];
+    const targetMeta = firstTarget ? this.metaOf(firstTarget.unitId) : projectionMeta;
+    return {
+      kind: 'attack',
+      attackerId: projectionId,
+      attackerName: projectionName,
+      attackerFaction: projectionMeta.faction,
+      attackerArtKey: this.artKeyOf(projectionId, projectionMeta, 'attack'),
+      attackerElement: projectionMeta.element,
+      skillName: LOVE_TRIAL_TRANSFER_SKILL_NAME,
+      targetId: firstTarget?.unitId,
+      targetName: firstTarget?.name,
+      targetFaction: firstTarget?.faction,
+      targetArtKey: firstTarget?.artKey,
+      damageText: firstTarget?.valueText,
+      effectKind: 'claw_dark',
+      targets,
+      attackerBerserk: this.isBerserkMeta(projectionMeta) || undefined,
+      targetBerserk: targetMeta ? this.isBerserkMeta(targetMeta) || undefined : undefined,
+      attackerIsHeartDemonProjection: projectionMeta.isHeartDemonProjection || undefined,
+      targetIsHeartDemonProjection: targetMeta?.isHeartDemonProjection || undefined,
+    };
+  }
+
   /** 将同帧事件批队列同步结算；dispatch 会自动在微任务中调用，单测可直接调用断言 */
   flushPendingBatch(): void {
     const batch = this.pendingBatch;
@@ -624,10 +698,14 @@ export class VfxDirector {
     const guardShieldEvents = batch.shields.filter(
       (event) => event.label === GUARD_CLASH_LABEL && (event.value ?? 0) > 0,
     );
-    const realDamages = batch.damages.filter((event) => event.label !== GUARD_CLASH_LABEL);
     const guardShareDamages = batch.damages.filter((event) => event.label === GUARD_CLASH_LABEL);
-    const hasGuardInterceptor = guardShieldEvents.length > 0;
-    if (batch.cast?.unitId && (realDamages.length > 0 || batch.misses.length > 0 || hasGuardInterceptor)) {
+    const loveTransferDamages = batch.damages.filter((event) => event.label === LOVE_TRIAL_TRANSFER_LABEL);
+    const realDamages = batch.damages.filter(
+      (event) => event.label !== GUARD_CLASH_LABEL && event.label !== LOVE_TRIAL_TRANSFER_LABEL,
+    );
+    const negativeDaoEvents = batch.daohartShifts.filter((event) => (event.value ?? 0) < 0);
+    const hasGuardInterceptor = guardShareDamages.length > 0 || guardShieldEvents.length > 0;
+    if (batch.cast?.unitId && (realDamages.length > 0 || batch.misses.length > 0 || hasGuardInterceptor || negativeDaoEvents.length > 0)) {
       const attackerId = batch.cast.unitId;
       const attackerMeta = this.metaOf(attackerId);
       const effectKind: CombatEffectKind = attackerMeta.originalFaction === 'enemy'
@@ -686,12 +764,34 @@ export class VfxDirector {
           if (daoHeartText) existing.daoHeartText = daoHeartText;
         }
       }
+      // 纯道心侵蚀技（无 DAMAGE / MISS）：将受蚀目标补入 targets，避免落入「道心充盈」回退分支
+      for (const [unitId, daoLoss] of daoLossByUnit.entries()) {
+        if (daoLoss >= 0 || indexById.has(unitId) || unitId === attackerId) continue;
+        const meta = this.metaOf(unitId);
+        const name = meta.name === unitId ? this.resolveUnitName(unitId) : meta.name;
+        indexById.set(unitId, targets.length);
+        targets.push({
+          unitId,
+          name,
+          faction: meta.faction,
+          artKey: this.artKeyOf(unitId, meta, 'hit'),
+          berserk: this.isBerserkMeta(meta) || undefined,
+          debuffed: debuffIds.has(unitId) || undefined,
+          isHeartDemonProjection: meta.isHeartDemonProjection || undefined,
+          daoHeartText: `道心 ${Math.round(daoLoss)}`,
+        });
+        this.triggerUnitEffect(unitId, 'debuff_hex', 980);
+      }
       // 通明护道三角色交锋：受护方固定为 targets[0]（hit 姿态），护道者进 guardInterceptor
       let guardInterceptor: ActionClashTarget | undefined;
       if (hasGuardInterceptor) {
-        const guardEvent = guardShieldEvents[0];
-        const protectedId = guardEvent.unitId ?? String(guardEvent.data?.targetUnitId ?? '');
-        const guardId = String(guardEvent.data?.guardUnitId ?? guardEvent.targetId ?? '');
+        const guardEvent = guardShareDamages[0] ?? guardShieldEvents[0];
+        const protectedId = String(
+          guardEvent.data?.targetUnitId ?? guardEvent.unitId ?? '',
+        );
+        const guardId = String(
+          guardEvent.data?.guardUnitId ?? guardEvent.targetId ?? '',
+        );
         const protectedMeta = this.metaOf(protectedId);
         const protectedName = protectedMeta.name === protectedId
           ? this.resolveUnitName(protectedId)
@@ -714,7 +814,7 @@ export class VfxDirector {
             ? `盾 +${Math.round(protectedShield)}`
             : protectedDamage > 0
               ? `-${Math.round(protectedDamage)}`
-              : undefined,
+              : '护道免伤',
           berserk: this.isBerserkMeta(protectedMeta) || undefined,
           debuffed: debuffIds.has(protectedId) || undefined,
           isHeartDemonProjection: protectedMeta.isHeartDemonProjection || undefined,
@@ -758,9 +858,7 @@ export class VfxDirector {
         attackerIsHeartDemonProjection: attackerMeta.isHeartDemonProjection || undefined,
         targetIsHeartDemonProjection: targetMeta?.isHeartDemonProjection || undefined,
       };
-      const attackDuration = guardInterceptor
-        ? CLASH_CRIT_DURATION
-        : isCrit ? CLASH_CRIT_DURATION : CLASH_ATTACK_DURATION;
+      const attackDuration = isCrit ? CLASH_CRIT_DURATION : CLASH_ATTACK_DURATION;
       const plainShields = batch.shields.filter(
         (event) => event.label !== GUARD_CLASH_LABEL && (event.value ?? 0) > 0,
       );
@@ -771,6 +869,23 @@ export class VfxDirector {
           CLASH_SHIELD_DURATION,
         );
       }
+      if (loveTransferDamages.length > 0) {
+        const fallbackProjectionId = realDamages.find((event) => {
+          const meta = event.unitId ? this.metaOf(event.unitId) : undefined;
+          return meta?.isHeartDemonProjection === true;
+        })?.unitId;
+        const loveClash = this.buildLoveTransferClash(loveTransferDamages, fallbackProjectionId);
+        if (loveClash) {
+          const affectedIds = (loveClash.targets ?? []).map((target) => target.unitId);
+          this.enqueueActionClash(loveClash, CLASH_LOVE_TRANSFER_DURATION, () => {
+            for (const unitId of affectedIds) {
+              this.triggerUnitEffect(unitId, 'debuff_hex', 900);
+              this.triggerUnitEffect(unitId, 'hit_burst', 900);
+              this.triggerPose(unitId, 'hit');
+            }
+          });
+        }
+      }
       const rebirth = this.buildHeartDemonRebirthClash(batch.heartDemonRewards);
       if (rebirth) {
         const rebirthOwnerId = rebirth.attackerId;
@@ -779,7 +894,7 @@ export class VfxDirector {
         });
       }
       this.triggerUnitEffect(attackerId, 'cast_aura', 920);
-      for (const damage of batch.damages) {
+      for (const damage of realDamages) {
         if (!damage.unitId) continue;
         this.triggerUnitEffect(damage.unitId, effectKind, 1120);
         this.triggerUnitEffect(damage.unitId, 'impact_ring', 960);
@@ -955,7 +1070,7 @@ export class VfxDirector {
       && batch.misses.length === 0
       && !hasSupport
       && batch.debuffs.length === 0
-      && (batch.forcedMoves.length > 0 || batch.potion !== undefined || batch.daohartShifts.length > 0)
+      && (batch.forcedMoves.length > 0 || batch.potion !== undefined || batch.daohartShifts.some((event) => (event.value ?? 0) >= 0))
     ) {
       const attackerId = source.unitId;
       const attackerMeta = this.metaOf(attackerId);
@@ -1034,11 +1149,18 @@ export class VfxDirector {
     const active = this.snapshot.cutIn;
     if (active && active.unitId === unitId && active.kind === kind) return;
     if (this.cutInQueue.some((item) => item.unitId === unitId && item.kind === kind)) return;
-    if (!active) {
-      this.showCutIn(kind, unitId, label);
+    if (!active && !this.snapshot.clash) {
+      this.showCutInNow(kind, unitId, label);
       return;
     }
+    // clash 在播 / 已有 CutIn 在播：挂起等待当前队列清空
     this.cutInQueue.push({ kind, unitId, label });
+  }
+
+  private playNextCutIn(): void {
+    const next = this.cutInQueue.shift();
+    if (!next) return;
+    this.showCutInNow(next.kind, next.unitId, next.label);
   }
 
   private enqueueBatch(event: GameEvent): void {
@@ -1082,6 +1204,16 @@ export class VfxDirector {
   }
 
   showCutIn(kind: CutInState['kind'], unitId: string, label?: string): void {
+    // clash 在播时挂起 CutIn，待 clash 队列完全清空后自动播放
+    if (this.snapshot.clash) {
+      if (this.cutInQueue.some((item) => item.unitId === unitId && item.kind === kind)) return;
+      this.cutInQueue.push({ kind, unitId, label });
+      return;
+    }
+    this.showCutInNow(kind, unitId, label);
+  }
+
+  private showCutInNow(kind: CutInState['kind'], unitId: string, label?: string): void {
     const id = (this.sequence += 1);
     const el = this.resolveUnitElement(unitId) ?? 'metal';
     this.patch({
@@ -1097,9 +1229,16 @@ export class VfxDirector {
     });
     this.after(CUT_IN_LIFETIME, () => {
       if (this.snapshot.cutIn?.id !== id) return;
-      const next = this.cutInQueue.shift();
-      if (next) this.showCutIn(next.kind, next.unitId, next.label);
-      else this.patch({ cutIn: null });
+      if (this.cutInQueue.length > 0) {
+        this.playNextCutIn();
+        return;
+      }
+      this.patch({ cutIn: null });
+      // CutIn 队列完全清空后，才放行挂起的 clash 队列
+      if (this.snapshot.clash === null && this.clashQueue.length > 0) {
+        const nextClash = this.clashQueue.shift();
+        if (nextClash) this.showClashNow(nextClash.clash, nextClash.durationMs, nextClash.onStart);
+      }
     });
   }
 
@@ -1114,7 +1253,9 @@ export class VfxDirector {
     }
     if (event.type === 'SKILL_CAST' && event.unitId && !ALLY_SUPPORT_SKILL_NAMES.has(event.label ?? '')) this.triggerPose(event.unitId, 'attack');
     if (event.type === 'DAMAGE' && event.unitId) {
-      this.triggerPose(event.unitId, 'hit');
+      // 情劫转嫁伤害在带施法的主交锋中先不触碰被转嫁队友的 hit 姿态，留给第二镜 onStart 同步触发
+      const deferredLoveTransfer = event.label === LOVE_TRIAL_TRANSFER_LABEL && Boolean(this.pendingBatch.cast);
+      if (!deferredLoveTransfer) this.triggerPose(event.unitId, 'hit');
       this.triggerShake('light');
     }
     if (event.type === 'CRIT') {
@@ -1155,7 +1296,23 @@ export class VfxDirector {
       else if (kind === 'enlightened') this.pushBark(event.unitId, '灵台清明！', 'heroic');
     }
     if (event.type === 'BERSERK_CONVERTED' && Array.isArray(event.data?.unitIds)) {
-      for (const unitId of event.data.unitIds as string[]) this.enqueueCutIn('broken', unitId);
+      // 心魔化身优先归属到本体（ownerUnitId），按本体去重，避免错播默认金系破碎图 / 重复特写
+      const ownerUnitId = typeof event.data?.ownerUnitId === 'string' ? event.data.ownerUnitId : undefined;
+      const targets = new Set<string>();
+      for (const unitId of event.data.unitIds as string[]) {
+        const resolved = ownerUnitId ?? unitId;
+        if (resolved) targets.add(resolved);
+      }
+      for (const unitId of targets) this.enqueueCutIn('broken', unitId);
+    }
+    if (event.type === 'DAMAGE' && event.label === '情劫牵丝' && event.value) {
+      this.pushLog(`${this.resolveUnitName(event.unitId ?? '')} · 情劫牵丝 -${Math.round(event.value)}`);
+    }
+    if (event.type === 'FORCED_MOVE' && event.label === '惊魂护身') {
+      this.pushLog(`${this.resolveUnitName(event.unitId ?? '')} · 惊魂护身 后撤`);
+    }
+    if (event.type === 'AP_SPENT' && event.label && event.value) {
+      this.pushLog(`${this.resolveUnitName(event.unitId ?? '')} · ${event.label} -${Math.round(event.value)}灵气`);
     }
     if (event.type === 'SKILL_CAST') this.pushLog(`${this.resolveUnitName(event.unitId ?? '')} · ${event.label ?? ''}`);
     if (event.type === 'ROUND_START' && event.value) this.pushLog(`第 ${event.value} 回合`);
@@ -1179,7 +1336,7 @@ export class VfxDirector {
       'DAMAGE', 'HEAL', 'SHIELD_GAINED', 'SHIELD_BREAK', 'CRIT', 'MISS', 'DAOHART_SHIFT', 'DEATH_DOOR', 'DEATH_DOOR_SAVE', 'DEATH',
       'STATUS_TICK', 'POSITION_SWAP', 'FORCED_MOVE', 'BERSERK_CLEARED', 'CORRUPTION_CHAIN', 'BERSERK_CHAIN',
       'FOOD_CHECK', 'MIASMA_CHANGED', 'DAOHART_PHASE_SHIFT', 'BERSERK_CONVERTED', 'SKILL_CAST', 'POTION_USED',
-      'STATUS_APPLIED', 'AP_GAINED',
+      'STATUS_APPLIED', 'AP_GAINED', 'AP_SPENT',
       'ROUND_START', 'TURN_END', 'VICTORY', 'DEFEAT', 'FLEE', 'CHEST_OPENED', 'ENLIGHTENMENT_LOCKED',
     ];
     const disposers = types.map((type) => bus.on(type, (event) => this.dispatch(event)));

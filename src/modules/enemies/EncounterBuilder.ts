@@ -34,7 +34,7 @@ export const TUTORIAL_BOSS_HP_MULS = [0.75, 0.7, 0.7] as const;
 export const PROLOGUE_1_HP_MULS = [1.4, 1.5] as const;
 export const PROLOGUE_3_HP_MULS = [1.8, 2.2] as const;
 export const PROLOGUE_BOSS_HP_MULS = [2.2, 1.4] as const;
-export const PROLOGUE_BOSS_DISPLAY_NAME = '无相天魔·画影';
+export const PROLOGUE_BOSS_DISPLAY_NAME = '无相天魔';
 
 export function buildEncounter(
   kind: EncounterKind,

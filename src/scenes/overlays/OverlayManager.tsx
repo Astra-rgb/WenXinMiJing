@@ -88,7 +88,12 @@ export function OverlayManager(): JSX.Element {
       if (disciple) return disciple.name;
       return monsterNameOf(body.replace(/:\d+$/, ''));
     });
-    vfxDirector.setUnitElementResolver((unitId) => save?.disciples[unitId.replace(/^(player|enemy):/, '')]?.element);
+    vfxDirector.setUnitElementResolver((unitId) => {
+      // 优先从当前战斗单位解析真实五行（心魔化身 ID 不以弟子 ID 为前缀，避免回退到 'metal' 误播金系立绘）
+      const combatUnit = useGameStore.getState().combat?.units.find((candidate) => candidate.unitId === unitId);
+      if (combatUnit) return combatUnit.element;
+      return save?.disciples[unitId.replace(/^(player|enemy):/, '')]?.element;
+    });
     vfxDirector.setUnitMetaResolver((unitId) => {
       const combat = useGameStore.getState().combat;
       const unit = combat?.units.find((candidate) => candidate.unitId === unitId);

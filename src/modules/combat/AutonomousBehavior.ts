@@ -30,7 +30,7 @@ export const BLOODLUST_SELF_DAO_HEART = -15;
 export const FEAR_DEATH_HP_THRESHOLD = 0.5;
 export const FEAR_DEATH_SHIELD_RATIO = 0.15;
 export const FEAR_DEATH_ALLY_DAO_HEART = -5;
-/** 嫉妒偏执：队内有通明队友时技能伤害 +12%（在 effectiveUnitStats 中结算），回合开始自身道心 -8 */
+/** 嫉妒偏执：自身灵力 +12%（在 effectiveUnitStats 中结算），回合开始令道心最高的存活队友道心 -8 */
 export const ENVY_SKILL_DAMAGE_BONUS = 0.12;
 export const ENVY_TURN_START_DAO_HEART = -8;
 /** 求道偏执：apCost >= 2 技能伤害 +15% */
@@ -93,10 +93,13 @@ function applyRawDamage(
   let rng = rngState;
   const target = next.find((unit) => unit.unitId === targetId);
   if (!target || !isAlive(target) || amount <= 0) return { units: next, rngState: rng, killed: false };
-  const absorbed = absorbShield(target.shield, amount);
+  const effectiveAmount = target.isHeartDemonProjection && target.obsessionId === 'bloodlust'
+    ? Math.max(1, Math.round(amount * 1.15))
+    : amount;
+  const absorbed = absorbShield(target.shield, effectiveAmount);
   if (absorbed.absorbed > 0) events.push({ type: 'SHIELD_ABSORB', unitId: targetId, value: absorbed.absorbed });
   if (absorbed.shieldBroken) events.push({ type: 'SHIELD_BREAK', unitId: targetId });
-  events.push({ type: 'DAMAGE', unitId: targetId, value: amount });
+  events.push({ type: 'DAMAGE', unitId: targetId, value: effectiveAmount });
   if (absorbed.hpDamage <= 0) {
     next = replaceUnit(next, { ...target, shield: absorbed.shieldAfter });
     return { units: next, rngState: rng, killed: false };
@@ -120,7 +123,8 @@ function applyRawDamage(
 
 /**
  * 通明护道替挡：相邻 1 格我方队友即将跌入濒死，且通明护道者生命 > 40% 时，
- * 为目标施加 18% 最大生命护盾并分摊 40% 溢出伤害（护道者扣血保底 >= 1 HP）。
+ * 由护道者直接承受本次致命伤害（优先消耗护道者自身护盾，剩余扣其血量并保底 >= 1 HP），
+ * 受护队友本次免伤且不获得护盾。
  */
 export function tryEnlightenedGuard(
   units: CombatUnit[],
@@ -128,7 +132,7 @@ export function tryEnlightenedGuard(
   hpDamage: number,
   events: GameEvent[],
 ): { units: CombatUnit[]; hpDamage: number; guarded: boolean } {
-  let next = units;
+  const next = units;
   const target = next.find((unit) => unit.unitId === targetId);
   if (!target || target.faction !== 'player' || target.isHeartDemonProjection) {
     return { units: next, hpDamage, guarded: false };
@@ -148,48 +152,35 @@ export function tryEnlightenedGuard(
     .sort((a, b) => b.daoHeart - a.daoHeart || a.unitId.localeCompare(b.unitId));
   if (candidates.length === 0) return { units: next, hpDamage, guarded: false };
   const guard = candidates[0];
-  const guardShield = Math.round(guard.maxHp * ENLIGHTENED_GUARD_SHIELD_RATIO);
-  if (guardShield <= 0) return { units: next, hpDamage, guarded: false };
 
-  let remainingDamage = hpDamage;
-  const shieldCap = Math.round(target.maxHp * SHIELD_CAP);
-  const newShield = Math.min(shieldCap, target.shield + guardShield);
-  const shieldGain = newShield - target.shield;
-  const absorbed = Math.min(newShield, remainingDamage);
-  remainingDamage -= absorbed;
-  const afterShield = newShield - absorbed;
-  let share = 0;
-  if (remainingDamage > target.hp) {
-    const overflow = remainingDamage - target.hp;
-    const rawShare = Math.max(1, Math.round(overflow * ENLIGHTENED_GUARD_SHARE_RATIO));
-    share = Math.min(rawShare, Math.max(0, guard.hp - 1));
-  }
-  if (shieldGain > 0) {
-    events.push({
-      type: 'SHIELD_GAINED',
-      unitId: target.unitId,
-      targetId: guard.unitId,
-      value: shieldGain,
-      label: AUTONOMOUS_EVENT_LABEL.guard,
-      data: { guardUnitId: guard.unitId, targetUnitId: target.unitId, sharedDamage: share },
-    });
-  }
-  if (absorbed > 0) events.push({ type: 'SHIELD_ABSORB', unitId: target.unitId, value: absorbed });
-  if (newShield > 0 && afterShield === 0 && absorbed > 0) events.push({ type: 'SHIELD_BREAK', unitId: target.unitId });
+  const absorbed = absorbShield(guard.shield, hpDamage);
+  if (absorbed.absorbed > 0) events.push({ type: 'SHIELD_ABSORB', unitId: guard.unitId, value: absorbed.absorbed });
+  if (absorbed.shieldBroken) events.push({ type: 'SHIELD_BREAK', unitId: guard.unitId });
 
-  let nextTarget: CombatUnit = { ...target, shield: afterShield };
-  let nextGuard: CombatUnit = { ...guard };
-
-  if (share > 0) {
-    nextGuard = { ...nextGuard, hp: Math.max(1, guard.hp - share) };
-    remainingDamage -= share;
-    events.push({ type: 'DAMAGE', unitId: guard.unitId, value: share, label: AUTONOMOUS_EVENT_LABEL.guard });
-    events.push({ type: 'STATUS_APPLIED', unitId: guard.unitId, label: 'guard_share' });
-  }
-  nextGuard = { ...nextGuard, autonomousTriggersLeft: Math.max(0, (guard.autonomousTriggersLeft ?? 0) - 1) };
-  next = replaceUnit(next, nextTarget);
-  next = replaceUnit(next, nextGuard);
-  return { units: next, hpDamage: remainingDamage, guarded: true };
+  const guardHpLoss = Math.min(absorbed.hpDamage, Math.max(0, guard.hp - 1));
+  const nextGuard: CombatUnit = {
+    ...guard,
+    shield: absorbed.shieldAfter,
+    hp: Math.max(1, guard.hp - guardHpLoss),
+    autonomousTriggersLeft: Math.max(0, (guard.autonomousTriggersLeft ?? 0) - 1),
+  };
+  const guardTaken = Math.max(1, absorbed.absorbed + guardHpLoss);
+  events.push({
+    type: 'DAMAGE',
+    unitId: guard.unitId,
+    targetId: target.unitId,
+    value: guardTaken,
+    label: AUTONOMOUS_EVENT_LABEL.guard,
+    data: {
+      guardUnitId: guard.unitId,
+      targetUnitId: target.unitId,
+      absorbedDamage: hpDamage,
+      shieldAbsorbed: absorbed.absorbed,
+      hpLoss: guardHpLoss,
+    },
+  });
+  events.push({ type: 'STATUS_APPLIED', unitId: guard.unitId, label: 'guard_share' });
+  return { units: replaceUnit(next, nextGuard), hpDamage: 0, guarded: true };
 }
 
 function canAttackFromPosition(unit: CombatUnit): boolean {
@@ -254,7 +245,7 @@ export function tryEnlightenedFollowUp(
 }
 
 /**
- * 蒙尘回合开始偏执：仅嫉妒（队内存在通明队友时自身道心 -8）。
+ * 蒙尘回合开始偏执：仅嫉妒（令道心最高的存活队友道心 -8）。
  * 其余执念在回合末或受击/施法时结算。
  */
 export function applyDustyTurnStartObsession(
@@ -271,13 +262,15 @@ export function applyDustyTurnStartObsession(
   }
   if (getDaoHeartPhase(unit.daoHeart) !== 'dusty') return { units, events, rngState: rng };
   if (unit.obsessionId !== 'envy') return { units, events, rngState: rng };
-  const hasEnlightenedAlly = units.some((candidate) => candidate.faction === 'player'
+  const livingAllies = units.filter((candidate) => candidate.faction === 'player'
     && !candidate.isHeartDemonProjection
     && candidate.unitId !== unit.unitId
-    && isAlive(candidate)
-    && getDaoHeartPhase(candidate.daoHeart) === 'enlightened');
-  if (!hasEnlightenedAlly) return { units, events, rngState: rng };
-  const change = applyDaoHeartChange(unit, ENVY_TURN_START_DAO_HEART, [], rng);
+    && isAlive(candidate));
+  if (livingAllies.length === 0) return { units, events, rngState: rng };
+  const highestAlly = livingAllies
+    .slice()
+    .sort((a, b) => b.daoHeart - a.daoHeart || a.position - b.position || a.unitId.localeCompare(b.unitId))[0];
+  const change = applyDaoHeartChange(highestAlly, ENVY_TURN_START_DAO_HEART, [], rng);
   rng = change.rngState;
   units = replaceUnit(units, change.updatedUnit);
   events.push(...change.events.map((event) => (
