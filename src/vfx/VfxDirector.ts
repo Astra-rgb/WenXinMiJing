@@ -112,6 +112,9 @@ const SHAKE_DURATION: Record<StageShake, number> = { light: 240, heavy: 340 };
 const CLASH_ATTACK_DURATION = 1050;
 const CLASH_CRIT_DURATION = 1300;
 const CLASH_SUPPORT_DURATION = 1150;
+const CLASH_SHIELD_DURATION = Math.round(CLASH_SUPPORT_DURATION * 0.8);
+const GUARD_CLASH_LABEL = '护道替挡';
+const GUARD_CLASH_SKILL_NAME = '通明 · 护道替挡';
 const MAX_LOG = 80;
 
 const CUT_IN_BG_ASSETS: Record<CutInState['kind'], AssetKey> = {
@@ -246,6 +249,7 @@ export class VfxDirector {
   private pendingBatch: PendingBatch = emptyBatch();
   private batchScheduled = false;
   private cutInQueue: Array<{ kind: CutInState['kind']; unitId: string; label?: string }> = [];
+  private clashQueue: Array<{ clash: Omit<ActionClashState, 'id'>; durationMs: number }> = [];
 
   setUnitNameResolver(resolver: (unitId: string) => string): void {
     this.resolveUnitName = resolver;
@@ -370,11 +374,31 @@ export class VfxDirector {
   }
 
   showActionClash(clash: Omit<ActionClashState, 'id'>, durationMs?: number): void {
+    this.enqueueActionClash(clash, durationMs);
+  }
+
+  enqueueActionClash(clash: Omit<ActionClashState, 'id'>, durationMs?: number): void {
+    const duration = durationMs ?? CLASH_ATTACK_DURATION;
+    if (this.snapshot.clash) {
+      this.clashQueue.push({ clash, durationMs: duration });
+      return;
+    }
+    this.showClashNow(clash, duration);
+  }
+
+  private showClashNow(clash: Omit<ActionClashState, 'id'>, durationMs: number): void {
     const id = (this.sequence += 1);
     this.patch({ clash: { ...clash, id } });
-    this.after(durationMs ?? CLASH_ATTACK_DURATION, () => {
-      if (this.snapshot.clash?.id === id) this.patch({ clash: null });
+    this.after(durationMs, () => {
+      if (this.snapshot.clash?.id !== id) return;
+      const next = this.clashQueue.shift();
+      if (next) this.showClashNow(next.clash, next.durationMs);
+      else this.patch({ clash: null });
     });
+  }
+
+  hasActiveClash(): boolean {
+    return this.snapshot.clash !== null || this.clashQueue.length > 0;
   }
 
   private metaOf(unitId: string): UnitVfxMeta {
@@ -401,6 +425,119 @@ export class VfxDirector {
     return `monster.${monster}.${pose}` as AssetKey;
   }
 
+  /** 护道替挡展示动画：护道者为攻方，受护同门与护道者同列 targets */
+  private buildGuardClash(guardEvents: GameEvent[]): Omit<ActionClashState, 'id'> {
+    const first = guardEvents[0];
+    const guardId = String(first?.data?.guardUnitId ?? first?.targetId ?? '');
+    const guardMeta = this.metaOf(guardId);
+    const guardName = guardMeta.name === guardId ? this.resolveUnitName(guardId) : guardMeta.name;
+    const order: string[] = [];
+    const valueByUnit = new Map<string, number>();
+    for (const event of guardEvents) {
+      if (!event.unitId) continue;
+      if (!valueByUnit.has(event.unitId)) {
+        order.push(event.unitId);
+        valueByUnit.set(event.unitId, 0);
+      }
+      valueByUnit.set(event.unitId, (valueByUnit.get(event.unitId) ?? 0) + (event.value ?? 0));
+    }
+    if (guardId && !valueByUnit.has(guardId)) order.push(guardId);
+    const targets: ActionClashTarget[] = order.map((unitId) => {
+      const meta = this.metaOf(unitId);
+      const name = meta.name === unitId ? this.resolveUnitName(unitId) : meta.name;
+      const isGuard = unitId === guardId;
+      return {
+        unitId,
+        name,
+        faction: meta.faction,
+        artKey: this.artKeyOf(unitId, meta, 'idle'),
+        valueText: isGuard ? '护道替挡' : `盾 +${Math.round(valueByUnit.get(unitId) ?? 0)}`,
+        berserk: this.isBerserkMeta(meta) || undefined,
+        isHeartDemonProjection: meta.isHeartDemonProjection || undefined,
+      };
+    });
+    const total = guardEvents.reduce((sum, event) => sum + (event.value ?? 0), 0);
+    const firstTarget = targets[0];
+    const firstTargetMeta = firstTarget ? this.metaOf(firstTarget.unitId) : guardMeta;
+    return {
+      kind: 'support',
+      attackerId: guardId,
+      attackerName: guardName,
+      attackerFaction: guardMeta.faction,
+      attackerArtKey: this.artKeyOf(guardId, guardMeta, 'idle'),
+      attackerElement: guardMeta.element,
+      skillName: GUARD_CLASH_SKILL_NAME,
+      targetId: firstTarget?.unitId ?? guardId,
+      targetName: firstTarget?.name ?? guardName,
+      targetFaction: firstTarget?.faction ?? guardMeta.faction,
+      targetArtKey: firstTarget?.artKey ?? this.artKeyOf(guardId, guardMeta, 'idle'),
+      supportText: `盾 +${Math.round(total)}`,
+      effectKind: 'shield_ward',
+      targets,
+      attackerBerserk: this.isBerserkMeta(guardMeta) || undefined,
+      targetBerserk: this.isBerserkMeta(firstTargetMeta) || undefined,
+      attackerIsHeartDemonProjection: guardMeta.isHeartDemonProjection || undefined,
+      targetIsHeartDemonProjection: firstTargetMeta.isHeartDemonProjection || undefined,
+    };
+  }
+
+  /** 给盾展示动画：聚合本次所有获盾目标，逐目标展示 盾 +N */
+  private buildShieldClash(
+    shieldEvents: GameEvent[],
+    skillName: string,
+    attackerIdOverride?: string,
+  ): Omit<ActionClashState, 'id'> {
+    const order: string[] = [];
+    const valueByUnit = new Map<string, number>();
+    for (const event of shieldEvents) {
+      if (!event.unitId) continue;
+      if (!valueByUnit.has(event.unitId)) {
+        order.push(event.unitId);
+        valueByUnit.set(event.unitId, 0);
+      }
+      valueByUnit.set(event.unitId, (valueByUnit.get(event.unitId) ?? 0) + (event.value ?? 0));
+    }
+    const attackerId = attackerIdOverride ?? order[0] ?? '';
+    const attackerMeta = this.metaOf(attackerId);
+    const attackerName = attackerMeta.name === attackerId ? this.resolveUnitName(attackerId) : attackerMeta.name;
+    const targets: ActionClashTarget[] = order.map((unitId) => {
+      const meta = this.metaOf(unitId);
+      const name = meta.name === unitId ? this.resolveUnitName(unitId) : meta.name;
+      return {
+        unitId,
+        name,
+        faction: meta.faction,
+        artKey: this.artKeyOf(unitId, meta, 'idle'),
+        valueText: `盾 +${Math.round(valueByUnit.get(unitId) ?? 0)}`,
+        berserk: this.isBerserkMeta(meta) || undefined,
+        isHeartDemonProjection: meta.isHeartDemonProjection || undefined,
+      };
+    });
+    const total = shieldEvents.reduce((sum, event) => sum + (event.value ?? 0), 0);
+    const firstTarget = targets[0];
+    const firstTargetMeta = firstTarget ? this.metaOf(firstTarget.unitId) : attackerMeta;
+    return {
+      kind: 'support',
+      attackerId,
+      attackerName,
+      attackerFaction: attackerMeta.faction,
+      attackerArtKey: this.artKeyOf(attackerId, attackerMeta, 'idle'),
+      attackerElement: attackerMeta.element,
+      skillName,
+      targetId: firstTarget?.unitId ?? attackerId,
+      targetName: firstTarget?.name ?? attackerName,
+      targetFaction: firstTarget?.faction ?? attackerMeta.faction,
+      targetArtKey: firstTarget?.artKey ?? this.artKeyOf(attackerId, attackerMeta, 'idle'),
+      supportText: `盾 +${Math.round(total)}`,
+      effectKind: 'shield_ward',
+      targets,
+      attackerBerserk: this.isBerserkMeta(attackerMeta) || undefined,
+      targetBerserk: this.isBerserkMeta(firstTargetMeta) || undefined,
+      attackerIsHeartDemonProjection: attackerMeta.isHeartDemonProjection || undefined,
+      targetIsHeartDemonProjection: firstTargetMeta.isHeartDemonProjection || undefined,
+    };
+  }
+
   /** 将同帧事件批队列同步结算；dispatch 会自动在微任务中调用，单测可直接调用断言 */
   flushPendingBatch(): void {
     const batch = this.pendingBatch;
@@ -411,7 +548,9 @@ export class VfxDirector {
       if (event.unitId) this.triggerUnitEffect(event.unitId, 'heal_lotus', 820);
     }
     for (const event of batch.shields) {
-      if (event.unitId) this.triggerUnitEffect(event.unitId, 'shield_ward', 820);
+      if (!event.unitId) continue;
+      this.triggerUnitEffect(event.unitId, 'shield_ward', 820);
+      this.triggerPose(event.unitId, 'shield');
     }
     for (const event of batch.shieldBreaks) {
       if (event.unitId) this.triggerUnitEffect(event.unitId, 'shield_break', 680);
@@ -481,14 +620,15 @@ export class VfxDirector {
       }
       const first = targets[0];
       const targetMeta = first ? this.metaOf(first.unitId) : undefined;
-      this.showActionClash({
+      const castSkillName = batch.cast.label ?? '灵技';
+      const attackClash: Omit<ActionClashState, 'id'> = {
         kind: 'attack',
         attackerId,
         attackerName: attackerMeta.name === attackerId ? this.resolveUnitName(attackerId) : attackerMeta.name,
         attackerFaction: attackerMeta.faction,
         attackerArtKey: this.artKeyOf(attackerId, attackerMeta, 'attack'),
         attackerElement: attackerMeta.element,
-        skillName: batch.cast.label ?? '灵技',
+        skillName: castSkillName,
         targetId: first?.unitId,
         targetName: first?.name,
         targetFaction: first?.faction,
@@ -501,7 +641,26 @@ export class VfxDirector {
         targetBerserk: targetMeta ? this.isBerserkMeta(targetMeta) || undefined : undefined,
         attackerIsHeartDemonProjection: attackerMeta.isHeartDemonProjection || undefined,
         targetIsHeartDemonProjection: targetMeta?.isHeartDemonProjection || undefined,
-      }, isCrit ? CLASH_CRIT_DURATION : CLASH_ATTACK_DURATION);
+      };
+      const attackDuration = isCrit ? CLASH_CRIT_DURATION : CLASH_ATTACK_DURATION;
+      const guardShields = batch.shields.filter(
+        (event) => event.label === GUARD_CLASH_LABEL && (event.value ?? 0) > 0,
+      );
+      const plainShields = batch.shields.filter(
+        (event) => event.label !== GUARD_CLASH_LABEL && (event.value ?? 0) > 0,
+      );
+      if (guardShields.length > 0) {
+        this.showActionClash(this.buildGuardClash(guardShields), CLASH_SUPPORT_DURATION);
+        this.enqueueActionClash(attackClash, attackDuration);
+      } else {
+        this.showActionClash(attackClash, attackDuration);
+      }
+      if (plainShields.length > 0) {
+        this.enqueueActionClash(
+          this.buildShieldClash(plainShields, `${castSkillName} · 凝盾`, attackerId),
+          CLASH_SHIELD_DURATION,
+        );
+      }
       this.triggerUnitEffect(attackerId, 'cast_aura', 920);
       for (const damage of batch.damages) {
         if (!damage.unitId) continue;
@@ -721,6 +880,29 @@ export class VfxDirector {
       if (this.snapshot.unitPoses[attackerId] === 'attack') this.clearPose(attackerId);
       this.triggerUnitEffect(targetId, effectKind, 920);
     }
+
+    // 无 SKILL_CAST 的独立正值 SHIELD_GAINED：立即播放 support + shield_ward 展示动画
+    const independentShields = batch.shields.filter((event) => (event.value ?? 0) > 0);
+    if (
+      independentShields.length > 0
+      && !batch.cast
+      && !batch.potion
+      && batch.damages.length === 0
+      && batch.misses.length === 0
+      && batch.heals.length === 0
+      && batch.debuffs.length === 0
+      && batch.buffs.length === 0
+      && batch.forcedMoves.length === 0
+    ) {
+      const isGuardShield = independentShields.some((event) => event.label === GUARD_CLASH_LABEL);
+      const clash = isGuardShield
+        ? this.buildGuardClash(independentShields)
+        : this.buildShieldClash(
+          independentShields,
+          independentShields.find((event) => event.label)?.label ?? '凝盾护体',
+        );
+      this.showActionClash(clash, CLASH_SUPPORT_DURATION);
+    }
   }
 
   hasActiveCutIn(): boolean {
@@ -774,6 +956,7 @@ export class VfxDirector {
     this.pendingBatch = emptyBatch();
     this.batchScheduled = false;
     this.cutInQueue = [];
+    this.clashQueue = [];
     this.patch({ cutIn: null, floats: [], barks: [], unitPoses: {}, stageShake: null, clash: null, unitEffects: [] });
   }
 
@@ -892,6 +1075,7 @@ export class VfxDirector {
     this.pendingBatch = emptyBatch();
     this.batchScheduled = false;
     this.cutInQueue = [];
+    this.clashQueue = [];
     this.listeners.clear();
   }
 }

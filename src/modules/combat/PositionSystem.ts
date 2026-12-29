@@ -43,18 +43,28 @@ export function forceMove(
   if (unit.statuses.some((status) => status.kind === 'root' || status.kind === 'guard')) {
     return { units, events: [], ok: false };
   }
-  const destination = Math.max(1, Math.min(4, unit.position + delta)) as PositionSlot;
+  const living = units
+    .filter((candidate) => candidate.faction === unit.faction && (candidate.hp > 0 || candidate.isAtDeathsDoor))
+    .slice()
+    .sort((a, b) => a.position - b.position);
+  if (living.length <= 1) return { units, events: [], ok: false };
+  const maxSlot = Math.min(4, Math.max(1, living.length));
+  const destination = Math.max(1, Math.min(maxSlot, unit.position + delta)) as PositionSlot;
   if (destination === unit.position) return { units, events: [], ok: false };
-  const occupant = units.find(
-    (candidate) => candidate.faction === unit.faction
-      && (candidate.hp > 0 || candidate.isAtDeathsDoor)
-      && candidate.position === destination
-      && candidate.unitId !== unitId,
-  );
+  const others = living.filter((candidate) => candidate.unitId !== unitId);
+  const ordered: CombatUnit[] = [];
+  let otherIndex = 0;
+  for (let slot = 1; slot <= maxSlot; slot += 1) {
+    if (slot === destination) ordered.push(unit);
+    else {
+      ordered.push(others[otherIndex]);
+      otherIndex += 1;
+    }
+  }
+  const positionMap = new Map(ordered.map((candidate, index) => [candidate.unitId, (index + 1) as PositionSlot]));
   const next = units.map((candidate) => {
-    if (candidate.unitId === unitId) return { ...candidate, position: destination };
-    if (occupant && candidate.unitId === occupant.unitId) return { ...candidate, position: unit.position };
-    return candidate;
+    const position = positionMap.get(candidate.unitId);
+    return position !== undefined && position !== candidate.position ? { ...candidate, position } : candidate;
   });
   return {
     units: next,

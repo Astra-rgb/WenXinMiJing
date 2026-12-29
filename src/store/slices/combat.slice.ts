@@ -417,7 +417,7 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
       set({ resolving: true });
       const waitMs = delayOverrideMs ?? ENEMY_FIRST_STEP_DELAY_MS;
       scheduleCombatTimer(Math.round(waitMs / speed), () => {
-        if (vfxDirector.hasActiveCutIn()) {
+        if (vfxDirector.hasActiveCutIn() || vfxDirector.hasActiveClash()) {
           scheduleCombatTimer(Math.round(260 / speed), () => { scheduleCombatPlayback(600); });
           return;
         }
@@ -470,7 +470,7 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
     const speed = Math.max(0.5, get().settings.battleSpeed);
     set({ resolving: true });
     const tryUnlock = (): void => {
-      if (vfxDirector.hasActiveCutIn()) {
+      if (vfxDirector.hasActiveCutIn() || vfxDirector.hasActiveClash()) {
         scheduleCombatTimer(Math.round(260 / speed), tryUnlock);
         return;
       }
@@ -522,37 +522,59 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
       getActiveLegacyWill(save),
     );
     const isPrologue = isPrologueEncounter(kind);
+    const openingEvents: GameEvent[] = [];
     let scriptedState = created.nextState;
     let scriptedRng = created.rngState;
     if (kind === 'prologue_3' || kind === 'prologue_boss') {
-      const scripted = applyPrologueOpeningScript(created.nextState, created.events, created.rngState);
+      const scripted = applyPrologueOpeningScript(created.nextState, openingEvents, created.rngState);
       scriptedState = scripted.state;
       scriptedRng = scripted.rngState;
     }
-    const resolvedRaw = isTestEnv
-      ? resolveEnemyTurns(scriptedState, scriptedRng, created.events, isPrologue)
-      : { state: scriptedState, rngState: scriptedRng };
-    const resolved = {
-      state: isPrologue
-        ? maybeConcludePrologueBoss(guardPrologueState(resolvedRaw.state, created.events))
-        : resolvedRaw.state,
-      rngState: resolvedRaw.rngState,
-    };
+    const extraEvents: GameEvent[] = [];
+    let resolvedState = scriptedState;
+    let resolvedRng = scriptedRng;
+    if (isTestEnv) {
+      const resolvedRaw = resolveEnemyTurns(scriptedState, scriptedRng, extraEvents, isPrologue);
+      resolvedState = resolvedRaw.state;
+      resolvedRng = resolvedRaw.rngState;
+    }
+    if (isPrologue) {
+      resolvedState = maybeConcludePrologueBoss(guardPrologueState(resolvedState, extraEvents));
+    }
+    const delayedOpening = !isTestEnv && openingEvents.length > 0;
     set({
-      combat: resolved.state,
-      combatRng: resolved.rngState,
+      combat: resolvedState,
+      combatRng: resolvedRng,
       selectedSkillId: null,
       hoveredSkillId: null,
       swapMode: false,
       scene: 'combat',
-      resolving: false,
+      resolving: delayedOpening,
     });
-    gameBus.emitAll(created.events);
     if (isTestEnv) {
-      if (resolved.state.outcome !== created.nextState.outcome || resolved.state.outcome !== 'ongoing') get().finishCombat();
-    } else {
-      scheduleCombatPlayback();
+      gameBus.emitAll([...created.events, ...openingEvents, ...extraEvents]);
+      if (resolvedState.outcome !== created.nextState.outcome || resolvedState.outcome !== 'ongoing') get().finishCombat();
+      return;
     }
+    gameBus.emitAll([...created.events, ...extraEvents]);
+    if (delayedOpening) {
+      // 序章第 3 / 4 幕开场脚本延迟至战斗场景与 ActionClashOverlay 挂载后派发，确保完整播放「通明 · 护道替挡」与心魔具象演出
+      const speed = Math.max(0.5, get().settings.battleSpeed);
+      scheduleCombatTimer(Math.round(120 / speed), () => {
+        gameBus.emitAll(openingEvents);
+        const waitPlayback = (): void => {
+          if (vfxDirector.hasActiveClash() || vfxDirector.hasActiveCutIn()) {
+            scheduleCombatTimer(Math.round(260 / speed), waitPlayback);
+            return;
+          }
+          const current = get().combat;
+          if (current && current.outcome === 'ongoing') set({ resolving: false });
+        };
+        scheduleCombatTimer(Math.round(650 / speed), waitPlayback);
+      });
+      return;
+    }
+    scheduleCombatPlayback();
   },
 
   selectSkill: (skillId) => {

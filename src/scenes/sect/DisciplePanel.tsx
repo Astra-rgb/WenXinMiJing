@@ -280,17 +280,6 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
           <span className="ink-row" style={{ gap: 12 }}>
             <strong>{disciple.name}</strong>
             <span className="ink-badge">{realmName}</span>
-            <Tooltip
-              placement="bottom"
-              title={obsessionTip.title}
-              content={(
-                <div className="ink-obsession-tooltip">
-                  {obsessionTip.content.split('\n').map((line) => <div key={line}>{line}</div>)}
-                </div>
-              )}
-            >
-              <span className="ink-badge obsession-badge">执念 · {obsession.name}</span>
-            </Tooltip>
             <SpiritRootBadge element={disciple.element} tier={tier} size="md" />
             {isRecruitCandidate && <span className="ink-badge">前院待选</span>}
             {inCombat && <span className="ink-badge danger">临阵中</span>}
@@ -670,6 +659,20 @@ export function DisciplePanel({ discipleId, embedded = false, inline = false }: 
                   <TraitBadge key={slot.id} traitId={slot.id} locked={slot.locked} />
                 ))}
               </div>
+            </div>
+            <div className="ink-row wrap" style={{ gap: 6 }}>
+              <span className="ink-muted">执念：</span>
+              <Tooltip
+                placement="bottom"
+                title={obsessionTip.title}
+                content={(
+                  <div className="ink-obsession-tooltip">
+                    {obsessionTip.content.split('\n').map((line) => <div key={line}>{line}</div>)}
+                  </div>
+                )}
+              >
+                <span className="ink-badge obsession-badge">执念 · {obsession.name}</span>
+              </Tooltip>
             </div>
 
             <div className="ink-divider" />

@@ -155,26 +155,36 @@ export function tryEnlightenedGuard(
   const shieldCap = Math.round(target.maxHp * SHIELD_CAP);
   const newShield = Math.min(shieldCap, target.shield + guardShield);
   const shieldGain = newShield - target.shield;
-  if (shieldGain > 0) events.push({ type: 'SHIELD_GAINED', unitId: target.unitId, value: shieldGain, label: AUTONOMOUS_EVENT_LABEL.guard });
   const absorbed = Math.min(newShield, remainingDamage);
   remainingDamage -= absorbed;
   const afterShield = newShield - absorbed;
+  let share = 0;
+  if (remainingDamage > target.hp) {
+    const overflow = remainingDamage - target.hp;
+    const rawShare = Math.max(1, Math.round(overflow * ENLIGHTENED_GUARD_SHARE_RATIO));
+    share = Math.min(rawShare, Math.max(0, guard.hp - 1));
+  }
+  if (shieldGain > 0) {
+    events.push({
+      type: 'SHIELD_GAINED',
+      unitId: target.unitId,
+      targetId: guard.unitId,
+      value: shieldGain,
+      label: AUTONOMOUS_EVENT_LABEL.guard,
+      data: { guardUnitId: guard.unitId, targetUnitId: target.unitId, sharedDamage: share },
+    });
+  }
   if (absorbed > 0) events.push({ type: 'SHIELD_ABSORB', unitId: target.unitId, value: absorbed });
   if (newShield > 0 && afterShield === 0 && absorbed > 0) events.push({ type: 'SHIELD_BREAK', unitId: target.unitId });
 
   let nextTarget: CombatUnit = { ...target, shield: afterShield };
   let nextGuard: CombatUnit = { ...guard };
 
-  if (remainingDamage > target.hp) {
-    const overflow = remainingDamage - target.hp;
-    const rawShare = Math.max(1, Math.round(overflow * ENLIGHTENED_GUARD_SHARE_RATIO));
-    const share = Math.min(rawShare, Math.max(0, guard.hp - 1));
-    if (share > 0) {
-      nextGuard = { ...nextGuard, hp: Math.max(1, guard.hp - share) };
-      remainingDamage -= share;
-      events.push({ type: 'DAMAGE', unitId: guard.unitId, value: share, label: AUTONOMOUS_EVENT_LABEL.guard });
-      events.push({ type: 'STATUS_APPLIED', unitId: guard.unitId, label: 'guard_share' });
-    }
+  if (share > 0) {
+    nextGuard = { ...nextGuard, hp: Math.max(1, guard.hp - share) };
+    remainingDamage -= share;
+    events.push({ type: 'DAMAGE', unitId: guard.unitId, value: share, label: AUTONOMOUS_EVENT_LABEL.guard });
+    events.push({ type: 'STATUS_APPLIED', unitId: guard.unitId, label: 'guard_share' });
   }
   nextGuard = { ...nextGuard, autonomousTriggersLeft: Math.max(0, (guard.autonomousTriggersLeft ?? 0) - 1) };
   next = replaceUnit(next, nextTarget);

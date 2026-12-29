@@ -1265,3 +1265,158 @@ describe('SPEC-059：心魔投影 VFX 资产 Key 合法性回归与迷障浮字�
     expect(director.getSnapshot().floats.some((item) => item.text === '-8')).toBe(true);
   });
 });
+
+describe('SPEC-063：通明护道替挡与给盾展示动画补齐', () => {
+  const mkStats = (overrides: Partial<ComputedStats> = {}): ComputedStats => ({
+    maxHp: 500, atk: 30, critRate: 0, hitRate: 100, evasion: 0, speed: 10,
+    resistances: { metal: 0, wood: 0, water: 0, fire: 0, earth: 0 },
+    deathDoorResist: 65, skillMultiplier: 1, daoHeartTakenMultiplier: 1, apBonus: 0, apMax: 7,
+    ...overrides,
+  });
+
+  const mkUnit = (unitId: string, faction: 'player' | 'enemy', position: 1 | 2 | 3 | 4, overrides: Partial<CombatUnit> = {}): CombatUnit => ({
+    unitId, sourceId: unitId, faction, originalFaction: faction, position,
+    element: 'earth', spiritRootValue: 50, hp: 500, maxHp: 500, deathDoorResist: 65,
+    shield: 0, isAtDeathsDoor: false, ap: 7, maxAp: 7, skillCooldowns: {}, potionCooldowns: {},
+    daoHeart: 0, lockedEnlightenmentId: null, hasTriggeredDustyChain: false,
+    hasTriggeredBrokenChain: false, scarecrowUsedInRun: false, statuses: [], ...overrides,
+  });
+
+  const mkState = (units: CombatUnit[]): CombatState => ({
+    units, round: 1, activeUnitId: units[0]?.unitId ?? null, turnOrder: units.map((unit) => unit.unitId),
+    turnIndex: 0, outcome: 'ongoing', encounterKind: 'normal', miasma: 0, droppedTreasureIds: [],
+    stats: Object.fromEntries(units.map((unit) => [unit.unitId, mkStats()])),
+    treasureByDisciple: {}, skillLevelsByUnit: {},
+  });
+
+  const setupDirector = (): VfxDirector => {
+    const director = createDirector();
+    director.setUnitMetaResolver((unitId) => {
+      if (unitId === 'player:metal') {
+        return { name: '谢无尘', element: 'metal', faction: 'player', originalFaction: 'player', sourceId: 'prologue_xie_wuchen' };
+      }
+      if (unitId === 'player:earth') {
+        return { name: '沈青崖', element: 'earth', faction: 'player', originalFaction: 'player', sourceId: 'prologue_ancestor_disciple' };
+      }
+      if (unitId.startsWith('enemy:')) {
+        return { name: '腐木傀儡', element: 'none', faction: 'enemy', originalFaction: 'enemy', sourceId: 'monster_rotten_wood_puppet' };
+      }
+      return undefined;
+    });
+    return director;
+  };
+
+  it('同批「护道替挡」与敌方攻击：先播 通明 · 护道替挡，结束后自动出队播放敌方攻击对决', () => {
+    vi.useFakeTimers();
+    try {
+      const director = setupDirector();
+      director.dispatch({ type: 'SKILL_CAST', unitId: 'enemy:monster_rotten_wood_puppet:1', label: '藤蔓重击' });
+      director.dispatch({ type: 'DAMAGE', unitId: 'player:earth', value: 30 });
+      director.dispatch({
+        type: 'SHIELD_GAINED',
+        unitId: 'player:earth',
+        targetId: 'player:metal',
+        value: 54,
+        label: '护道替挡',
+        data: { guardUnitId: 'player:metal', targetUnitId: 'player:earth', sharedDamage: 12 },
+      });
+      director.flushPendingBatch();
+
+      const guardClash = director.getSnapshot().clash!;
+      expect(guardClash.kind).toBe('support');
+      expect(guardClash.skillName).toBe('通明 · 护道替挡');
+      expect(guardClash.effectKind).toBe('shield_ward');
+      expect(guardClash.attackerId).toBe('player:metal');
+      expect(guardClash.attackerName).toBe('谢无尘');
+      expect(guardClash.targetId).toBe('player:earth');
+      expect(guardClash.targetName).toBe('沈青崖');
+      expect(guardClash.supportText).toBe('盾 +54');
+      expect(guardClash.targets!.map((target) => target.unitId)).toEqual(
+        expect.arrayContaining(['player:metal', 'player:earth']),
+      );
+      expect(guardClash.targets!.find((target) => target.unitId === 'player:earth')!.valueText).toBe('盾 +54');
+      expect(guardClash.targets!.find((target) => target.unitId === 'player:metal')!.valueText).toBe('护道替挡');
+      expect(director.hasActiveClash()).toBe(true);
+      const shieldEffect = director.getSnapshot().unitEffects
+        .some((item) => item.unitId === 'player:earth' && item.kind === 'shield_ward');
+      expect(shieldEffect).toBe(true);
+      expect(director.getSnapshot().unitPoses['player:earth']).toBe('shield');
+
+      vi.advanceTimersByTime(1140);
+      expect(director.getSnapshot().clash?.skillName).toBe('通明 · 护道替挡');
+      vi.advanceTimersByTime(20);
+      const attackClash = director.getSnapshot().clash!;
+      expect(attackClash.kind).toBe('attack');
+      expect(attackClash.skillName).toBe('藤蔓重击');
+      expect(attackClash.attackerId).toBe('enemy:monster_rotten_wood_puppet:1');
+      expect(director.hasActiveClash()).toBe(true);
+
+      vi.advanceTimersByTime(1060);
+      expect(director.getSnapshot().clash).toBeNull();
+      expect(director.hasActiveClash()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('崩山拳（攻击 + 给盾）：先播攻击对决，队列结束后顺接播放 崩山拳 · 凝盾 shield_ward 展示动画', () => {
+    vi.useFakeTimers();
+    try {
+      const director = setupDirector();
+      const caster = mkUnit('player:earth', 'player', 2, { element: 'earth' });
+      const enemy = mkUnit('enemy:monster_rotten_wood_puppet:1', 'enemy', 1, { sourceId: 'monster_rotten_wood_puppet' });
+      const result = executeSkill(mkState([caster, enemy]), caster.unitId, 'skill_earth_1', [enemy.unitId], 5);
+      expect(result.events.some((event) => event.type === 'SHIELD_GAINED' && event.unitId === caster.unitId)).toBe(true);
+      for (const event of result.events) director.dispatch(event);
+      director.flushPendingBatch();
+
+      const attackClash = director.getSnapshot().clash!;
+      expect(attackClash.kind).toBe('attack');
+      expect(attackClash.skillName).toBe('崩山拳');
+      expect(attackClash.effectKind).toBe('quake_earth');
+      expect(director.hasActiveClash()).toBe(true);
+
+      vi.advanceTimersByTime(1040);
+      expect(director.getSnapshot().clash?.kind).toBe('attack');
+      vi.advanceTimersByTime(20);
+      const shieldClash = director.getSnapshot().clash!;
+      expect(shieldClash.kind).toBe('support');
+      expect(shieldClash.skillName).toBe('崩山拳 · 凝盾');
+      expect(shieldClash.effectKind).toBe('shield_ward');
+      expect(shieldClash.targets!.some((target) => target.unitId === caster.unitId)).toBe(true);
+      expect(shieldClash.targets!.find((target) => target.unitId === caster.unitId)!.valueText).toMatch(/^盾 \+\d+$/);
+      expect(director.hasActiveClash()).toBe(true);
+
+      vi.advanceTimersByTime(900);
+      expect(director.getSnapshot().clash?.skillName).toBe('崩山拳 · 凝盾');
+      vi.advanceTimersByTime(60);
+      expect(director.getSnapshot().clash).toBeNull();
+      expect(director.hasActiveClash()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('无 SKILL_CAST 的独立给盾事件播放 support/shield_ward 展示动画；护盾已满（value<=0）不弹空动画', () => {
+    const director = setupDirector();
+    director.dispatch({ type: 'SHIELD_GAINED', unitId: 'player:metal', value: 25, label: '畏死' });
+    director.flushPendingBatch();
+    const clash = director.getSnapshot().clash!;
+    expect(clash.kind).toBe('support');
+    expect(clash.skillName).toBe('畏死');
+    expect(clash.effectKind).toBe('shield_ward');
+    expect(clash.targets).toHaveLength(1);
+    expect(clash.targets![0].unitId).toBe('player:metal');
+    expect(clash.targets![0].valueText).toBe('盾 +25');
+    expect(clash.supportText).toBe('盾 +25');
+    expect(director.getSnapshot().unitEffects
+      .some((item) => item.unitId === 'player:metal' && item.kind === 'shield_ward')).toBe(true);
+    expect(director.getSnapshot().unitPoses['player:metal']).toBe('shield');
+
+    director.resetTransient();
+    director.dispatch({ type: 'SHIELD_GAINED', unitId: 'player:metal', value: 0, label: '护盾已满' });
+    director.flushPendingBatch();
+    expect(director.getSnapshot().clash).toBeNull();
+    expect(director.hasActiveClash()).toBe(false);
+  });
+});
