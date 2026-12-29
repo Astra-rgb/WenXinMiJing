@@ -37,13 +37,13 @@ export function TitleScene(): JSX.Element {
         cancelLabel: '取消',
         onConfirm: () => {
           startNewGame({ tutorial: true });
-          startLoading('sect');
+          startLoading('expedition_map');
         },
       });
       return;
     }
     startNewGame({ tutorial: true });
-    startLoading('sect');
+    startLoading('expedition_map');
   };
 
   return (

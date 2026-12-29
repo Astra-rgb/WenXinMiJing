@@ -17,7 +17,8 @@ import {
 import { ITEMS } from '../../data/tables/items.table';
 import { createDisciple } from '../disciples/DiscipleFactory';
 import { generateOuterMap, generateTutorialMap } from '../expedition/MapGenerator';
-import { createInitialTutorialState, isTutorialPreUnlock } from '../tutorial/TutorialSystem';
+import { isTutorialPreUnlock } from '../tutorial/TutorialSystem';
+import { createPrologueInitialSave } from '../tutorial/PrologueBuilder';
 import { resolveExpeditionProfile, type ExpeditionProfile } from '../expedition/ExpeditionProfile';
 import { pickObjective } from '../expedition/NodeEventResolver';
 import { addItemToBackpack, resolveMaxSlots } from '../items/BackpackManager';
@@ -138,17 +139,33 @@ function cloneSave(save: GameSave): GameSave {
     disciples: { ...save.disciples },
     recruitPool: save.recruitPool.slice(),
     inventoryTreasureIds: save.inventoryTreasureIds.slice(),
+    ...(save.questProgress
+      ? {
+          questProgress: {
+            claimedIds: save.questProgress.claimedIds.slice(),
+            ...(save.questProgress.seenVolumes ? { seenVolumes: save.questProgress.seenVolumes.slice() } : {}),
+            ...(save.questProgress.sealTitleEarned ? { sealTitleEarned: save.questProgress.sealTitleEarned } : {}),
+          },
+        }
+      : {}),
+    ...(save.unlockedBuildings ? { unlockedBuildings: save.unlockedBuildings.slice() } : {}),
+    ...(save.endingSeen !== undefined ? { endingSeen: save.endingSeen } : {}),
+    ...(save.eventsResolvedCount !== undefined ? { eventsResolvedCount: save.eventsResolvedCount } : {}),
     activeExpedition: save.activeExpedition ? { ...save.activeExpedition, nodes: { ...save.activeExpedition.nodes } } : null,
   };
 }
 
-export function createInitialSave(rngSeed = 20261212, options?: { tutorial?: boolean }): GameSave {
+export function createInitialSave(
+  rngSeed = 20261212,
+  options?: { tutorial?: boolean; painPointUnlock?: boolean },
+): GameSave {
   const tutorial = options?.tutorial === true;
+  // SPEC-061：教学新档直接进入三百年前「封魔残章」序章闪回存档
+  if (tutorial) return createPrologueInitialSave(rngSeed);
   let rng = rngSeed >>> 0;
   const disciples: Record<string, Disciple> = {};
-  const tutorialElements: readonly ElementType[] = ['metal', 'water', 'fire'];
-  const initialElements = tutorial ? tutorialElements : ELEMENTS;
-  const initialCount = tutorial ? tutorialElements.length : INITIAL_DISCIPLE_COUNT;
+  const initialElements = ELEMENTS;
+  const initialCount = INITIAL_DISCIPLE_COUNT;
   for (let index = 0; index < initialCount; index += 1) {
     const minSpiritRoot = index === 0 ? INITIAL_MIN_XUAN_SPIRIT_ROOT : undefined;
     const created = createDisciple(initialElements[index % initialElements.length], rng, minSpiritRoot ? { minSpiritRoot } : undefined);
@@ -158,9 +175,8 @@ export function createInitialSave(rngSeed = 20261212, options?: { tutorial?: boo
 
   const recruitPool: Disciple[] = [];
   for (let index = 0; index < 3; index += 1) {
-    // P0-4：初始招募池首席固定土系（前排），其后依次金、木；新手教学局同样保底土系前排且玄阶起
-    const minSpiritRoot = tutorial && index === 0 ? INITIAL_MIN_XUAN_SPIRIT_ROOT : undefined;
-    const created = createDisciple(ELEMENTS[(index + 4) % ELEMENTS.length], rng, minSpiritRoot ? { minSpiritRoot } : undefined);
+    // P0-4：初始招募池首席固定土系（前排），其后依次金、木
+    const created = createDisciple(ELEMENTS[(index + 4) % ELEMENTS.length], rng);
     rng = created.rngState;
     recruitPool.push(created.nextState);
   }
@@ -182,7 +198,7 @@ export function createInitialSave(rngSeed = 20261212, options?: { tutorial?: boo
     inventoryTreasureIds: [],
     activeExpedition: null,
     rngSeed: rng,
-    ...(tutorial ? { tutorial: createInitialTutorialState() } : {}),
+    ...(options?.painPointUnlock === true ? { unlockedBuildings: ['courtyard'] } : {}),
   };
 }
 
@@ -358,7 +374,7 @@ export function startExpedition(
     clearRewardTreasureId: profile.clearRewardTreasureId,
     ...(objectiveRewardTreasureId ? { objectiveRewardTreasureId } : {}),
     bountyPromptShown: false,
-    ...(profile.isTutorial ? { isTutorial: true } : {}),
+    ...(profile.isTutorial ? { isTutorial: true, isPrologueFlashback: true } : {}),
   };
   return { nextSave, ok: true };
 }

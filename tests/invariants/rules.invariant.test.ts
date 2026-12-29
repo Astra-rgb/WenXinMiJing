@@ -5,14 +5,30 @@ import {
   startExpedition,
 } from '../../src/modules/sect/SectManager';
 import {
+  PROLOGUE_NODE_CHAIN,
+  PROLOGUE_NODE_IDS,
   countEventNodes,
   countMinibossNodes,
   generateOuterMap,
+  generatePrologueMap,
   generateTutorialMap,
   hasMinibossFreePath,
   maxNonFinalBattlesOnPath,
   minNonFinalBattlesOnPath,
 } from '../../src/modules/expedition/MapGenerator';
+import {
+  PROLOGUE_ANCESTOR_NAME,
+  PROLOGUE_HEIRLOOM_TREASURE_ID,
+  PROLOGUE_XIE_WUCHEN_ID,
+  PROLOGUE_XIE_WUCHEN_NAME,
+  buildPostPrologueSectSave,
+  createPrologueInitialSave,
+} from '../../src/modules/tutorial/PrologueBuilder';
+import { buildEncounter } from '../../src/modules/enemies/EncounterBuilder';
+import {
+  isInPrologueFlashback,
+  isTutorialPreUnlock,
+} from '../../src/modules/tutorial/TutorialSystem';
 import { evaluateEventOptions } from '../../src/modules/expedition/EventResolver';
 import { EVENT_LIST } from '../../src/data/tables/events.table';
 import {
@@ -850,5 +866,121 @@ describe('SPEC-059 不变量：弹层层级、提示安全区与行囊文案对�
     expect(css).toContain('.action-clash-fighter.is-heart-demon-projection');
     expect(css).toContain('.ink-intent-pill.is-acted');
     expect(css).toContain('.settlement-fallen-section');
+  });
+});
+
+describe('SPEC-061 不变量：封魔残章五节点线性序章与回归孤崖', () => {
+  it('序章画卷严格单线 5 节点：n0 → pro_battle_1 → pro_miasma → pro_daoheart → pro_seal_boss，终点唯一 elite', () => {
+    const map = generatePrologueMap();
+    const ids = Object.keys(map);
+    expect(ids).toEqual([...PROLOGUE_NODE_CHAIN]);
+    expect(ids).toHaveLength(5);
+    expect(PROLOGUE_NODE_CHAIN).toEqual(['n0', 'pro_battle_1', 'pro_miasma', 'pro_daoheart', 'pro_seal_boss']);
+    for (let index = 0; index < PROLOGUE_NODE_CHAIN.length; index += 1) {
+      const node = map[PROLOGUE_NODE_CHAIN[index]];
+      expect(node.layer).toBe(index);
+      expect(node.lane).toBe(1);
+      expect(node.revealed).toBe(true);
+      const expectedNext = index < PROLOGUE_NODE_CHAIN.length - 1 ? [PROLOGUE_NODE_CHAIN[index + 1]] : [];
+      expect(node.nextIds).toEqual(expectedNext);
+    }
+    expect(map[PROLOGUE_NODE_IDS.start]).toMatchObject({ type: 'start', visited: true, unlocked: true, cleared: false });
+    expect(map[PROLOGUE_NODE_IDS.battle1]).toMatchObject({ type: 'battle', visited: false, unlocked: true });
+    expect(map[PROLOGUE_NODE_IDS.miasma]).toMatchObject({ type: 'battle', unlocked: false });
+    expect(map[PROLOGUE_NODE_IDS.daoheart]).toMatchObject({ type: 'battle', unlocked: false });
+    expect(map[PROLOGUE_NODE_IDS.sealBoss]).toMatchObject({ type: 'elite', unlocked: false, nextIds: [] });
+    // 唯一精英终点即封魔节点
+    const elites = Object.values(map).filter((node) => node.type === 'elite');
+    expect(elites).toHaveLength(1);
+    expect(elites[0].id).toBe(PROLOGUE_NODE_IDS.sealBoss);
+    // 旧导出 generateTutorialMap 必须与序章画卷逐项一致
+    expect(generateTutorialMap()).toEqual(map);
+  });
+
+  it('序章初始存档即三百年前先贤双人队：仅一步 prologue_intro、无解锁殿宇、免分粮且闪回标记双开', () => {
+    const save = createInitialSave(2024, { tutorial: true });
+    const prologue = createPrologueInitialSave(2024);
+    expect(save).toEqual(prologue);
+    expect(save.schemaVersion).toBe(1);
+    expect(save.turnCount).toBe(0);
+    expect(save.spiritStones).toBe(1000);
+    const party = save.activeExpedition!.partyOrder;
+    expect(party).toHaveLength(2);
+    expect(party).toEqual([Object.keys(save.disciples)[0], PROLOGUE_XIE_WUCHEN_ID]);
+    expect(save.disciples[PROLOGUE_XIE_WUCHEN_ID].name).toBe(PROLOGUE_XIE_WUCHEN_NAME);
+    expect(save.disciples[PROLOGUE_XIE_WUCHEN_ID].daoHeart).toBe(100);
+    expect(save.disciples[PROLOGUE_XIE_WUCHEN_ID].level).toBe(2);
+    const shen = Object.values(save.disciples).find((d) => d.name === PROLOGUE_ANCESTOR_NAME)!;
+    expect(shen.daoHeart).toBe(0);
+    expect(shen.level).toBe(2);
+    expect(Object.keys(save.disciples)).toHaveLength(2);
+    expect(save.tutorial).toMatchObject({ active: true, skipped: false, step: 'prologue_intro' });
+    expect(isTutorialPreUnlock(save)).toBe(true);
+    expect(save.unlockedBuildings).toBeUndefined();
+    expect(save.activeExpedition).toMatchObject({
+      isTutorial: true,
+      isPrologueFlashback: true,
+      currentNodeId: PROLOGUE_NODE_IDS.start,
+      miasma: 0,
+      tier: 'outer',
+      objectiveType: 'slay_elite',
+    });
+    expect(isInPrologueFlashback(save)).toBe(true);
+    expect(save.activeExpedition!.nodes).toEqual(generatePrologueMap());
+    expect(getExpeditionProfile(save, 'ancient', { isTutorial: true }).exemptFoodCheck).toBe(true);
+  });
+
+  it('回归孤崖残宗：skipped 与否仅分叉 unlockedBuildings/tutorial，先贤英灵碑无玉简遗志且信物归库', () => {
+    const normal = buildPostPrologueSectSave(2024, { skipped: false });
+    const skipped = buildPostPrologueSectSave(2024, { skipped: true });
+    // 相同种子：全部经济/弟子/待选/碑与信物逐项一致，仅建筑解锁与引导进度不同
+    const { unlockedBuildings: nb, tutorial: nt, ...normalRest } = normal;
+    const { unlockedBuildings: sb, tutorial: st, ...skippedRest } = skipped;
+    expect(normalRest).toEqual(skippedRest);
+    expect(nb).toEqual(['courtyard']);
+    expect(nt).toMatchObject({ active: true, skipped: false, step: 'sect_open_courtyard' });
+    expect(sb).toEqual(['meditation', 'discipline', 'library', 'forge', 'courtyard']);
+    expect(st).toMatchObject({ active: false, skipped: true, step: 'completed' });
+
+    expect(normal.turnCount).toBe(0);
+    expect(normal.spiritStones).toBe(1000);
+    expect(normal.activeExpedition).toBeNull();
+    expect(Object.keys(normal.disciples)).toHaveLength(3);
+    expect(Object.values(normal.disciples).map((d) => d.element)).toEqual(['metal', 'water', 'fire']);
+    expect(normal.recruitPool).toHaveLength(3);
+    expect(normal.recruitPool.map((d) => d.element)).toEqual(['earth', 'metal', 'wood']);
+    expect(normal.inventoryTreasureIds).toEqual([PROLOGUE_HEIRLOOM_TREASURE_ID]);
+    expect(normal.memorials).toHaveLength(1);
+    const memorial = normal.memorials![0];
+    expect(memorial.name).toBe(PROLOGUE_ANCESTOR_NAME);
+    expect(memorial.deathTier).toBe('ancient');
+    expect(memorial.deathTurn).toBe(0);
+    expect(memorial.highTierEligible).toBe(false);
+    expect(memorial.legacyScroll).toBeUndefined();
+    expect(memorial.legacyWill).toBeUndefined();
+    expect(normal.activeLegacyWillId).toBeNull();
+    // 回归后不再处于序章闪回
+    expect(isInPrologueFlashback(normal)).toBe(false);
+    expect(isInPrologueFlashback(skipped)).toBe(false);
+  });
+
+  it('序章三幕敌人阵容与封魔画影名牌不变量：序章遭遇不食 tutorial_boss 减攻', () => {
+    const p1 = buildEncounter('prologue_1', 12345, 'outer').nextState;
+    const p3 = buildEncounter('prologue_3', 12345, 'outer').nextState;
+    const boss = buildEncounter('prologue_boss', 12345, 'outer').nextState;
+    expect(p1.map((unit) => unit.sourceId)).toEqual(['monster_rotten_wood_puppet', 'monster_crimson_tail_fox']);
+    expect(p3.map((unit) => unit.sourceId)).toEqual(['monster_heart_corrupt_crow', 'monster_rotten_wood_puppet']);
+    expect(boss.map((unit) => unit.sourceId)).toEqual(['monster_stone_smash_ape', 'monster_heart_corrupt_crow']);
+    expect(boss[0].displayNameOverride).toBe('无相天魔·画影');
+    expect(boss[0].isPrologueShadow).toBe(true);
+    expect(boss[1].displayNameOverride).toBeUndefined();
+    expect(boss[1].isPrologueShadow).toBeUndefined();
+    // 序章 HP 倍率低于原始 1.0（低血可教），且均在 (0, 1) 区间
+    for (const unit of [...p1, ...p3, ...boss]) {
+      expect(unit.maxHp).toBeGreaterThan(0);
+    }
+    expect(p1.map((unit) => unit.maxHp)).toEqual([88, 81]);
+    expect(p3.map((unit) => unit.maxHp)).toEqual([67, 104]);
+    expect(boss.map((unit) => unit.maxHp)).toEqual([341, 57]);
   });
 });

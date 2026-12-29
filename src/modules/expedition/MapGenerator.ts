@@ -520,17 +520,32 @@ export function getNewNodeCount(nodes: Record<string, MapNode>): number {
   return Object.values(nodes).filter((node) => node.visited).length - 1;
 }
 
-export const TUTORIAL_NODE_IDS = {
+export const PROLOGUE_NODE_IDS = {
   start: 'n0',
-  chest: 'tut_chest',
-  shop: 'tut_shop',
-  camp: 'tut_camp',
-  boss: 'tut_boss',
+  battle1: 'pro_battle_1',
+  miasma: 'pro_miasma',
+  daoheart: 'pro_daoheart',
+  sealBoss: 'pro_seal_boss',
 } as const;
 
-/** 新手引导单线 5 节点序章秘境：入画口 → 古匣 → 秘境宝肆 → 山石歇处 → 试炼首领 */
-export function generateTutorialMap(): Record<string, MapNode> {
-  const node = (id: string, layer: number, type: MapNode['type'], nextIds: string[], opts: { visited?: boolean; unlocked?: boolean } = {}): MapNode => ({
+/** 序章线性节点顺序：入画口 → 初阵 → 墨障 → 问心 → 封魔 */
+export const PROLOGUE_NODE_CHAIN: readonly string[] = [
+  PROLOGUE_NODE_IDS.start,
+  PROLOGUE_NODE_IDS.battle1,
+  PROLOGUE_NODE_IDS.miasma,
+  PROLOGUE_NODE_IDS.daoheart,
+  PROLOGUE_NODE_IDS.sealBoss,
+];
+
+/** 三百年前「封魔残章」五节点线性画卷：n0 → pro_battle_1 → pro_miasma → pro_daoheart → pro_seal_boss */
+export function generatePrologueMap(): Record<string, MapNode> {
+  const node = (
+    id: string,
+    layer: number,
+    type: MapNode['type'],
+    nextIds: string[],
+    opts: { visited?: boolean; unlocked?: boolean } = {},
+  ): MapNode => ({
     id,
     layer,
     lane: 1,
@@ -542,10 +557,15 @@ export function generateTutorialMap(): Record<string, MapNode> {
     revealed: true,
   });
   return {
-    [TUTORIAL_NODE_IDS.start]: node(TUTORIAL_NODE_IDS.start, 0, 'start', [TUTORIAL_NODE_IDS.chest], { visited: true, unlocked: true }),
-    [TUTORIAL_NODE_IDS.chest]: node(TUTORIAL_NODE_IDS.chest, 1, 'chest', [TUTORIAL_NODE_IDS.shop], { unlocked: true }),
-    [TUTORIAL_NODE_IDS.shop]: node(TUTORIAL_NODE_IDS.shop, 2, 'shop', [TUTORIAL_NODE_IDS.camp]),
-    [TUTORIAL_NODE_IDS.camp]: node(TUTORIAL_NODE_IDS.camp, 3, 'camp', [TUTORIAL_NODE_IDS.boss]),
-    [TUTORIAL_NODE_IDS.boss]: node(TUTORIAL_NODE_IDS.boss, 4, 'elite', []),
+    [PROLOGUE_NODE_IDS.start]: node(PROLOGUE_NODE_IDS.start, 0, 'start', [PROLOGUE_NODE_IDS.battle1], { visited: true, unlocked: true }),
+    [PROLOGUE_NODE_IDS.battle1]: node(PROLOGUE_NODE_IDS.battle1, 1, 'battle', [PROLOGUE_NODE_IDS.miasma], { unlocked: true }),
+    [PROLOGUE_NODE_IDS.miasma]: node(PROLOGUE_NODE_IDS.miasma, 2, 'battle', [PROLOGUE_NODE_IDS.daoheart]),
+    [PROLOGUE_NODE_IDS.daoheart]: node(PROLOGUE_NODE_IDS.daoheart, 3, 'battle', [PROLOGUE_NODE_IDS.sealBoss]),
+    [PROLOGUE_NODE_IDS.sealBoss]: node(PROLOGUE_NODE_IDS.sealBoss, 4, 'elite', []),
   };
+}
+
+/** 旧导出名保留：转发至序章画卷生成（SPEC-061 起序章即三百年前封魔残章） */
+export function generateTutorialMap(): Record<string, MapNode> {
+  return generatePrologueMap();
 }

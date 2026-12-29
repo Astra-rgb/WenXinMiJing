@@ -49,12 +49,15 @@ export interface AppSlice {
   glossaryOpen: boolean;
   debugOpen: boolean;
   expeditionModalOpen: boolean;
+  /** 终局合笔落款演出全屏剧场 */
+  endingTheaterOpen: boolean;
 
   setScene: (scene: SceneId) => void;
   setBootReady: (ready: boolean) => void;
   setGlossaryOpen: (open: boolean) => void;
   setDebugOpen: (open: boolean) => void;
   setExpeditionModalOpen: (open: boolean) => void;
+  setEndingTheaterOpen: (open: boolean) => void;
   startLoading: (target: SceneId) => void;
   reportLoading: (progress: { loaded: number; total: number; label?: string }) => void;
   finishLoading: () => void;
@@ -88,13 +91,15 @@ export const createAppSlice: StoreSlice<AppSlice> = (set, get) => ({
   glossaryOpen: false,
   debugOpen: false,
   expeditionModalOpen: false,
+  endingTheaterOpen: false,
 
   setScene: (scene) =>
-    set({ scene, selectedDiscipleId: null, selectedBuilding: null, vaultOpen: false, expeditionModalOpen: false }),
+    set({ scene, selectedDiscipleId: null, selectedBuilding: null, vaultOpen: false, expeditionModalOpen: false, questOpen: false }),
   setBootReady: (ready) => set({ bootReady: ready }),
   setGlossaryOpen: (glossaryOpen) => set({ glossaryOpen }),
   setDebugOpen: (debugOpen) => set({ debugOpen }),
   setExpeditionModalOpen: (expeditionModalOpen) => set({ expeditionModalOpen }),
+  setEndingTheaterOpen: (endingTheaterOpen) => set({ endingTheaterOpen }),
 
   startLoading: (target) =>
     set({

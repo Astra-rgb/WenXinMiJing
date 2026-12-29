@@ -13,7 +13,7 @@ import { resolveAsset } from '../../data/manifests/assetRegistry';
 import { buildExpeditionPreloadPlan } from '../../data/manifests/outer.manifest';
 import { preloadAssetsInBackground, type BackgroundPreloadHandle } from '../../services/AssetLoader';
 import { isMobileMemoryConstrained } from '../../ui/layout/viewportScale';
-import { TUTORIAL_NODE_IDS } from '../../modules/expedition/MapGenerator';
+import { PROLOGUE_NODE_IDS } from '../../modules/expedition/MapGenerator';
 import { formatRealmName } from '../../modules/disciples/RealmSystem';
 import type { AssetKey } from '../../core/types/asset.types';
 import { BrushProgressBar } from '../../ui/primitives/BrushProgressBar';
@@ -50,6 +50,22 @@ const NODE_ICON: Record<MapNode['type'], string> = {
   camp: '营',
   shop: '肆',
   event: '奇',
+};
+
+const PROLOGUE_NODE_LABEL: Record<string, string> = {
+  [PROLOGUE_NODE_IDS.start]: '入画口',
+  [PROLOGUE_NODE_IDS.battle1]: '初阵',
+  [PROLOGUE_NODE_IDS.miasma]: '墨障',
+  [PROLOGUE_NODE_IDS.daoheart]: '问心',
+  [PROLOGUE_NODE_IDS.sealBoss]: '封魔',
+};
+
+const PROLOGUE_NODE_SEAL: Record<string, string> = {
+  [PROLOGUE_NODE_IDS.start]: '宗',
+  [PROLOGUE_NODE_IDS.battle1]: '初',
+  [PROLOGUE_NODE_IDS.miasma]: '墨',
+  [PROLOGUE_NODE_IDS.daoheart]: '问',
+  [PROLOGUE_NODE_IDS.sealBoss]: '封',
 };
 
 const NODE_LABEL: Record<MapNode['type'], string> = {
@@ -112,7 +128,6 @@ export function ExpeditionScene(): JSX.Element {
   const bountyPromptOpen = useGameStore((state) => state.bountyPromptOpen);
   const setExpeditionModalOpen = useGameStore((state) => state.setExpeditionModalOpen);
   const pendingLoot = useGameStore((state) => state.pendingLoot);
-  const setTutorialStep = useGameStore((state) => state.setTutorialStep);
   const [modalQueue, setModalQueue] = useState<Exclude<SceneModal, null>[]>([]);
   const modal = modalQueue[0] ?? null;
   const hasBlockingModal = Boolean(modal) || bountyPromptOpen || Boolean(save?.activeExpedition?.activeEventId);
@@ -311,25 +326,6 @@ export function ExpeditionScene(): JSX.Element {
     };
   }, [expedition, hoveredNodeId]);
 
-  const tutorialStep = save?.tutorial?.active ? save.tutorial.step : null;
-
-  // 教学单线推进保护：宝箱清空 → 商店 → 营地 → 试炼首领，杜绝玩家绕步导致引导卡死
-  useEffect(() => {
-    if (!expedition?.isTutorial || !tutorialStep) return;
-    const nodes = expedition.nodes;
-    if (tutorialStep === 'map_visit_chest' && nodes[TUTORIAL_NODE_IDS.chest]?.cleared && !pendingLoot) {
-      setTutorialStep('map_visit_shop');
-      return;
-    }
-    if (tutorialStep === 'map_visit_shop' && (expedition.currentNodeId === TUTORIAL_NODE_IDS.camp || nodes[TUTORIAL_NODE_IDS.camp]?.visited)) {
-      setTutorialStep('map_visit_camp');
-      return;
-    }
-    if (tutorialStep === 'map_visit_camp' && nodes[TUTORIAL_NODE_IDS.camp]?.cleared) {
-      setTutorialStep('map_visit_boss');
-    }
-  }, [expedition, tutorialStep, pendingLoot, setTutorialStep]);
-
   if (!save || !expedition) {
     return (
       <div className="wxmj-scene" style={{ display: 'grid', placeItems: 'center' }}>
@@ -352,6 +348,7 @@ export function ExpeditionScene(): JSX.Element {
 
   const handleMove = (node: MapNode): void => {
     if (node.id === expedition.currentNodeId) return;
+    if (expedition.isPrologueFlashback && !node.unlocked) return;
     // 杀戮尖塔式单向推进：只可前往当前节点直连的前方节点；未直连的前方节点点击可切换路线预览
     if (!currentNode?.nextIds.includes(node.id)) {
       if (futureReachableSet.has(node.id)) {
@@ -390,14 +387,12 @@ export function ExpeditionScene(): JSX.Element {
   };
 
   const closeModal = (): void => {
-    if (modal?.kind === 'shop' && save.tutorial?.step === 'map_visit_shop') {
-      setTutorialStep('map_visit_camp');
-    }
     setModalQueue((queue) => queue.slice(1));
   };
 
   const mapBgSrc = resolveAsset('scene.expedition_map').src;
-  const tutorialLinear = Boolean(expedition.isTutorial);
+  const prologueFlashback = Boolean(expedition.isPrologueFlashback);
+  const tutorialLinear = Boolean(expedition.isTutorial || expedition.isPrologueFlashback);
 
   return (
     <div className="wxmj-scene">
@@ -409,8 +404,8 @@ export function ExpeditionScene(): JSX.Element {
       <div className="wxmj-scene-body">
         <div className="ink-topbar expedition-topbar">
           <span className="ink-topbar-title expedition-topbar-goal">
-            {expedition.isTutorial
-              ? '目标：序章试炼 · 击败试炼首领'
+            {prologueFlashback
+              ? '序章 · 封魔残章（三百年前）'
               : `目标：${formatObjectiveProgress(expedition)}${expedition.objectiveCompleted ? '（已达成）' : ''}`}
           </span>
           <div className="expedition-topbar-miasma">
@@ -433,23 +428,25 @@ export function ExpeditionScene(): JSX.Element {
             <button type="button" className="ink-btn" onClick={useWardOrbNow} title="破障珠：迷障 -25">
               破障珠(-25) ×{backpack.filter((slot) => slot.itemId === 'ward_orb').reduce((sum, slot) => sum + slot.quantity, 0)}
             </button>
-            <button
-              type="button"
-              className="ink-btn"
-              onClick={() =>
-                requestConfirm({
-                  title: '返宗',
-                  body: expedition.objectiveCompleted
-                    ? '悬赏已达成：返宗不扣道心、保留 100% 经验与悬赏奖励（放弃镇境大妖通关奖励）。'
-                    : '未达成悬赏：返宗全队道心 -50 且经验折损至 40%，按 40% 回收未用完补给。',
-                  confirmLabel: '决意返宗',
-                  cancelLabel: '继续探索',
-                  onConfirm: retreatToSect,
-                })
-              }
-            >
-              返宗
-            </button>
+            {!prologueFlashback && (
+              <button
+                type="button"
+                className="ink-btn"
+                onClick={() =>
+                  requestConfirm({
+                    title: '返宗',
+                    body: expedition.objectiveCompleted
+                      ? '悬赏已达成：返宗不扣道心、保留 100% 经验与悬赏奖励（放弃镇境大妖通关奖励）。'
+                      : '未达成悬赏：返宗全队道心 -50 且经验折损至 40%，按 40% 回收未用完补给。',
+                    confirmLabel: '决意返宗',
+                    cancelLabel: '继续探索',
+                    onConfirm: retreatToSect,
+                  })
+                }
+              >
+                返宗
+              </button>
+            )}
             <button type="button" className="ink-btn" onClick={() => setPaused(true)}>
               设置
             </button>
@@ -575,9 +572,15 @@ export function ExpeditionScene(): JSX.Element {
                       onMouseLeave={() => { setHoveredNodeId((prev) => (prev === node.id ? null : prev)); }}
                       aria-disabled={!isNext}
                     >
-                      <span className="ink-node-seal">{NODE_ICON[node.type]}</span>
+                      <span className="ink-node-seal">
+                        {prologueFlashback ? (PROLOGUE_NODE_SEAL[node.id] ?? NODE_ICON[node.type]) : NODE_ICON[node.type]}
+                      </span>
                       <span className="ink-strong ink-small">
-                        {tutorialLinear && node.type === 'elite' ? '试炼首领' : NODE_LABEL[node.type]}
+                        {prologueFlashback
+                          ? (PROLOGUE_NODE_LABEL[node.id] ?? NODE_LABEL[node.type])
+                          : tutorialLinear && node.type === 'elite'
+                            ? '试炼首领'
+                            : NODE_LABEL[node.type]}
                       </span>
                     </button>
                   );

@@ -25,6 +25,7 @@ import { applyDiscipleExperience } from '../disciples/RealmSystem';
 import { syncDisciplePanel } from '../stats/AttributeAggregator';
 import { pickObjectiveBonusTreasure } from '../items/LootGenerator';
 import { recordFallenDisciples } from './MemorialService';
+import { syncUnlockedBuildings } from '../quest/QuestSystem';
 import { rollTierRewards } from './SectManager';
 
 export const EXP_THRESHOLDS = [100, 260, 500, 850, 1350] as const;
@@ -82,6 +83,18 @@ function cloneSave(save: GameSave): GameSave {
     ),
     recruitPool: save.recruitPool.slice(),
     inventoryTreasureIds: save.inventoryTreasureIds.slice(),
+    ...(save.questProgress
+      ? {
+          questProgress: {
+            claimedIds: save.questProgress.claimedIds.slice(),
+            ...(save.questProgress.seenVolumes ? { seenVolumes: save.questProgress.seenVolumes.slice() } : {}),
+            ...(save.questProgress.sealTitleEarned ? { sealTitleEarned: save.questProgress.sealTitleEarned } : {}),
+          },
+        }
+      : {}),
+    ...(save.unlockedBuildings ? { unlockedBuildings: save.unlockedBuildings.slice() } : {}),
+    ...(save.endingSeen !== undefined ? { endingSeen: save.endingSeen } : {}),
+    ...(save.eventsResolvedCount !== undefined ? { eventsResolvedCount: save.eventsResolvedCount } : {}),
     ...(save.activeLegacyWillId !== undefined ? { activeLegacyWillId: save.activeLegacyWillId } : {}),
     ...(save.memorials
       ? {
@@ -346,13 +359,13 @@ export function settleExpedition(save: GameSave, outcome: 'victory' | 'retreat' 
         const first = livingParty[0];
         first.daoHeart = Math.max(-99, first.daoHeart - 25);
       }
-      nextSave.tutorial = { active: true, skipped: false, step: 'sect_unlock_tour', unlockTourIndex: 0 };
+      nextSave.tutorial = { active: true, skipped: false, step: 'prologue_seal_outro', unlockTourIndex: 0 };
     } else {
       for (const disciple of Object.values(nextSave.disciples)) {
         disciple.status = 'idle';
         disciple.hp = disciple.maxHp;
       }
-      nextSave.tutorial = { active: true, skipped: false, step: 'sect_go_expedition', unlockTourIndex: 0 };
+      nextSave.tutorial = { active: true, skipped: false, step: 'prologue_battle_1', unlockTourIndex: 0 };
     }
   }
 
@@ -394,6 +407,9 @@ export function settleExpedition(save: GameSave, outcome: 'victory' | 'retreat' 
     Object.assign(disciple, syncDisciplePanel(disciple, { fullHeal: true }));
   }
 
+  nextSave.turnCount += 1;
+  const unlockSync = syncUnlockedBuildings(nextSave);
+  if (unlockSync.newlyUnlocked.length > 0) nextSave = unlockSync.nextSave;
   if (expedition) {
     events.push({
       type: 'SETTLEMENT',
@@ -409,13 +425,21 @@ export function settleExpedition(save: GameSave, outcome: 'victory' | 'retreat' 
         ...(objectiveExpBonusPct !== undefined ? { objectiveExpBonusPct } : {}),
         ...(objectiveRewardTreasureId ? { objectiveRewardTreasureId } : {}),
         ...(fallenMemorials.length > 0 ? { fallenMemorials } : {}),
+        ...(unlockSync.newlyUnlocked.length > 0 ? { newlyUnlockedBuildings: unlockSync.newlyUnlocked } : {}),
       },
     });
   } else if (traitGains.length > 0) {
-    events.push({ type: 'SETTLEMENT', value: 0, data: { outcome, traitGains } });
+    events.push({
+      type: 'SETTLEMENT',
+      value: 0,
+      data: {
+        outcome,
+        traitGains,
+        ...(unlockSync.newlyUnlocked.length > 0 ? { newlyUnlockedBuildings: unlockSync.newlyUnlocked } : {}),
+      },
+    });
   }
 
-  nextSave.turnCount += 1;
   nextSave.activeExpedition = null;
   nextSave.recruitPool = [];
   const refreshCount = getCourtyardRefreshCount(nextSave.courtyardUpgrades.refreshCount);

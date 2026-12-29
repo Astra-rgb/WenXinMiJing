@@ -10,6 +10,7 @@ import type {
 } from '../../core/types/common.types';
 import type { StoreSlice } from '../useGameStore';
 import type { BuildingId } from '../../data/tables/buildings.table';
+import type { QuestId, QuestVolumeId } from '../../data/tables/quests.table';
 import type { TraitPolarity } from '../../data/tables/traits.table';
 import { gameBus } from '../../core/events/EventBus';
 import { clearSave, hasSave, loadSave, writeSave } from '../../services/SaveService';
@@ -42,12 +43,21 @@ import {
   setActiveLegacyWill as setActiveLegacyWillFn,
 } from '../../modules/sect/MemorialService';
 import {
+  BUILDING_UNLOCK_TOASTS,
+  claimQuestReward as claimQuestRewardFn,
+  markVolumeSeen as markVolumeSeenFn,
+  syncUnlockedBuildings,
+} from '../../modules/quest/QuestSystem';
+import {
   advanceTutorialState,
   advanceUnlockTourState,
+  getUnlockedBuildings,
+  isInPrologueFlashback,
   setTutorialStateStep,
   skipTutorialState,
   type TutorialStep,
 } from '../../modules/tutorial/TutorialSystem';
+import { buildPostPrologueSectSave } from '../../modules/tutorial/PrologueBuilder';
 
 export interface SectSlice {
   save: GameSave | null;
@@ -55,12 +65,17 @@ export interface SectSlice {
   selectedBuilding: BuildingId | null;
   vaultOpen: boolean;
   memorialOpen: boolean;
+  questOpen: boolean;
 
   startNewGame: (options?: { tutorial?: boolean }) => void;
   advanceTutorial: (expectedStep?: TutorialStep) => void;
   setTutorialStep: (step: TutorialStep, unlockTourIndex?: number) => void;
   advanceUnlockTour: () => void;
   skipTutorial: () => void;
+  /** 卷首水墨引子读完：序章进入第 1 幕初阵 */
+  completePrologueIntro: () => void;
+  /** 序章收束（或跳过）：统一回归三百年后孤崖残宗初始状态并切回宗门 */
+  finishPrologueToSect: (skipped?: boolean) => void;
   continueGame: () => boolean;
   persist: () => void;
   adoptSave: (next: GameSave) => void;
@@ -68,6 +83,9 @@ export interface SectSlice {
   openBuildingPanel: (buildingId: BuildingId | null) => void;
   setVaultOpen: (open: boolean) => void;
   setMemorialOpen: (open: boolean) => void;
+  setQuestOpen: (open: boolean) => void;
+  claimQuestReward: (questId: QuestId) => void;
+  markQuestVolumeSeen: (volumeId: QuestVolumeId) => void;
 
   recruit: (candidateId: string) => void;
   upgradeBuilding: (buildingId: BuildingId) => void;
@@ -100,6 +118,7 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
   selectedBuilding: null,
   vaultOpen: false,
   memorialOpen: false,
+  questOpen: false,
 
   adoptSave: (next) => {
     writeSave(next);
@@ -107,9 +126,13 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
   },
 
   startNewGame: (options) => {
-    const save = createInitialSave(undefined, options);
+    // 非教学新档启用痛点分步开殿（初始仅开前院）；序章教学局由引导状态机接管开殿节奏
+    const save = createInitialSave(undefined, {
+      ...(options ?? {}),
+      painPointUnlock: options?.tutorial !== true,
+    });
     writeSave(save);
-    set({ save, selectedDiscipleId: null, selectedBuilding: null, vaultOpen: false, memorialOpen: false });
+    set({ save, selectedDiscipleId: null, selectedBuilding: null, vaultOpen: false, memorialOpen: false, questOpen: false });
     gameBus.emit({ type: 'SAVE_CREATED', value: Object.keys(save.disciples).length });
     get().pushToast('宗门新立，问心始于此卷');
   },
@@ -141,7 +164,54 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
   skipTutorial: () => {
     const save = get().save;
     if (!save) return;
-    get().adoptSave({ ...save, tutorial: skipTutorialState() });
+    // SPEC-061：序章闪回中跳过统一经 buildPostPrologueSectSave 回归残宗初始状态
+    if (isInPrologueFlashback(save)) {
+      get().finishPrologueToSect(true);
+      return;
+    }
+    const fullOrder: BuildingId[] = ['meditation', 'discipline', 'library', 'forge', 'courtyard'];
+    const before = new Set<BuildingId>(getUnlockedBuildings(save));
+    get().adoptSave({ ...save, tutorial: skipTutorialState(), unlockedBuildings: fullOrder });
+    for (const id of fullOrder) {
+      if (!before.has(id)) get().pushToast(BUILDING_UNLOCK_TOASTS[id]);
+    }
+  },
+
+  completePrologueIntro: () => {
+    const save = get().save;
+    if (!save || save.tutorial?.step !== 'prologue_intro') return;
+    const nextTutorial = advanceTutorialState(save.tutorial, 'prologue_intro');
+    if (!nextTutorial || nextTutorial === save.tutorial) return;
+    get().adoptSave({ ...save, tutorial: nextTutorial });
+  },
+
+  finishPrologueToSect: (skipped = false) => {
+    const save = get().save;
+    if (!save) return;
+    const before = new Set<BuildingId>(getUnlockedBuildings(save));
+    const nextSave = buildPostPrologueSectSave(save.rngSeed, { skipped: skipped || save.tutorial?.skipped === true });
+    get().adoptSave(nextSave);
+    set({
+      scene: 'sect',
+      combat: null,
+      settlement: null,
+      pendingLoot: null,
+      bountyPromptOpen: false,
+      selectedDiscipleId: null,
+      selectedBuilding: null,
+      vaultOpen: false,
+      memorialOpen: false,
+      questOpen: false,
+    });
+    let unlockedAny = false;
+    for (const id of nextSave.unlockedBuildings ?? []) {
+      if (!before.has(id)) {
+        unlockedAny = true;
+        get().pushToast(BUILDING_UNLOCK_TOASTS[id]);
+      }
+    }
+    if (!skipped) get().pushToast('残宗重燃香火，画卷归位孤崖');
+    else if (!unlockedAny) get().pushToast('已跳过引导，五殿皆可自由出入');
   },
 
   continueGame: () => {
@@ -162,7 +232,31 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
   openDisciplePanel: (discipleId) => set({ selectedDiscipleId: discipleId }),
   openBuildingPanel: (buildingId) => set({ selectedBuilding: buildingId }),
   setVaultOpen: (open) => set({ vaultOpen: open }),
-  setMemorialOpen: (open) => set({ memorialOpen: open }),
+  setMemorialOpen: (open) => set({ memorialOpen: open, ...(open ? { questOpen: false } : {}) }),
+  setQuestOpen: (open) => set({ questOpen: open, ...(open ? { memorialOpen: false } : {}) }),
+
+  claimQuestReward: (questId) => {
+    const save = get().save;
+    if (!save) return;
+    const result = claimQuestRewardFn(save, questId);
+    if (!result.ok) {
+      get().pushToast(result.reason ?? '领取赏格失败', 'warn');
+      return;
+    }
+    get().adoptSave(result.nextSave);
+    const parts: string[] = [];
+    if (result.grantedStones > 0) parts.push(`灵石 +${result.grantedStones}`);
+    if (result.grantedTreasureId) parts.push('法宝 1 件已入宝库');
+    if (result.sealTitle) parts.push(`掌印「${result.sealTitle}」`);
+    get().pushToast(`卷宗赏格已领：${parts.join(' · ') || '已领取'}`);
+  },
+
+  markQuestVolumeSeen: (volumeId) => {
+    const save = get().save;
+    if (!save) return;
+    const nextSave = markVolumeSeenFn(save, volumeId);
+    if (nextSave !== save) get().adoptSave(nextSave);
+  },
 
   recruit: (candidateId) => {
     const save = get().save;
@@ -173,13 +267,21 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
       return;
     }
     let nextSave = result.nextSave;
+    let finishedGuide = false;
     if (nextSave.tutorial?.step === 'sect_recruit_disciple') {
       const advanced = advanceTutorialState(nextSave.tutorial, 'sect_recruit_disciple');
-      if (advanced) nextSave = { ...nextSave, tutorial: advanced };
+      if (advanced) {
+        nextSave = { ...nextSave, tutorial: advanced };
+        finishedGuide = advanced.step === 'completed';
+      }
     }
+    const unlockSync = syncUnlockedBuildings(nextSave);
+    if (unlockSync.newlyUnlocked.length > 0) nextSave = unlockSync.nextSave;
     get().adoptSave(nextSave);
     gameBus.emit({ type: 'RECRUIT', unitId: candidateId });
     get().pushToast('已收入内门');
+    for (const id of unlockSync.newlyUnlocked) get().pushToast(BUILDING_UNLOCK_TOASTS[id]);
+    if (finishedGuide) get().pushToast('前院招新已毕，开启画境之旅');
   },
 
   upgradeBuilding: (buildingId) => {
@@ -356,6 +458,11 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
     get().adoptSave(result.nextSave);
     gameBus.emitAll(result.events);
     get().pushToast(result.summaryText, result.succeeded ? undefined : 'warn');
+    const unlockSync = syncUnlockedBuildings(result.nextSave);
+    if (unlockSync.newlyUnlocked.length > 0) {
+      get().adoptSave(unlockSync.nextSave);
+      for (const id of unlockSync.newlyUnlocked) get().pushToast(BUILDING_UNLOCK_TOASTS[id]);
+    }
     return result.succeeded;
   },
 
@@ -376,6 +483,10 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
     get().adoptSave(result.nextState);
     gameBus.emitAll(result.events);
     const settlementEvent = result.events.find((event) => event.type === 'SETTLEMENT');
+    const newlyUnlocked = settlementEvent?.data?.newlyUnlockedBuildings as BuildingId[] | undefined;
+    if (newlyUnlocked?.length) {
+      for (const id of newlyUnlocked) get().pushToast(BUILDING_UNLOCK_TOASTS[id]);
+    }
     return (settlementEvent?.data?.traitGains as SettlementTraitGain[] | undefined) ?? [];
   },
 
@@ -432,6 +543,6 @@ export const createSectSlice: StoreSlice<SectSlice> = (set, get) => ({
 
   wipeSaveForNewGame: () => {
     clearSave();
-    set({ save: null, memorialOpen: false });
+    set({ save: null, memorialOpen: false, questOpen: false });
   },
 });

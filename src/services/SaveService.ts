@@ -1,6 +1,8 @@
 import type { GameSave } from '../core/types/save.types';
+import type { BuildingId } from '../data/tables/buildings.table';
+import { BUILDING_UNLOCK_ORDER, QUEST_IDS, QUEST_VOLUME_IDS, type QuestId, type QuestVolumeId } from '../data/tables/quests.table';
 import type { TutorialState } from '../modules/tutorial/TutorialSystem';
-import { TUTORIAL_STEP_ORDER } from '../modules/tutorial/TutorialSystem';
+import { LEGACY_TUTORIAL_STEPS, TUTORIAL_STEP_ORDER } from '../modules/tutorial/TutorialSystem';
 
 /** 唯一持久化键名：全游戏统一本地自动存档 */
 export const SAVE_STORAGE_KEY = 'wxmj_save_v1';
@@ -68,6 +70,15 @@ export function loadSave(): GameSave | null {
     const rawTutorial = (parsed as unknown as { tutorial?: unknown }).tutorial;
     if (rawTutorial && typeof rawTutorial === 'object') {
       const candidate = rawTutorial as { active?: unknown; skipped?: unknown; step?: unknown; unlockTourIndex?: unknown };
+      const isLegacyStep = typeof candidate.step === 'string' && LEGACY_TUTORIAL_STEPS.includes(candidate.step);
+      if (isLegacyStep) {
+        // SPEC-061：旧版已废弃步名静默归一化，不锁建筑不崩档
+        if (candidate.active === true) {
+          parsed.tutorial = { active: false, skipped: false, step: 'completed' };
+        } else {
+          delete parsed.tutorial;
+        }
+      } else {
       const step = typeof candidate.step === 'string' && (TUTORIAL_STEP_ORDER as readonly string[]).includes(candidate.step)
         ? (candidate.step as TutorialState['step'])
         : null;
@@ -83,8 +94,54 @@ export function loadSave(): GameSave | null {
       } else {
         delete parsed.tutorial;
       }
+      }
     } else {
       delete parsed.tutorial;
+    }
+    // 问心卷宗进度：仅透传结构合法字段；旧存档缺省保持 undefined
+    const rawQuest = (parsed as unknown as { questProgress?: unknown }).questProgress;
+    if (rawQuest && typeof rawQuest === 'object') {
+      const candidate = rawQuest as { claimedIds?: unknown; seenVolumes?: unknown; sealTitleEarned?: unknown };
+      if (Array.isArray(candidate.claimedIds)) {
+        const claimedIds = Array.from(new Set(
+          candidate.claimedIds.filter((id): id is QuestId => typeof id === 'string' && (QUEST_IDS as readonly string[]).includes(id)),
+        ));
+        const seenVolumes = Array.isArray(candidate.seenVolumes)
+          ? Array.from(new Set(
+              candidate.seenVolumes.filter((id): id is QuestVolumeId => typeof id === 'string' && (QUEST_VOLUME_IDS as readonly string[]).includes(id)),
+            ))
+          : [];
+        parsed.questProgress = {
+          claimedIds,
+          ...(seenVolumes.length > 0 ? { seenVolumes } : {}),
+          ...(candidate.sealTitleEarned === true ? { sealTitleEarned: true } : {}),
+        };
+      } else {
+        delete parsed.questProgress;
+      }
+    } else {
+      delete parsed.questProgress;
+    }
+    // 分步开殿：仅透传合法殿堂 ID 数组（允许空数组）；非法则保持 undefined
+    const rawBuildings = (parsed as unknown as { unlockedBuildings?: unknown }).unlockedBuildings;
+    if (Array.isArray(rawBuildings)) {
+      const legalIds = Array.from(new Set(
+        rawBuildings.filter((id): id is BuildingId => typeof id === 'string' && (BUILDING_UNLOCK_ORDER as readonly string[]).includes(id)),
+      ));
+      parsed.unlockedBuildings = legalIds;
+    } else {
+      delete parsed.unlockedBuildings;
+    }
+    // 终局落款已阅标记：仅布尔透传
+    const rawEndingSeen = (parsed as unknown as { endingSeen?: unknown }).endingSeen;
+    if (typeof rawEndingSeen === 'boolean') parsed.endingSeen = rawEndingSeen;
+    else delete parsed.endingSeen;
+    // 奇遇结算次数：仅非负有限数透传并向下取整
+    const rawEventCount = (parsed as unknown as { eventsResolvedCount?: unknown }).eventsResolvedCount;
+    if (typeof rawEventCount === 'number' && Number.isFinite(rawEventCount) && rawEventCount >= 0) {
+      parsed.eventsResolvedCount = Math.floor(rawEventCount);
+    } else {
+      delete parsed.eventsResolvedCount;
     }
     return parsed;
   } catch {

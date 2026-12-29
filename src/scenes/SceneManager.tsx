@@ -66,6 +66,14 @@ function useGlobalHotkeys(): void {
           state.resolveConfirm(false);
           return;
         }
+        if (state.endingTheaterOpen) {
+          state.setEndingTheaterOpen(false);
+          return;
+        }
+        if (state.questOpen) {
+          state.setQuestOpen(false);
+          return;
+        }
         if (state.glossaryOpen) {
           state.setGlossaryOpen(false);
           return;

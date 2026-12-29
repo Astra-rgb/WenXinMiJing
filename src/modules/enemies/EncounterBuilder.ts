@@ -30,6 +30,11 @@ export function getEncounterScaling(tier: ExpeditionTier = 'outer'): TierEnemySc
 export const MINIBOSS_LEADER_HP_MUL = 1.35;
 export const MINIBOSS_LEADER_ATK_MUL = 1.15;
 export const TUTORIAL_BOSS_HP_MULS = [0.75, 0.7, 0.7] as const;
+/** 序章「封魔残章」三幕复杂度极低的固定敌人血量倍率 */
+export const PROLOGUE_1_HP_MULS = [0.55, 0.7] as const;
+export const PROLOGUE_3_HP_MULS = [0.7, 0.65] as const;
+export const PROLOGUE_BOSS_HP_MULS = [0.55, 0.6] as const;
+export const PROLOGUE_BOSS_DISPLAY_NAME = '无相天魔·画影';
 
 export function buildEncounter(
   kind: EncounterKind,
@@ -64,6 +69,24 @@ export function buildEncounter(
       getMonster('monster_crimson_tail_fox'),
       getMonster('monster_heart_corrupt_crow'),
     );
+  } else if (kind === 'prologue_1') {
+    // 第 1 幕「初阵」：低血腐木傀儡 + 赤尾炎狐
+    composition.push(
+      getMonster('monster_rotten_wood_puppet'),
+      getMonster('monster_crimson_tail_fox'),
+    );
+  } else if (kind === 'prologue_3') {
+    // 第 3 幕「问心」：蚀心妖鸦 + 腐木傀儡
+    composition.push(
+      getMonster('monster_heart_corrupt_crow'),
+      getMonster('monster_rotten_wood_puppet'),
+    );
+  } else if (kind === 'prologue_boss') {
+    // 第 4 幕「封魔」：无相天魔·画影（暗墨紫剪影 + 专属名牌）+ 蚀心妖鸦
+    composition.push(
+      getMonster('monster_stone_smash_ape'),
+      getMonster('monster_heart_corrupt_crow'),
+    );
   } else {
     const crowRoll = randomChance(rng, 0.5);
     rng = crowRoll.rngState;
@@ -78,14 +101,26 @@ export function buildEncounter(
   }
 
   const scaling = getEncounterScaling(tier);
+  const prologueMuls: readonly number[] | null = kind === 'prologue_1'
+    ? PROLOGUE_1_HP_MULS
+    : kind === 'prologue_3'
+      ? PROLOGUE_3_HP_MULS
+      : kind === 'prologue_boss'
+        ? PROLOGUE_BOSS_HP_MULS
+        : null;
   const units = composition.slice(0, 4).map((monster, index) => {
     const position = (index + 1) as PositionSlot;
     const unit = new EnemyEntity(monster, position).toCombatUnit(position);
-    const hpMul = kind === 'tutorial_boss'
-      ? (TUTORIAL_BOSS_HP_MULS[index] ?? 1)
-      : (monster.elite ? scaling.eliteHpMul : scaling.hpMul) * (kind === 'miniboss' && index === 0 ? MINIBOSS_LEADER_HP_MUL : 1);
+    const hpMul = prologueMuls
+      ? (prologueMuls[index] ?? 1)
+      : kind === 'tutorial_boss'
+        ? (TUTORIAL_BOSS_HP_MULS[index] ?? 1)
+        : (monster.elite ? scaling.eliteHpMul : scaling.hpMul) * (kind === 'miniboss' && index === 0 ? MINIBOSS_LEADER_HP_MUL : 1);
     const scaledHp = Math.round(monster.hp * hpMul);
-    return { ...unit, hp: scaledHp, maxHp: scaledHp };
+    const overrides = kind === 'prologue_boss' && index === 0
+      ? { displayNameOverride: PROLOGUE_BOSS_DISPLAY_NAME, isPrologueShadow: true }
+      : {};
+    return { ...unit, ...overrides, hp: scaledHp, maxHp: scaledHp };
   });
   return { nextState: units, events: [], rngState: rng };
 }

@@ -15,9 +15,10 @@ import { getLegalSkillTargets } from '../../modules/combat/SkillAvailability';
 import { syncCombatOutcomeWithLoot } from '../../modules/expedition/NodeEventResolver';
 import { addItemToBackpack, resolveMaxSlots } from '../../modules/items/BackpackManager';
 import { OUTER_BOSS_NODE_ID } from '../../data/levels/outer.level';
+import { PROLOGUE_NODE_CHAIN } from '../../modules/expedition/MapGenerator';
 import type { SettlementFallenSummary, SettlementTraitGain } from '../../modules/sect/SettlementService';
 import { getActiveLegacyWill } from '../../modules/sect/MemorialService';
-import { isTutorialActive, setTutorialStateStep } from '../../modules/tutorial/TutorialSystem';
+import { setTutorialStateStep } from '../../modules/tutorial/TutorialSystem';
 
 export interface SettlementSummary {
   outcome: 'victory' | 'retreat' | 'wipe';
@@ -40,6 +41,8 @@ export interface SettlementSummary {
   penaltyFreeRetreat?: boolean;
   /** 本趟阵亡先贤摘要（含传功玉简/遗志/高阶传承资格） */
   fallenMemorials?: SettlementFallenSummary[];
+  /** 首次通关太古禁地并关闭结算后播放终局合笔落款 */
+  triggerEndingTheater?: boolean;
 }
 
 let nextPendingLootId = 1;
@@ -134,6 +137,54 @@ const ENEMY_TO_PLAYER_SETTLE_MS = 1450;
 let pendingOverflowLoot: string[] = [];
 /** 非终局战斗悬赏刚达标时，等待战利品拾取弹窗关闭后再弹出 BountyCompleteModal */
 let pendingBountyPrompt = false;
+/** 序章封魔战：我方已行动次数（满 2 次触发合笔落印） */
+let prologueBossPlayerActions = 0;
+
+function isPrologueEncounter(kind: EncounterKind | undefined): boolean {
+  return kind === 'prologue_1' || kind === 'prologue_3' || kind === 'prologue_boss';
+}
+
+/**
+ * 序章战斗护道：我方绝不绝命/团灭。触发致命伤时自动护盾并回血至 30%，
+ * 道心不跌破破碎底线；若引擎已判负则拉回 ongoing 并清除 DEFEAT 事件。
+ */
+function guardPrologueState(state: CombatState, events: GameEvent[]): CombatState {
+  if (!isPrologueEncounter(state.encounterKind)) return state;
+  let changed = false;
+  const units = state.units.map((unit) => {
+    if (unit.faction !== 'player') return unit;
+    const needsHeal = unit.hp <= 0;
+    const nextDaoHeart = Math.max(unit.daoHeart, BROKEN_THRESHOLD + 1);
+    if (!needsHeal && nextDaoHeart === unit.daoHeart) return unit;
+    changed = true;
+    const healHp = Math.max(1, Math.round(unit.maxHp * 0.3));
+    const nextShield = needsHeal ? Math.max(unit.shield, Math.round(unit.maxHp * 0.3)) : unit.shield;
+    if (needsHeal) {
+      events.push({
+        type: 'SHIELD_GAINED',
+        unitId: unit.unitId,
+        value: Math.max(0, nextShield - unit.shield),
+        label: '序章护道',
+      });
+    }
+    return {
+      ...unit,
+      hp: needsHeal ? Math.max(unit.hp, healHp) : unit.hp,
+      shield: nextShield,
+      isAtDeathsDoor: needsHeal ? false : unit.isAtDeathsDoor,
+      daoHeart: nextDaoHeart,
+    };
+  });
+  let outcome = state.outcome;
+  if (outcome === 'defeat') {
+    outcome = 'ongoing';
+    changed = true;
+    for (let index = events.length - 1; index >= 0; index -= 1) {
+      if (events[index].type === 'DEFEAT') events.splice(index, 1);
+    }
+  }
+  return changed ? { ...state, units, outcome } : state;
+}
 
 function countInBackpack(backpack: { itemId: string; quantity: number }[], itemId: string): number {
   return backpack.filter((slot) => slot.itemId === itemId).reduce((sum, slot) => sum + slot.quantity, 0);
@@ -153,7 +204,12 @@ function scheduleCombatTimer(ms: number, action: () => void): void {
 }
 
 /** 测试环境同步连续推进敌方（含失控）回合，直到轮到玩家或战斗结束 */
-function resolveEnemyTurns(state: CombatState, rngState: number, events: GameEvent[]): { state: CombatState; rngState: number } {
+function resolveEnemyTurns(
+  state: CombatState,
+  rngState: number,
+  events: GameEvent[],
+  prologueGuard = false,
+): { state: CombatState; rngState: number } {
   let next = state;
   let rng = rngState;
   let guard = 0;
@@ -165,11 +221,26 @@ function resolveEnemyTurns(state: CombatState, rngState: number, events: GameEve
     next = stepped.nextState;
     rng = stepped.rngState;
     events.push(...stepped.events);
+    if (prologueGuard) next = guardPrologueState(next, events);
   }
+  if (prologueGuard) next = guardPrologueState(next, events);
   return { state: next, rngState: rng };
 }
 
 export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
+  /** 序章封魔战合笔落印：我方行动满 2 次，或无相天魔·画影血量 ≤ 50%，或敌方尽溃 */
+  const maybeConcludePrologueBoss = (state: CombatState): CombatState => {
+    if (state.encounterKind !== 'prologue_boss' || state.outcome !== 'ongoing') return state;
+    const enemies = state.units.filter((unit) => unit.faction === 'enemy');
+    const boss = enemies.find((unit) => unit.isPrologueShadow) ?? enemies[0];
+    const allDown = enemies.length > 0 && enemies.every((unit) => unit.hp <= 0 && !unit.isAtDeathsDoor);
+    const bossLow = Boolean(boss && boss.hp <= Math.floor(boss.maxHp * 0.5));
+    if (prologueBossPlayerActions >= 2 || bossLow || allDown) {
+      return { ...state, outcome: 'victory' };
+    }
+    return state;
+  };
+
   const scheduleCombatPlayback = (delayOverrideMs?: number): void => {
     if (isTestEnv) return;
     const combat = get().combat;
@@ -201,10 +272,18 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
           const prevActive = current.activeUnitId;
           const prevRound = current.round;
           const stepped = stepSingleEnemyTurn(current, get().combatRng);
+          const isPrologue = isPrologueEncounter(current.encounterKind);
+          const nextState = isPrologue
+            ? maybeConcludePrologueBoss(guardPrologueState(stepped.nextState, stepped.events))
+            : stepped.nextState;
           enemyActed = stepped.events.some((event) => event.type === 'SKILL_CAST');
-          set({ combat: stepped.nextState, combatRng: stepped.rngState });
+          set({ combat: nextState, combatRng: stepped.rngState });
           gameBus.emitAll(stepped.events);
-          if (stepped.nextState.outcome === 'ongoing' && stepped.nextState.activeUnitId === prevActive && stepped.nextState.round === prevRound) {
+          if (nextState.outcome !== 'ongoing') {
+            scheduleCombatPlayback();
+            return;
+          }
+          if (nextState.outcome === 'ongoing' && nextState.activeUnitId === prevActive && nextState.round === prevRound) {
             set({ resolving: false });
             return;
           }
@@ -261,17 +340,11 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
 
   startCombat: (kind) => {
     clearCombatTimers();
+    prologueBossPlayerActions = 0;
     set({ resolving: false, pendingLoot: null });
     const currentSave = get().save;
     if (!currentSave?.activeExpedition) return;
-    let save = currentSave;
-    if (kind === 'tutorial_boss' && isTutorialActive(save)) {
-      const nextTutorial = setTutorialStateStep(save.tutorial, 'combat_ap_and_skills');
-      if (nextTutorial) {
-        save = { ...save, tutorial: nextTutorial };
-        get().adoptSave(save);
-      }
-    }
+    const save = currentSave;
     const expedition = currentSave.activeExpedition;
     const alivePartyOrder = expedition.partyOrder.filter((id) => {
       const member = save.disciples[id];
@@ -294,7 +367,16 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
       expedition.tier,
       getActiveLegacyWill(save),
     );
-    const resolved = isTestEnv ? resolveEnemyTurns(created.nextState, created.rngState, created.events) : { state: created.nextState, rngState: created.rngState };
+    const isPrologue = isPrologueEncounter(kind);
+    const resolvedRaw = isTestEnv
+      ? resolveEnemyTurns(created.nextState, created.rngState, created.events, isPrologue)
+      : { state: created.nextState, rngState: created.rngState };
+    const resolved = {
+      state: isPrologue
+        ? maybeConcludePrologueBoss(guardPrologueState(resolvedRaw.state, created.events))
+        : resolvedRaw.state,
+      rngState: resolvedRaw.rngState,
+    };
     set({
       combat: resolved.state,
       combatRng: resolved.rngState,
@@ -306,7 +388,7 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
     });
     gameBus.emitAll(created.events);
     if (isTestEnv) {
-      if (resolved.state.outcome !== created.nextState.outcome) get().finishCombat();
+      if (resolved.state.outcome !== created.nextState.outcome || resolved.state.outcome !== 'ongoing') get().finishCombat();
     } else {
       scheduleCombatPlayback();
     }
@@ -347,20 +429,26 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
     const action: CombatAction = { type: 'USE_SKILL', unitId: active.unitId, skillId, targetUnitId: target };
     const result = dispatchCombatAction(combat, action, get().combatRng);
     const events = result.events;
+    const isPrologue = isPrologueEncounter(combat.encounterKind);
+    if (result.events.length > 0 && combat.encounterKind === 'prologue_boss') prologueBossPlayerActions += 1;
     if (isTestEnv) {
-      const afterEnemy = resolveEnemyTurns(result.nextState, result.rngState, events);
-      set({ combat: afterEnemy.state, combatRng: afterEnemy.rngState, selectedSkillId: null, hoveredSkillId: null });
+      const afterEnemy = resolveEnemyTurns(result.nextState, result.rngState, events, isPrologue);
+      const finalState = isPrologue
+        ? maybeConcludePrologueBoss(guardPrologueState(afterEnemy.state, events))
+        : afterEnemy.state;
+      set({ combat: finalState, combatRng: afterEnemy.rngState, selectedSkillId: null, hoveredSkillId: null });
       gameBus.emitAll(events);
-      if (afterEnemy.state.outcome !== 'ongoing') {
-        set({ scene: afterEnemy.state.outcome === 'defeat' ? 'combat' : get().scene });
+      if (finalState.outcome !== 'ongoing') {
+        set({ scene: finalState.outcome === 'defeat' ? 'combat' : get().scene });
         get().finishCombat();
       }
       return;
     }
-    set({ combat: result.nextState, combatRng: result.rngState, selectedSkillId: null, hoveredSkillId: null, resolving: false });
+    const nextState = isPrologue ? maybeConcludePrologueBoss(guardPrologueState(result.nextState, events)) : result.nextState;
+    set({ combat: nextState, combatRng: result.rngState, selectedSkillId: null, hoveredSkillId: null, resolving: false });
     gameBus.emitAll(events);
     scheduleCombatPlayback();
-    lockPlayerClash(result.nextState);
+    lockPlayerClash(nextState);
   },
 
   usePotion: (itemId, targetUnitId) => {
@@ -372,17 +460,23 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
     if (!active || active.faction !== 'player') return;
     const result = dispatchCombatAction(combat, { type: 'USE_POTION', unitId: active.unitId, itemId, targetUnitId }, get().combatRng);
     const events = result.events;
+    const isPrologue = isPrologueEncounter(combat.encounterKind);
+    if (result.events.length > 0 && combat.encounterKind === 'prologue_boss') prologueBossPlayerActions += 1;
     if (isTestEnv) {
-      const afterEnemy = resolveEnemyTurns(result.nextState, result.rngState, events);
-      set({ combat: afterEnemy.state, combatRng: afterEnemy.rngState });
+      const afterEnemy = resolveEnemyTurns(result.nextState, result.rngState, events, isPrologue);
+      const finalState = isPrologue
+        ? maybeConcludePrologueBoss(guardPrologueState(afterEnemy.state, events))
+        : afterEnemy.state;
+      set({ combat: finalState, combatRng: afterEnemy.rngState });
       gameBus.emitAll(events);
-      if (afterEnemy.state.outcome !== 'ongoing') get().finishCombat();
+      if (finalState.outcome !== 'ongoing') get().finishCombat();
       return;
     }
-    set({ combat: result.nextState, combatRng: result.rngState, resolving: false });
+    const nextState = isPrologue ? maybeConcludePrologueBoss(guardPrologueState(result.nextState, events)) : result.nextState;
+    set({ combat: nextState, combatRng: result.rngState, resolving: false });
     gameBus.emitAll(events);
     scheduleCombatPlayback();
-    lockPlayerClash(result.nextState);
+    lockPlayerClash(nextState);
   },
 
   swapWith: (targetUnitId) => {
@@ -437,14 +531,20 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
     if (!active || active.faction !== 'player') return;
     const result = dispatchCombatAction(combat, { type: 'END_TURN', unitId: active.unitId }, get().combatRng);
     const events = result.events;
+    const isPrologue = isPrologueEncounter(combat.encounterKind);
+    if (result.events.some((event) => event.type === 'TURN_END') && combat.encounterKind === 'prologue_boss') prologueBossPlayerActions += 1;
     if (isTestEnv) {
-      const afterEnemy = resolveEnemyTurns(result.nextState, result.rngState, events);
-      set({ combat: afterEnemy.state, combatRng: afterEnemy.rngState, selectedSkillId: null, hoveredSkillId: null, swapMode: false });
+      const afterEnemy = resolveEnemyTurns(result.nextState, result.rngState, events, isPrologue);
+      const finalState = isPrologue
+        ? maybeConcludePrologueBoss(guardPrologueState(afterEnemy.state, events))
+        : afterEnemy.state;
+      set({ combat: finalState, combatRng: afterEnemy.rngState, selectedSkillId: null, hoveredSkillId: null, swapMode: false });
       gameBus.emitAll(events);
-      if (afterEnemy.state.outcome !== 'ongoing') get().finishCombat();
+      if (finalState.outcome !== 'ongoing') get().finishCombat();
       return;
     }
-    set({ combat: result.nextState, combatRng: result.rngState, selectedSkillId: null, hoveredSkillId: null, swapMode: false, resolving: false });
+    const nextState = isPrologue ? maybeConcludePrologueBoss(guardPrologueState(result.nextState, events)) : result.nextState;
+    set({ combat: nextState, combatRng: result.rngState, selectedSkillId: null, hoveredSkillId: null, swapMode: false, resolving: false });
     gameBus.emitAll(events);
     scheduleCombatPlayback();
   },
@@ -470,6 +570,66 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
     const combat = get().combat;
     const save = get().save;
     if (!combat || !save) return;
+    // SPEC-061 序章闪回战斗：不走掉落/经验/结算/阵亡，胜则解锁下一幕；封魔战合笔后置 prologue_seal_outro
+    if (isPrologueEncounter(combat.encounterKind) && save.activeExpedition) {
+      const expedition = save.activeExpedition;
+      const nodes = Object.fromEntries(
+        Object.entries(expedition.nodes).map(([id, node]) => [id, { ...node, nextIds: node.nextIds.slice() }]),
+      );
+      const currentNodeId = expedition.currentNodeId;
+      const isBoss = combat.encounterKind === 'prologue_boss';
+      if (combat.outcome === 'victory' && nodes[currentNodeId]) {
+        nodes[currentNodeId] = { ...nodes[currentNodeId], cleared: true };
+        const chainIndex = PROLOGUE_NODE_CHAIN.indexOf(currentNodeId);
+        const nextNodeId = chainIndex >= 0 ? PROLOGUE_NODE_CHAIN[chainIndex + 1] : undefined;
+        if (nextNodeId && nodes[nextNodeId]) {
+          nodes[nextNodeId] = { ...nodes[nextNodeId], unlocked: true, revealed: true };
+        }
+      }
+      const disciples = { ...save.disciples };
+      for (const unit of combat.units) {
+        if (unit.faction !== 'player' && unit.originalFaction !== 'player') continue;
+        const disciple = disciples[unit.sourceId];
+        if (!disciple) continue;
+        disciples[unit.sourceId] = {
+          ...disciple,
+          daoHeart: Math.round(clamp(unit.daoHeart, DAO_HEART_MIN, DAO_HEART_MAX)),
+          hp: clamp(Math.max(1, unit.hp), 1, disciple.maxHp),
+        };
+      }
+      let tutorial = save.tutorial;
+      if (isBoss) tutorial = setTutorialStateStep(tutorial, 'prologue_seal_outro');
+      else if (combat.outcome === 'victory' && combat.encounterKind === 'prologue_1') {
+        tutorial = setTutorialStateStep(tutorial, 'prologue_miasma');
+      } else if (combat.outcome === 'victory' && combat.encounterKind === 'prologue_3') {
+        tutorial = setTutorialStateStep(tutorial, 'prologue_seal_boss');
+      }
+      get().adoptSave({
+        ...save,
+        disciples,
+        activeExpedition: {
+          ...expedition,
+          nodes,
+          backpack: (combat.backpack ?? expedition.backpack).map((slot) => ({ ...slot })),
+          miasma: clamp(combat.miasma, 0, 100),
+        },
+        ...(tutorial ? { tutorial } : {}),
+      });
+      prologueBossPlayerActions = 0;
+      set({
+        combat: null,
+        pendingLoot: null,
+        selectedSkillId: null,
+        hoveredSkillId: null,
+        swapMode: false,
+        resolving: false,
+        scene: 'expedition_map',
+      });
+      if (!isBoss && combat.outcome === 'victory') {
+        get().pushToast(combat.encounterKind === 'prologue_1' ? '初阵已破，墨路渐深' : '问心已定，封魔台在前');
+      }
+      return;
+    }
     const backpackBefore = combat.backpack ?? save.activeExpedition?.backpack ?? [];
     const willBeBossVictory = combat.outcome === 'victory'
       && (combat.encounterKind === 'elite'
@@ -606,6 +766,7 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
     }
     const clearRewardStones = outcome === 'victory' ? expBefore?.clearRewardStones : undefined;
     const clearRewardTreasureId = outcome === 'victory' ? expBefore?.clearRewardTreasureId : undefined;
+    const triggerEndingTheater = outcome === 'victory' && expBefore?.tier === 'ancient' && !before.endingSeen;
     set({
       settlement: {
         outcome,
@@ -622,6 +783,7 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
         objectiveRewardTreasureId,
         penaltyFreeRetreat,
         ...(fallenMemorials.length > 0 ? { fallenMemorials } : {}),
+        ...(triggerEndingTheater ? { triggerEndingTheater: true } : {}),
       },
       combat: null,
       pendingLoot: null,
@@ -631,7 +793,15 @@ export const createCombatSlice: StoreSlice<CombatSlice> = (set, get) => {
     });
   },
 
-  closeSettlement: () => set({ settlement: null }),
+  closeSettlement: () => {
+    const current = get();
+    if (current.settlement?.triggerEndingTheater) {
+      const save = current.save;
+      if (save) current.adoptSave({ ...save, endingSeen: true });
+      current.setEndingTheaterOpen(true);
+    }
+    set({ settlement: null });
+  },
 
   openPendingLoot: (state) => set({
     pendingLoot: { ...state, openId: state.openId ?? nextPendingLootId++ },
