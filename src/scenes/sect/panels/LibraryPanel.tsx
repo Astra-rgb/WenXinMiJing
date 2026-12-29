@@ -20,6 +20,7 @@ import { SKILL_MAX_LEVEL } from '../../../core/constants/combat.constants';
 import { getSkillAssetKey, resolveAsset } from '../../../data/manifests/assetRegistry';
 import { InkAssetImage } from '../../../ui/primitives/InkAssetImage';
 import { Tooltip } from '../../../ui/primitives/Tooltip';
+import { VermilionSealButton } from '../../../ui/primitives/VermilionSealButton';
 import { ELEMENT_LABELS } from '../../../core/constants/taxonomy.constants';
 import { BuildingUpgradeCard } from '../../../ui/widgets/BuildingUpgradeCard';
 import { findAvailableLegacyScroll } from '../../../modules/sect/BuildingService';
@@ -33,7 +34,6 @@ export function LibraryPanel(): JSX.Element {
   const claimLegacyScroll = useGameStore((state) => state.claimLegacyScroll);
   const upgradeSkill = useGameStore((state) => state.upgradeSkill);
   const upgradeLibraryTrack = useGameStore((state) => state.upgradeLibraryTrack);
-  const requestConfirm = useGameStore((state) => state.requestConfirm);
   const pushToast = useGameStore((state) => state.pushToast);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -235,7 +235,7 @@ export function LibraryPanel(): JSX.Element {
           ) : (
             <div className="library-skill-scroll">
               <div className="library-group-title">已学技能</div>
-              <div className="library-skill-icon-grid">
+              <div className="library-learned-grid">
                 {sortSkillIdsByApCost(disciple.learnedSkillIds, disciple.skillLevels).map((skillId) => {
                   const skill = SKILLS[skillId];
                   const currentLevel = disciple.skillLevels[skillId] ?? 1;
@@ -268,32 +268,54 @@ export function LibraryPanel(): JSX.Element {
                   );
 
                   return (
-                    <Tooltip
+                    <div
                       key={skillId}
-                      placement="top"
-                      title={`${skill.name} · Lv.${currentLevel}`}
-                      content={tooltipContent}
+                      className="library-skill-card"
+                      data-ui-id={`library.skill-${skillId}`}
                     >
-                      <button
-                        type="button"
-                        className={`ink-skill-icon-btn library-skill-icon-btn equipped el-${skill.element}${isMax ? ' is-max' : ''}`}
-                        data-ui-id={`library.skill-${skillId}`}
-                        disabled={isMax || short}
-                        aria-label={`${skill.name} Lv.${currentLevel}`}
-                        onClick={() => {
-                          requestConfirm({
-                            title: '研习升级',
-                            body: `研习升级 · ${skill.name} Lv.${currentLevel} → Lv.${nextLevel}，消耗 ${finalCost} 灵石`,
-                            confirmLabel: '确认研习',
-                            cancelLabel: '暂不',
-                            onConfirm: () => upgradeSkill(disciple.id, skillId),
-                          });
-                        }}
-                      >
-                        {iconKey && <InkAssetImage assetKey={iconKey} fit="cover" transparent hideLabel className="skill-icon-img" />}
-                        <span className="skill-corner-badge">{isMax ? '满级' : `Lv.${currentLevel}`}</span>
-                      </button>
-                    </Tooltip>
+                      <div className="library-skill-head-row">
+                        <Tooltip
+                          placement="top"
+                          title={`${skill.name} · Lv.${currentLevel}`}
+                          content={tooltipContent}
+                        >
+                          <span className={`library-skill-thumb el-${skill.element}`}>
+                            {iconKey && <InkAssetImage assetKey={iconKey} fit="cover" transparent hideLabel className="skill-icon-img" />}
+                          </span>
+                        </Tooltip>
+                        <div className="library-skill-meta">
+                          <div className="library-skill-title-row">
+                            <span>{skill.name}</span>
+                            <span className="meditation-meta-pill is-cost">Lv.{currentLevel}/{SKILL_MAX_LEVEL}</span>
+                          </div>
+                          <div className="library-skill-sub">
+                            {ELEMENT_LABELS[skill.element]}系 · 灵气 {curPres.ap} · {curPres.cdText}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="forge-tier-pips">
+                        {[1, 2, 3, 4, 5].map((idx) => (
+                          <span
+                            key={idx}
+                            className={`forge-tier-pip${idx <= currentLevel ? ' is-filled' : ''}`}
+                          />
+                        ))}
+                      </div>
+
+                      <div className="library-skill-foot">
+                        <span className={`forge-attr-note${short ? ' is-short' : ''}`}>
+                          {isMax ? '已臻满级' : short ? `灵石不足（需 ${finalCost}）` : `升至 Lv.${nextLevel}`}
+                        </span>
+                        <VermilionSealButton
+                          size="sm"
+                          disabled={isMax || short}
+                          onClick={() => upgradeSkill(disciple.id, skillId)}
+                        >
+                          {isMax ? '已满级' : `升级 · ${finalCost} 灵石`}
+                        </VermilionSealButton>
+                      </div>
+                    </div>
                   );
                 })}
               </div>

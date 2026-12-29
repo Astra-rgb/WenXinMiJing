@@ -17,10 +17,10 @@ export interface TierEnemyScaling {
 }
 
 export const TIER_ENEMY_SCALING: Record<ExpeditionTier, TierEnemyScaling> = {
-  outer: { hpMul: 1.0, eliteHpMul: 1.0, atkMul: 1.0, speedBonus: 0, resistBonus: 0, penetration: 0, hitBonus: 0, evasionBonus: 0, critBonus: 0, bossControlResist: 0 },
-  deep: { hpMul: 1.75, eliteHpMul: 2.0, atkMul: 1.35, speedBonus: 1, resistBonus: 6, penetration: 8, hitBonus: 3, evasionBonus: 2, critBonus: 2, bossControlResist: 0.2 },
-  abyss: { hpMul: 3.3, eliteHpMul: 3.8, atkMul: 1.85, speedBonus: 2, resistBonus: 14, penetration: 16, hitBonus: 6, evasionBonus: 4, critBonus: 4, bossControlResist: 0.35 },
-  ancient: { hpMul: 5.4, eliteHpMul: 6.4, atkMul: 2.4, speedBonus: 3, resistBonus: 20, penetration: 24, hitBonus: 10, evasionBonus: 6, critBonus: 6, bossControlResist: 0.5 },
+  outer: { hpMul: 0.52, eliteHpMul: 0.55, atkMul: 0.9, speedBonus: 0, resistBonus: 0, penetration: 0, hitBonus: 0, evasionBonus: 0, critBonus: 0, bossControlResist: 0 },
+  deep: { hpMul: 0.92, eliteHpMul: 0.98, atkMul: 2.85, speedBonus: 1, resistBonus: 6, penetration: 12, hitBonus: 3, evasionBonus: 2, critBonus: 2, bossControlResist: 0.2 },
+  abyss: { hpMul: 1.95, eliteHpMul: 2.1, atkMul: 3.55, speedBonus: 2, resistBonus: 14, penetration: 18, hitBonus: 6, evasionBonus: 4, critBonus: 4, bossControlResist: 0.35 },
+  ancient: { hpMul: 3.0, eliteHpMul: 3.2, atkMul: 4.15, speedBonus: 3, resistBonus: 20, penetration: 24, hitBonus: 10, evasionBonus: 6, critBonus: 6, bossControlResist: 0.5 },
 };
 
 export function getEncounterScaling(tier: ExpeditionTier = 'outer'): TierEnemyScaling {
@@ -88,13 +88,15 @@ export function buildEncounter(
       getMonster('monster_heart_corrupt_crow'),
     );
   } else {
+    // 前期（外围）普通战 3 怪加快节奏；筑基及后续恢复满编 4 怪
+    const enemyCount = tier === 'outer' ? 3 : 4;
     const crowRoll = randomChance(rng, 0.5);
     rng = crowRoll.rngState;
-    const puppetRoll = randomInt(rng, 1, 2);
+    const puppetRoll = randomInt(rng, 1, enemyCount === 3 ? 1 : 2);
     rng = puppetRoll.rngState;
     const puppetCount = puppetRoll.value;
     const crowCount = crowRoll.value ? 1 : 0;
-    const foxCount = 4 - puppetCount - crowCount;
+    const foxCount = enemyCount - puppetCount - crowCount;
     for (let index = 0; index < puppetCount; index += 1) composition.push(getMonster('monster_rotten_wood_puppet'));
     for (let index = 0; index < foxCount; index += 1) composition.push(getMonster('monster_crimson_tail_fox'));
     if (crowCount === 1) composition.push(getMonster('monster_heart_corrupt_crow'));

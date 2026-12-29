@@ -127,18 +127,21 @@ describe('矩阵2/3：灵气多动、调息、编队与站位', () => {
     expect(blocked.nextState.units.find((unit) => unit.unitId === actor.unitId)!.position).toBe(1);
   });
 
-  it('普通与精英战斗固定生成 4 只怪物，精英固定编队', () => {
-    const normal = buildEncounter('normal', 21).nextState;
+  it('前期外围普通战 3 怪、筑基及高阶普通战 4 怪，精英固定 4 怪编队', () => {
+    const outerNormal = buildEncounter('normal', 21, 'outer').nextState;
+    const deepNormal = buildEncounter('normal', 21, 'deep').nextState;
     const elite = buildEncounter('elite', 22).nextState;
-    expect(normal).toHaveLength(4);
+    expect(outerNormal).toHaveLength(3);
+    expect(deepNormal).toHaveLength(4);
     expect(elite.map((unit) => unit.sourceId)).toEqual([
       'monster_stone_smash_ape',
       'monster_rotten_wood_puppet',
       'monster_crimson_tail_fox',
       'monster_crimson_tail_fox',
     ]);
-    expect(normal.filter((unit) => unit.sourceId === 'monster_heart_corrupt_crow').length).toBeLessThanOrEqual(1);
-    expect([...new Set(normal.map((unit) => unit.position))]).toHaveLength(4);
+    expect(outerNormal.filter((unit) => unit.sourceId === 'monster_heart_corrupt_crow').length).toBeLessThanOrEqual(1);
+    expect([...new Set(outerNormal.map((unit) => unit.position))]).toHaveLength(3);
+    expect([...new Set(deepNormal.map((unit) => unit.position))]).toHaveLength(4);
   });
 
   it('1 号位阵亡后 2/3/4 自动补位；怪物每回合仅 1 动', () => {
@@ -1399,7 +1402,7 @@ describe('SPEC-057：旧版蒙尘减益与心魔反噬已移除', () => {
       expect(atks[index]).toBeGreaterThan(atks[index - 1]);
       expect(speeds[index]).toBeGreaterThan(speeds[index - 1]);
     }
-    expect(hps).toEqual([620, 1240, 2356, 3968]);
+    expect(hps).toEqual([341, 608, 1302, 1984]);
     expect(speeds).toEqual([11, 12, 13, 14]);
   });
 });
@@ -1601,12 +1604,12 @@ describe('SPEC-038 Phase 1：战斗节奏与四档九维怪物成长', () => {
     expect(MONSTERS.monster_stone_smash_ape.hp).toBe(620);
   });
 
-  it('四档分离缩放：普通怪用 hpMul、精英 Boss 用 eliteHpMul，九维属性精确匹配配置', () => {
+  it('四档分离缩放：普通怪用 hpMul、精英 Boss 用 eliteHpMul，九维属性精确匹配配置且外围<筑基<深渊<太古单调递增', () => {
     const expected = {
-      outer: { hpMul: 1.0, eliteHpMul: 1.0, atkMul: 1.0, speedBonus: 0, resistBonus: 0, penetration: 0, hitBonus: 0, evasionBonus: 0, critBonus: 0, bossControlResist: 0 },
-      deep: { hpMul: 1.75, eliteHpMul: 2.0, atkMul: 1.35, speedBonus: 1, resistBonus: 6, penetration: 8, hitBonus: 3, evasionBonus: 2, critBonus: 2, bossControlResist: 0.2 },
-      abyss: { hpMul: 3.3, eliteHpMul: 3.8, atkMul: 1.85, speedBonus: 2, resistBonus: 14, penetration: 16, hitBonus: 6, evasionBonus: 4, critBonus: 4, bossControlResist: 0.35 },
-      ancient: { hpMul: 5.4, eliteHpMul: 6.4, atkMul: 2.4, speedBonus: 3, resistBonus: 20, penetration: 24, hitBonus: 10, evasionBonus: 6, critBonus: 6, bossControlResist: 0.5 },
+      outer: { hpMul: 0.52, eliteHpMul: 0.55, atkMul: 0.9, speedBonus: 0, resistBonus: 0, penetration: 0, hitBonus: 0, evasionBonus: 0, critBonus: 0, bossControlResist: 0 },
+      deep: { hpMul: 0.92, eliteHpMul: 0.98, atkMul: 2.85, speedBonus: 1, resistBonus: 6, penetration: 12, hitBonus: 3, evasionBonus: 2, critBonus: 2, bossControlResist: 0.2 },
+      abyss: { hpMul: 1.95, eliteHpMul: 2.1, atkMul: 3.55, speedBonus: 2, resistBonus: 14, penetration: 18, hitBonus: 6, evasionBonus: 4, critBonus: 4, bossControlResist: 0.35 },
+      ancient: { hpMul: 3.0, eliteHpMul: 3.2, atkMul: 4.15, speedBonus: 3, resistBonus: 20, penetration: 24, hitBonus: 10, evasionBonus: 6, critBonus: 6, bossControlResist: 0.5 },
     } as const;
     const elements = ['metal', 'wood', 'water', 'fire', 'earth'] as const;
     const apeDef = MONSTERS.monster_stone_smash_ape;
